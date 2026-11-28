@@ -143,6 +143,10 @@
     .sub-table tbody tr:last-child td{ border-bottom:none; }
     .btn-det{ display:inline-flex; align-items:center; gap:5px; border:0.5px solid var(--line); border-radius:999px; padding:4px 11px; font-size:11px; font-weight:700; cursor:pointer; background:none; color:var(--muted); white-space:nowrap; transition:all .1s; }
     .btn-det:hover,.btn-det.open{ border-color:var(--brand); color:var(--brand); background:var(--brand-soft); }
+    /* Data que a fabrica remarcou depois do desmembramento: o tracinho
+       avisa que ela mudou, e a dica diz qual era. */
+    .remarcada{ border-bottom:1px dashed var(--muted); cursor:help; }
+
     .badge-lojas{ background:#e0e7ff; color:#3730a3; border-radius:999px; padding:1px 6px; font-size:10px; font-weight:700; }
     .dark .badge-lojas{ background:#1e2a4a; color:#818cf8; }
 
@@ -175,6 +179,69 @@
     .pill-resumo{ display:inline-flex; align-items:center; gap:4px; flex:none;
       border-radius:999px; padding:4px 9px; font-size:11px; font-weight:700; white-space:nowrap; }
     .pill-resumo b{ font-weight:800; }
+    /* Botao e menu da ordem: o mesmo desenho da tela de pedidos. */
+    .btn-ordem{
+      display:inline-flex; align-items:center; gap:7px; flex:none;
+      border:1px solid var(--line); background:var(--card); color:var(--muted);
+      border-radius:999px; padding:5px 12px; font-family:inherit;
+      font-size:12px; font-weight:700; cursor:pointer;
+      transition:border-color .12s, color .12s;
+    }
+    .btn-ordem:hover{ border-color:var(--brand); color:var(--brand); }
+    .btn-ordem:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+    .btn-ordem.hidden{ display:none; }
+    .adm-menu{
+      position:absolute; z-index:130; min-width:230px; padding:5px;
+      background:var(--card); border:1px solid var(--line); border-radius:12px;
+      box-shadow:0 18px 44px -12px rgba(15,23,42,.38); display:none;
+    }
+    .adm-menu.ab{ display:block; }
+    .adm-menu-rot{ padding:7px 10px 4px; font-size:10.5px; font-weight:800;
+      text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+    .adm-menu button{
+      display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+      background:none; border:0; cursor:pointer; border-radius:8px;
+      padding:9px 10px; font-size:13px; font-weight:600; color:var(--text);
+      font-family:inherit;
+    }
+    .adm-menu button:hover{ background:var(--muted-soft); }
+    #menuOrdem button i{ opacity:0; font-size:11px; }
+    #menuOrdem button[aria-checked="true"]{ color:var(--brand); }
+    #menuOrdem button[aria-checked="true"] i{ opacity:1; color:var(--brand); }
+
+    /* O trilho das familias: o mesmo da DISPO, para quem troca de tela
+       reconhecer na hora onde esta. */
+    .familia-tabs{ display:inline-flex; align-items:center; gap:2px; flex:none;
+      background:#eef1f7; border:1px solid var(--line); border-radius:999px; padding:3px;
+      /* Com quatro abas o trilho passa da largura de um celular. Ele rola
+         por dentro, como a barra do cabecalho - a PAGINA nunca rola de
+         lado (foi o que a quarta aba quebrou em 28/11/2026). */
+      max-width:100%; overflow-x:auto; scrollbar-width:none; }
+    .familia-tabs::-webkit-scrollbar{ display:none; }
+    .familia-tab{ display:inline-flex; align-items:center; gap:6px; border:0; cursor:pointer;
+      background:transparent; color:#64748b; font-family:inherit; font-size:12px; font-weight:800;
+      padding:5px 12px; border-radius:999px; white-space:nowrap; transition:background .14s, color .14s; }
+    .familia-tab:hover{ color:#0f172a; }
+    .familia-tab.active{ background:#fff; color:#2836D4; box-shadow:0 2px 8px rgba(15,23,42,.14); }
+    .familia-tab[data-familia="colecao"].active{ color:#0E7490; }
+    .familia-tab i{ font-size:11px; }
+    .familia-tab .cont{ font-weight:700; opacity:.75; font-size:11px; }
+    .familia-tabs.hidden{ display:none; }
+    .dark .familia-tabs{ background:rgba(255,255,255,.05)!important; border-color:rgba(255,255,255,.10)!important; }
+    .dark .familia-tab{ color:#a9b8d6!important; }
+    .dark .familia-tab.active{ background:#1e293b!important; color:#93c5fd!important; }
+    .dark .familia-tab[data-familia="colecao"].active{ color:#67e8f9!important; }
+    @media (prefers-reduced-motion:reduce){ .familia-tab{ transition:none; } }
+
+    /* Pilula que filtra: a ativa ganha um anel escuro e as outras
+       esmaecem - as cores continuam dizendo QUAL estado e cada uma. */
+    button.pill-resumo{ cursor:pointer; font-family:inherit; transition:opacity .14s, box-shadow .14s; }
+    button.pill-resumo:hover{ filter:brightness(.97); }
+    button.pill-resumo:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+    #pillsResumo.filtrando button.pill-resumo{ opacity:.5; }
+    #pillsResumo button.pill-resumo.on{ opacity:1; box-shadow:0 0 0 2px rgba(15,23,42,.45); }
+    .dark #pillsResumo button.pill-resumo.on{ box-shadow:0 0 0 2px rgba(255,255,255,.65); }
+    @media (prefers-reduced-motion:reduce){ button.pill-resumo{ transition:none; } }
     /* a linha da tabela: nome forte em cima, dado fraco embaixo */
     .cel-forte{ font-weight:800; color:var(--text); }
     .cel-fraca{ font-size:11px; font-weight:600; color:var(--muted); }
@@ -292,21 +359,66 @@
     </header>
 
 
+    <!-- Menu da ordem. Solto aqui, como na tela de pedidos: dentro da
+         faixa ele seria cortado pelo que rola. -->
+    <div id="menuOrdem" class="adm-menu" role="menu" aria-hidden="true">
+      <div class="adm-menu-rot">Ordenar por</div>
+      <button type="button" role="menuitemradio" data-ordem="mexidos">
+        <i class="fa-solid fa-check"></i><span>Atualizados por último</span></button>
+      <button type="button" role="menuitemradio" data-ordem="parados">
+        <i class="fa-solid fa-check"></i><span>Atualizados há mais tempo</span></button>
+      <button type="button" role="menuitemradio" data-ordem="prevfat">
+        <i class="fa-solid fa-check"></i><span>Prev. Fat. mais próxima</span></button>
+      <button type="button" role="menuitemradio" data-ordem="pares">
+        <i class="fa-solid fa-check"></i><span>Mais pares desmembrados</span></button>
+      <button type="button" role="menuitemradio" data-ordem="num">
+        <i class="fa-solid fa-check"></i><span>Nº do lote</span></button>
+      <button type="button" role="menuitemradio" data-ordem="produto">
+        <i class="fa-solid fa-check"></i><span>Produto (A–Z)</span></button>
+    </div>
+
     <!-- TABELA -->
     <div class="rounded-[16px] border border-slate-200 bg-white shadow-card p-4">
       <!-- O resumo mora aqui, do lado do titulo: no cabecalho ele era o
            ultimo da fila e era cortado quando a linha enchia. -->
       <div id="faixaTitulo" class="flex items-center justify-between gap-3 mb-4">
+        <!-- O "Registros de desmembramento" saiu em 28/11/2026: as abas
+             dizem o que a lista e, e o titulo so empurrava tudo para o lado. -->
         <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <div class="text-sm font-extrabold" style="white-space:nowrap">Registros de desmembramento</div>
+          <!-- Repasse x bolsao GTM: a mesma separacao da DISPO. Vem antes
+               das pilulas porque manda nelas - as contagens sao sempre
+               dentro da familia escolhida. -->
+          <div id="familiaTabs" class="familia-tabs" role="tablist" aria-label="Estoque">
+            <button type="button" class="familia-tab active" data-familia="repasse" role="tab"
+                    aria-selected="true" title="Os lotes de repasse do dia a dia">
+              <i class="fa-solid fa-right-left"></i>Repasse <span class="cont" id="contRepasse"></span>
+            </button>
+            <button type="button" class="familia-tab" data-familia="colecao" role="tab"
+                    aria-selected="false" title="GTM - 1S27: a cota da coleção, a mesma do Showroom">
+              <i class="fa-solid fa-layer-group"></i>GTM - 1S27 <span class="cont" id="contColecao"></span>
+            </button>
+            <button type="button" class="familia-tab" data-familia="cancelados" role="tab"
+                    aria-selected="false" title="O que se perdeu: cancelado pela fábrica ou devolvido à origem">
+              <i class="fa-solid fa-ban"></i>Cancelados <span class="cont" id="contCancelados"></span>
+            </button>
+          </div>
 
-          <span id="pillsResumo" class="hidden">
-            <span class="pill-resumo" style="background:#fef3c7;color:#92400e;border:.5px solid #fde68a">
-              <b id="pillPendente">—</b> <span id="pillPendenteRot">pendentes</span></span>
-            <span class="pill-resumo" style="background:#dcfce7;color:#166534;border:.5px solid #bbf7d0">
-              <b id="pillFinalizado">—</b> <span id="pillFinalizadoRot">finalizados</span></span>
-            <span class="pill-resumo" style="background:var(--brand-soft);color:var(--brand);border:.5px solid var(--brand)">
-              <b id="pillTotal">—</b> <span id="pillTotalRot">lotes</span></span>
+          <!-- Cada pilula recorta a lista pela situacao; a do total e o
+               "todos". A de parciais entrou junto: e a maior fatia e sem
+               ela o filtro deixaria 286 lotes sem porta de entrada. -->
+          <span id="pillsResumo" class="hidden" role="group" aria-label="Filtrar por situação">
+            <button type="button" class="pill-resumo on" data-sit="todos" aria-pressed="true"
+              title="Todos os lotes" style="background:var(--brand-soft);color:var(--brand);border:.5px solid var(--brand)">
+              <b id="pillTotal">—</b> <span id="pillTotalRot">lotes</span></button>
+            <button type="button" class="pill-resumo" data-sit="pendente" aria-pressed="false"
+              title="Só os lotes que ninguém desmembrou ainda" style="background:#fef3c7;color:#92400e;border:.5px solid #fde68a">
+              <b id="pillPendente">—</b> <span id="pillPendenteRot">pendentes</span></button>
+            <button type="button" class="pill-resumo" data-sit="parcial" aria-pressed="false"
+              title="Só os lotes desmembrados pela metade" style="background:#ffedd5;color:#c2410c;border:.5px solid #fdba74">
+              <b id="pillParcial">—</b> <span id="pillParcialRot">parciais</span></button>
+            <button type="button" class="pill-resumo" data-sit="total" aria-pressed="false"
+              title="Só os lotes desmembrados por inteiro" style="background:#dcfce7;color:#166534;border:.5px solid #bbf7d0">
+              <b id="pillFinalizado">—</b> <span id="pillFinalizadoRot">finalizados</span></button>
           </span>
 
           <span id="pillsClientes" class="flex flex-wrap items-center gap-2 hidden">
@@ -316,8 +428,30 @@
               <span id="pillCliPares">—</span></span>
             <span class="text-[11px] font-bold text-slate-400" id="pillCliFonte"></span>
           </span>
+
+          <!-- As pilulas da aba Cancelados: o servidor guarda quatro
+               coisas diferentes sob o mesmo guarda-chuva. -->
+          <span id="pillsCanc" class="hidden" role="group" aria-label="Filtrar o que saiu do repasse">
+            <button type="button" class="pill-resumo on" data-canc="todos" aria-pressed="true"
+              title="Tudo o que saiu do repasse" style="background:var(--brand-soft);color:var(--brand);border:.5px solid var(--brand)">
+              <b id="pillCancTodos">—</b> <span id="pillCancTodosRot">saídas</span></button>
+            <button type="button" class="pill-resumo" data-canc="canc" aria-pressed="false"
+              title="A fábrica não vai entregar" style="background:#fee2e2;color:#b91c1c;border:.5px solid #fecaca">
+              <b id="pillCancCanc">—</b> <span id="pillCancCancRot">cancelados</span></button>
+            <button type="button" class="pill-resumo" data-canc="volta" aria-pressed="false"
+              title="Voltaram para o cliente de origem" style="background:#ede9fe;color:#6d28d9;border:.5px solid #ddd6fe">
+              <b id="pillCancVolta">—</b> <span id="pillCancVoltaRot">devolvidos</span></button>
+          </span>
         </div>
-        <div class="text-xs font-bold text-slate-400 flex-none" id="tableCount"></div>
+        <div class="flex items-center gap-3 flex-none">
+          <button id="btnOrdem" type="button" class="btn-ordem"
+            title="Ordem da lista" aria-haspopup="menu" aria-expanded="false">
+            <i class="fa-solid fa-arrow-down-short-wide" style="font-size:11px"></i>
+            <span id="btnOrdemRot">Atualizados por último</span>
+            <i class="fa-solid fa-chevron-down" style="font-size:9px"></i>
+          </button>
+          <div class="text-xs font-bold text-slate-400" id="tableCount"></div>
+        </div>
       </div>
 
       <div id="loadingState" class="loading-shimmer rounded-2xl bg-slate-100 h-48 mb-2"></div>
@@ -345,6 +479,25 @@
             </tr>
           </thead>
           <tbody id="bodyClientes"></tbody>
+        </table>
+      </div>
+
+      <!-- O QUE SAIU DO REPASSE -->
+      <div id="wrapCanc" class="table-wrap hidden">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:92px">Quando</th>
+              <th style="width:62px">Nº</th>
+              <th style="width:104px">GCI</th>
+              <th>Produto</th>
+              <th style="width:104px">Prev. Fat.</th>
+              <th style="width:92px;text-align:right">Pares</th>
+              <th style="width:150px">Motivo</th>
+              <th style="width:120px">Por</th>
+            </tr>
+          </thead>
+          <tbody id="bodyCanc"></tbody>
         </table>
       </div>
 
@@ -406,6 +559,19 @@ const DISPO_FILE_URL = '../DISPO.xlsx';
 let _allProdutos = [];
 let _dispoMap = new Map();
 let _dispoPorNum = new Map();   // Nº do lote -> linha da DISPO (ver loadDispoMap)
+/* Nº do lote -> coleção do dispo.json ('1S27' = bolsão GTM; vazio ou
+   ausente = repasse). É a mesma regra da DISPO - ver ehColecaoDispo lá. */
+let _colecaoPorNum = new Map();
+/* Nº do lote -> Prev. Fat. de HOJE, do dispo.json. E a previsao vigente;
+   a que o desmembramento guardou pode ter sido remarcada desde entao. */
+let _prevFatPorNum = new Map();
+/* Nº do lote -> saldo de hoje. Quem nao esta aqui saiu da DISPO. */
+let _saldoPorNum = new Map();
+/* O que saiu do repasse (getCancelamentosDispo). So os que valem: um
+   cancelamento desfeito a DISPO ja devolveu, e conta-lo aqui seria dizer
+   que o lote saiu duas vezes. */
+let _cancelamentos = [];
+let _filtroCanc = 'todos';
 let _periodoAtivo = localStorage.getItem('consulta_desm_periodo') || 'all';
 let _searchQuery  = '';
 const _expandidos  = new Set(JSON.parse(localStorage.getItem('consulta_desm_expandidos') || '[]'));
@@ -439,6 +605,12 @@ function formatDateUTC(value){
   } else if(typeof value === 'string' && /^\d{4,6}$/.test(value.trim())){
     const n=Number(value);
     if(n>40000&&n<60000){ d=new Date(Date.UTC(1899,11,30)); d.setUTCDate(d.getUTCDate()+n); }
+  }
+  /* DD/MM/AAAA e brasileiro. Sem isto o new Date le "01/10/2026" como
+     mes/dia e devolve 10 de janeiro - 37 lotes apareciam assim. */
+  if(!d && typeof value === 'string'){
+    const br = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(br) d = new Date(Date.UTC(+br[3], +br[2] - 1, +br[1]));
   }
   if(!d) d=new Date(value);
   if(isNaN(d)) return String(value);
@@ -492,12 +664,35 @@ async function loadData(){
   $('pillsResumo').classList.add('hidden');
   try{
     await loadDispoMap();
-    const [desmRes, pedidosRes] = await Promise.all([
+    /* O dispo.json entra aqui pela coleção: é o único lugar que sabe se
+       o lote é do bolsão GTM ou do repasse comum. Vai em paralelo com o
+       resto para não atrasar a tela. */
+    const [desmRes, pedidosRes, dispoRes] = await Promise.all([
       fetch(WORKER_URL, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'get'}) }),
-      fetch(`${WORKER_URL}?t=${Date.now()}`, { cache:'no-store' })
+      fetch(`${WORKER_URL}?t=${Date.now()}`, { cache:'no-store' }),
+      fetch(WORKER_URL, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'getDispo'}) })
+        .catch(() => null)
     ]);
     const desm    = desmRes.ok ? await desmRes.json() : {};
     const pedidos = pedidosRes.ok ? await pedidosRes.json() : [];
+    /* Lidos ja na abertura para a aba poder dizer quantos sao antes de
+       alguem clicar nela. Sao 135 KB e vao em paralelo. */
+    carregarCancelados().then(contarFamilias).catch(()=>{});
+    _colecaoPorNum = new Map();
+    if(dispoRes && dispoRes.ok){
+      const linhas = await dispoRes.json().catch(() => []);
+      _prevFatPorNum = new Map();
+      _saldoPorNum = new Map();
+      for(const r of (Array.isArray(linhas) ? linhas : [])){
+        const n = String(r?.num ?? '').trim();
+        if(n && !_colecaoPorNum.has(n)){
+          _colecaoPorNum.set(n, String(r?.colecao || '').trim());
+          const dt = r?.dataEntrega;
+          if(dt) _prevFatPorNum.set(n, dt);
+          _saldoPorNum.set(n, Number(r?.saldo) || 0);
+        }
+      }
+    }
     const pedidoMap = new Map();
     for(const p of (Array.isArray(pedidos)?pedidos:[])) pedidoMap.set(p.id, p);
 
@@ -556,23 +751,36 @@ async function loadData(){
       const daPlanilha = numChave ? histPorLote.get(numChave) : null;
       codigo  = codigo  || daDispo?.codigo  || daPlanilha?.ref  || '—';
       cor     = cor     || daDispo?.cor     || daPlanilha?.cor  || '—';
-      prevFat = prevFat || daDispo?.prevFat || daPlanilha?.data || '';
+      /* A DISPO de hoje vem primeiro: se a fabrica remarcou, e a data
+         remarcada que vale. A registrada fica guardada em prevFatOrig,
+         para a tela poder dizer o que mudou. */
+      const prevFatOrig = prevFat || daDispo?.prevFat || daPlanilha?.data || '';
+      prevFat = _prevFatPorNum.get(String(numChave)) || prevFatOrig;
       if(!gciRef) gciRef = daDispo?.gci || daPlanilha?.gci || '';
 
       const produtoNome = linhasLojas[0]?.produto
                           || daDispo?.produto || daPlanilha?.desc || '—';
-      const saldoDispo = daDispo ? daDispo.saldo : null;
+      /* o saldo de hoje vem do servidor; a planilha de agosto so supre o
+         que ja saiu de la */
+      let saldoDispo = _saldoPorNum.has(String(numChave))
+        ? _saldoPorNum.get(String(numChave))
+        : (daDispo ? daDispo.saldo : null);
       const num = numChave || daDispo?.num || '—';
 
       // Situação baseada no saldo real
+      /* Sem saldo no servidor e sem data no servidor, o lote saiu da
+         DISPO: o que foi desmembrado e tudo o que havia. */
+      const foraDaDispo = !_saldoPorNum.has(String(numChave))
+                       && !_prevFatPorNum.has(String(numChave));
       let situacaoProd;
       if(totalDesmembrado===0){ situacaoProd='pendente'; }
       else if(saldoDispo!==null && totalDesmembrado>=saldoDispo){ situacaoProd='total'; }
+      else if(foraDaDispo){ situacaoProd='total'; }
       else { situacaoProd='parcial'; }
 
       const saldoRestante = saldoDispo!==null ? Math.max(0,saldoDispo-totalDesmembrado) : null;
 
-      _allProdutos.push({ chave,codigo,cor,prevFat,num,gci:gciRef,produto:produtoNome,saldoDispo,totalDesmembrado,saldoRestante,ultimoUpdate,situacao:situacaoProd,lojas:linhasLojas });
+      _allProdutos.push({ chave,codigo,cor,prevFat,prevFatOrig,foraDaDispo,num,gci:gciRef,produto:produtoNome,saldoDispo,totalDesmembrado,saldoRestante,ultimoUpdate,situacao:situacaoProd,lojas:linhasLojas });
     }
 
     /* A outra ponta: o que tem cliente e ainda nao foi digitado. Entra nas
@@ -593,12 +801,16 @@ async function loadData(){
       const daDispo = _dispoPorNum.get(num) || null;
       const daPlanilha = histPorLote.get(num) || null;
       const base = linhas[0];
-      const saldoDispo = daDispo ? daDispo.saldo : null;
+      const saldoDispo = _saldoPorNum.has(String(num))
+        ? _saldoPorNum.get(String(num))
+        : (daDispo ? daDispo.saldo : null);
       _allProdutos.push({
         chave: `lote:${num}`,
         codigo: base.codigo || daDispo?.codigo || daPlanilha?.ref || '—',
         cor: base.cor || daDispo?.cor || daPlanilha?.cor || '—',
-        prevFat: base.prevFat || daDispo?.prevFat || daPlanilha?.data || '',
+        prevFat: _prevFatPorNum.get(String(num))
+                 || base.prevFat || daDispo?.prevFat || daPlanilha?.data || '',
+        prevFatOrig: base.prevFat || daDispo?.prevFat || daPlanilha?.data || '',
         num,
         gci: base.gci || daDispo?.gci || daPlanilha?.gci || '',
         produto: base.produto !== '—' ? base.produto
@@ -611,6 +823,13 @@ async function loadData(){
         situacao: 'pendente',
         lojas: linhas,
       });
+    }
+
+    /* Um passe só no fim: assim vale para os lotes desmembrados e para
+       os que ainda esperam, que são montados por caminhos diferentes.
+       Sem correspondência na DISPO => repasse (ver o cabeçalho). */
+    for(const p of _allProdutos){
+      p.familia = _colecaoPorNum.get(String(p.num)) ? 'colecao' : 'repasse';
     }
 
     renderTable();
@@ -634,6 +853,114 @@ let _visao = localStorage.getItem('consulta_desm_visao') || 'lote';
 let _hist = null;          // { fonte, lido_em, linhas:[...] }
 let _clientes = [];        // agrupado, já ordenado por pares
 let _cliAbertos = new Set();
+
+async function carregarCancelados(){
+  if(_cancelamentos.length) return _cancelamentos;
+  try{
+    const r = await fetch(WORKER_URL, { method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'getCancelamentosDispo' }) });
+    const j = r.ok ? await r.json() : [];
+    _cancelamentos = (Array.isArray(j) ? j : []).filter(c => !c.desfeitoEm);
+  }catch(e){
+    console.warn('Falha ao carregar o que saiu do repasse', e);
+    _cancelamentos = [];
+  }
+  return _cancelamentos;
+}
+
+/* 'arquivado' e o esgotado; o resto que nao for volta conta como
+   cancelamento - inclusive o 'excluido' e os registros antigos sem tipo. */
+const familiaDoCanc = c =>
+  c.tipo === 'arquivado' ? 'arquivado' : (c.tipo === 'volta' ? 'volta' : 'canc');
+
+function filtrarCancelados(){
+  const q = _searchQuery.toLowerCase().trim();
+  const ms = PERIODO_MS[_periodoAtivo];
+  const desde = ms ? Date.now() - ms : null;
+  return _cancelamentos.filter(c => {
+    /* Esgotado e venda, nao perda: o lote acabou de tanto repassar. Nunca
+       entra aqui. Teve aba propria por algumas horas em 28/11/2026 e ele
+       mandou tirar - eram 303 linhas repetindo "o robo fechou o lote". */
+    const f = familiaDoCanc(c);
+    if(f === 'arquivado') return false;
+    if(_filtroCanc !== 'todos' && f !== _filtroCanc) return false;
+    if(desde && c.em){ const t = new Date(c.em).getTime(); if(!isNaN(t) && t < desde) return false; }
+    if(q){
+      const hay = `${c.produto} ${c.codigo} ${c.cor} ${c.gci} ${c.num} ${c.motivo} ${c.cliente||''} ${c.por||''}`.toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => String(b.em || '').localeCompare(String(a.em || '')));
+}
+
+function renderCancelados(){
+  $('loadingState').classList.add('hidden');
+  /* o nf() da tela mora dentro de renderClientes; aqui vai o nosso */
+  const nf = n => Number(n || 0).toLocaleString('pt-BR');
+  const porRotulo = (idNum, idRot, n, um, muitos) => {
+    const bn = $(idNum), br = $(idRot);
+    if(bn) bn.textContent = nf(n);
+    if(br) br.textContent = n === 1 ? um : muitos;
+  };
+  /* como nas outras pilulas, a contagem ignora o recorte atual - mas
+     respeita busca e periodo */
+  const antes = _filtroCanc; _filtroCanc = 'todos';
+  const todos = filtrarCancelados();
+  _filtroCanc = antes;
+  porRotulo('pillCancTodos', 'pillCancTodosRot', todos.length, 'saída', 'saídas');
+  porRotulo('pillCancCanc', 'pillCancCancRot',
+    todos.filter(c => familiaDoCanc(c) === 'canc').length, 'cancelado', 'cancelados');
+  porRotulo('pillCancVolta', 'pillCancVoltaRot',
+    todos.filter(c => familiaDoCanc(c) === 'volta').length, 'devolvido', 'devolvidos');
+  $('pillsCanc').classList.toggle('filtrando', _filtroCanc !== 'todos');
+  $('pillsCanc').querySelectorAll('[data-canc]').forEach(b => {
+    const on = b.dataset.canc === _filtroCanc;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+
+  const lista = filtrarCancelados();
+  const pares = lista.reduce((t, c) => t + (Number(c.pares) || 0), 0);
+  $('tableCount').textContent = pares
+    ? `${nf(lista.length)} ${lista.length === 1 ? 'saída' : 'saídas'} · ${nf(pares)} pares`
+    : '';
+
+  const tb = $('bodyCanc');
+  tb.innerHTML = '';
+  if(!lista.length){
+    $('wrapCanc').classList.add('hidden');
+    $('emptyState').classList.remove('hidden');
+    return;
+  }
+  $('emptyState').classList.add('hidden');
+  $('wrapCanc').classList.remove('hidden');
+  const chipDoTipo = c => {
+    const f = familiaDoCanc(c);
+    const txt = safeHtml(c.motivo || (f === 'arquivado' ? 'Esgotado' : 'Cancelado'));
+    if(f === 'arquivado') return `<span class="chip" style="background:#e2e8f0;color:#475569;font-size:10.5px">${txt}</span>`;
+    if(f === 'volta') return `<span class="chip" style="background:#ede9fe;color:#6d28d9;font-size:10.5px">${txt}</span>`;
+    return `<span class="chip" style="background:#fee2e2;color:#b91c1c;font-size:10.5px">${txt}</span>`;
+  };
+  const quando = iso => {
+    if(!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+  };
+  tb.innerHTML = lista.map(c => `<tr>
+      <td class="tabular-nums" style="font-size:12px;color:var(--muted)">${quando(c.em)}</td>
+      <td class="tabular-nums" style="font-weight:700">${safeHtml(String(c.num || '—'))}</td>
+      <td class="tabular-nums" style="font-weight:800;color:var(--brand)">${safeHtml(String(c.gci || '—'))}</td>
+      <td><span class="cel-forte">${safeHtml(c.produto || '—')}</span>
+        <span style="font-size:11.5px;color:var(--muted)"> · ${safeHtml(c.cor || '—')} · ${safeHtml(String(c.codigo || ''))}</span>
+        ${c.cliente ? `<span style="font-size:11px;color:#6d28d9;display:block">voltou para ${safeHtml(c.cliente)}</span>` : ''}</td>
+      <td class="tabular-nums" style="font-size:12.5px">${safeHtml(c.dataEntrega || '—')}</td>
+      <td class="tabular-nums" style="text-align:right;font-weight:800">${nf(Number(c.pares) || 0)}${
+        c.total ? '<span style="display:block;font-size:10px;font-weight:700;color:#b91c1c">lote inteiro</span>' : ''}</td>
+      <td>${chipDoTipo(c)}</td>
+      <td style="font-size:11.5px;color:var(--muted)">${safeHtml(c.por || '—')}</td>
+    </tr>`).join('');
+}
 
 async function carregarHistorico(){
   if(_hist) return _hist;
@@ -771,6 +1098,10 @@ async function setVisao(nome){
   //  e com o id velho esta linha estourava ao trocar de visão)
   $('campoPeriodo').classList.toggle('hidden', porCliente);
   $('pillsResumo').classList.toggle('hidden', porCliente);
+  /* A planilha do Chris nao tem colecao: por cliente, separar repasse de
+     GTM seria inventar. */
+  $('familiaTabs').classList.toggle('hidden', porCliente);
+  $('btnOrdem').classList.toggle('hidden', porCliente || _filtroFam === 'cancelados');
   $('pillsClientes').classList.toggle('hidden', !porCliente);
   $('tableWrap').classList.toggle('hidden', porCliente);
   $('wrapClientes').classList.add('hidden');
@@ -806,7 +1137,48 @@ function _relevancia(p, q){
   return 7;                       // achado em algum outro campo
 }
 
-function filtrarProdutos(){
+/* Qual situacao esta escolhida: 'todos' | 'pendente' | 'parcial' | 'total'.
+   Nao fica guardada entre visitas - e um jeito de olhar, como o foco. */
+let _filtroSit = 'todos';
+/* E qual familia: 'repasse' (o padrao, onde esta o volume) | 'colecao'. */
+let _filtroFam = 'repasse';
+/* A ordem da lista. Guardada: e uma preferencia de trabalho, nao um jeito
+   de olhar uma vez (diferente do foco e dos filtros). */
+let _ordemLista = localStorage.getItem('consulta_desm_ordem') || 'mexidos';
+
+/* Datas chegam como 'DD/MM/AAAA' (planilha) ou ISO (servidor). Devolve um
+   numero comparavel; o que nao der para ler vai para o fim da fila. */
+function _quando(v){
+  const t = String(v || '').trim();
+  if(!t) return null;
+  const br = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(br) return new Date(+br[3], +br[2] - 1, +br[1]).getTime();
+  const n = new Date(t).getTime();
+  return isNaN(n) ? null : n;
+}
+
+/* Ordena sem mexer no array de origem. O criterio de desempate e sempre a
+   posicao anterior, para a lista nao dancar a cada redesenho. */
+function ordenarProdutos(lista){
+  const chave = {
+    mexidos:  p => -(_quando(p.ultimoUpdate) ?? -Infinity),
+    parados:  p => (_quando(p.ultimoUpdate) ?? Infinity),
+    prevfat:  p => (_quando(p.prevFat) ?? Infinity),
+    pares:    p => -(Number(p.totalDesmembrado) || 0),
+    num:      p => (Number(p.num) || Number.MAX_SAFE_INTEGER),
+    produto:  p => String(p.produto || '').toLowerCase(),
+  }[_ordemLista];
+  if(!chave) return lista;
+  return lista
+    .map((p, i) => ({ p, i, k: chave(p) }))
+    .sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i))
+    .map(x => x.p);
+}
+
+/* A lista com busca e periodo aplicados, SEM o recorte por situacao: e
+   sobre ela que as pilulas contam, senao escolher uma zeraria as outras
+   e nao haveria como trocar de filtro. */
+function filtrarProdutos(semSituacao){
   // o foco manda em tudo: com um lote escolhido, a lista e so ele
   if(_foco){
     const so = _allProdutos.filter(p => p.chave === _foco);
@@ -817,14 +1189,21 @@ function filtrarProdutos(){
   const ms=PERIODO_MS[_periodoAtivo];
   const desde=ms?Date.now()-ms:null;
   const achados = _allProdutos.filter(p=>{
+    // a familia manda antes de tudo, como na DISPO
+    if((p.familia || 'repasse') !== _filtroFam) return false;
     if(desde&&p.ultimoUpdate){ const t=new Date(p.ultimoUpdate).getTime(); if(!isNaN(t)&&t<desde) return false; }
     if(q){ const hay=`${p.produto} ${p.codigo} ${p.gci} ${p.cor} ${p.prevFat} ${p.num} ${p.lojas.map(l=>l.cliente).join(' ')}`.toLowerCase(); if(!hay.includes(q)) return false; }
     return true;
   });
-  if(!q) return achados;         // sem busca, a ordem de sempre
+  const porSit = (semSituacao || _filtroSit === 'todos')
+    ? achados : achados.filter(p => p.situacao === _filtroSit);
+  if(!q) return ordenarProdutos(porSit);
+  /* Com busca, a relevancia so manda enquanto a ordem esta no padrao:
+     quem escolheu "Prev. Fat. mais proxima" espera isso mesmo buscando. */
+  if(_ordemLista !== 'mexidos') return ordenarProdutos(porSit);
   /* O indice entra no criterio para o empate ficar estavel: dois lotes
      com a mesma relevancia saem na ordem em que ja estavam. */
-  return achados
+  return porSit
     .map((p, i) => ({ p, i, r: _relevancia(p, q) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map(x => x.p);
@@ -833,7 +1212,146 @@ function filtrarProdutos(){
 document.addEventListener('click', e => {
   const t = e.target.closest('#visaoTabs [data-visao]');
   if(t) setVisao(t.dataset.visao);
+
+  const p = e.target.closest('#pillsResumo [data-sit]');
+  if(p) escolherSituacao(p.dataset.sit);
+
+  const f = e.target.closest('#familiaTabs [data-familia]');
+  if(f) setFamilia(f.dataset.familia);
+
+  if(e.target.closest('#btnOrdem')){ e.stopPropagation(); alternarMenuOrdem(); return; }
+  const ordem = e.target.closest('#menuOrdem [data-ordem]');
+  if(ordem){ setOrdemLista(ordem.dataset.ordem); fecharMenuOrdem(); return; }
+  if(!e.target.closest('#menuOrdem')) fecharMenuOrdem();
+
+  const c = e.target.closest('#pillsCanc [data-canc]');
+  if(c){
+    const alvo = c.dataset.canc;
+    _filtroCanc = (alvo === _filtroCanc && alvo !== 'todos') ? 'todos' : alvo;
+    renderCancelados();
+    const w = $('wrapCanc');
+    if(w) w.scrollTop = 0;
+  }
 });
+
+function escolherSituacao(sit){
+  // clicar na que ja esta ativa desfaz o recorte
+  _filtroSit = (sit === _filtroSit && sit !== 'todos') ? 'todos' : sit;
+  if(_foco) sairDoFoco();        // filtrar e olhar a lista inteira de novo
+  else renderTable();
+  const w = $('tableWrap');
+  if(w) w.scrollTop = 0;
+}
+
+/* Quantos lotes tem cada familia, para o numero aparecer na aba. Conta
+   sobre a lista inteira, sem busca nem periodo: a aba diz o tamanho da
+   familia, nao do recorte atual. */
+function contarFamilias(){
+  const n = { repasse: 0, colecao: 0 };
+  for(const p of _allProdutos) n[(p.familia || 'repasse')]++;
+  const r = $('contRepasse'), c = $('contColecao'), x = $('contCancelados');
+  if(r) r.textContent = n.repasse ? n.repasse : '';
+  if(c) c.textContent = n.colecao ? n.colecao : '';
+  const perdidos = _cancelamentos.filter(k => familiaDoCanc(k) !== 'arquivado').length;
+  if(x) x.textContent = perdidos ? perdidos : '';
+}
+
+async function setFamilia(fam){
+  if(fam === _filtroFam) return;
+  _filtroFam = fam;
+  document.querySelectorAll('#familiaTabs [data-familia]').forEach(t => {
+    const on = t.dataset.familia === fam;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  /* A situacao volta para "todos": "7 finalizados" do repasse nao quer
+     dizer nada depois de pular para o GTM. O mesmo vale para as pilulas
+     da aba Cancelados - deixar "devolvidos" marcado ao pular para
+     Esgotados cruzava dois recortes e devolvia uma lista vazia. */
+  _filtroSit = 'todos';
+  _filtroCanc = 'todos';
+  _foco = null;
+
+  const emCanc = fam === 'cancelados';
+  $('pillsResumo').classList.toggle('hidden', emCanc);
+  $('pillsCanc').classList.toggle('hidden', !emCanc);
+  $('tableWrap').classList.toggle('hidden', emCanc);
+  $('wrapCanc').classList.add('hidden');
+  $('searchInput').placeholder = emCanc
+    ? 'Produto, código, Nº, motivo...' : 'Produto, código, Nº, GCI...';
+  /* O XLSX exporta os desmembramentos; na aba do que saiu nao ha o que
+     exportar por aqui - a DISPO ja tem o relatorio de cancelamentos. */
+  const bx = $('btnExportarXlsx');
+  if(bx && emCanc) bx.classList.add('hidden');
+
+  pintarOrdem();
+  if(emCanc){
+    $('loadingState').classList.remove('hidden');
+    await carregarCancelados();
+    renderCancelados();
+  } else {
+    renderTable();
+  }
+  const w = emCanc ? $('wrapCanc') : $('tableWrap');
+  if(w) w.scrollTop = 0;
+}
+
+function pintarOrdem(){
+  const b = $('btnOrdemRot');
+  document.querySelectorAll('#menuOrdem [data-ordem]').forEach(i => {
+    const on = i.dataset.ordem === _ordemLista;
+    i.setAttribute('aria-checked', on ? 'true' : 'false');
+    if(on && b) b.textContent = i.querySelector('span').textContent;
+  });
+  /* Na aba Cancelados a ordem e sempre do mais recente para o mais antigo,
+     e por cliente e por pares: nos dois o menu seria uma promessa falsa. */
+  const cabe = _visao === 'lote' && _filtroFam !== 'cancelados';
+  $('btnOrdem').classList.toggle('hidden', !cabe);
+}
+
+function fecharMenuOrdem(){
+  const m = $('menuOrdem');
+  if(!m) return;
+  m.classList.remove('ab');
+  m.setAttribute('aria-hidden', 'true');
+  const b = $('btnOrdem');
+  if(b) b.setAttribute('aria-expanded', 'false');
+}
+
+function alternarMenuOrdem(){
+  const m = $('menuOrdem'), b = $('btnOrdem');
+  if(!m || !b) return;
+  if(m.classList.contains('ab')){ fecharMenuOrdem(); return; }
+  m.classList.add('ab');
+  m.setAttribute('aria-hidden', 'false');
+  b.setAttribute('aria-expanded', 'true');
+  const r = b.getBoundingClientRect();
+  const alt = m.offsetHeight, larg = m.offsetWidth;
+  const cabeEmbaixo = r.bottom + alt + 10 < innerHeight;
+  m.style.top = (scrollY + (cabeEmbaixo ? r.bottom + 6 : r.top - alt - 6)) + 'px';
+  m.style.left = Math.max(8, scrollX + Math.min(r.left, innerWidth - larg - 8)) + 'px';
+}
+
+function setOrdemLista(ordem){
+  _ordemLista = ordem;
+  try{ localStorage.setItem('consulta_desm_ordem', ordem); }catch(e){}
+  _foco = null;              // outra ordem, outra lista
+  pintarOrdem();
+  repintar();
+  const w = $('tableWrap');
+  if(w) w.scrollTop = 0;
+}
+
+function pintarPilulas(){
+  const caixa = $('pillsResumo');
+  if(!caixa) return;
+  caixa.classList.toggle('filtrando', _filtroSit !== 'todos');
+  caixa.querySelectorAll('[data-sit]').forEach(b => {
+    const on = b.dataset.sit === _filtroSit;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
 
 function salvarExpandidos(){ localStorage.setItem('consulta_desm_expandidos', JSON.stringify([..._expandidos])); }
 
@@ -894,6 +1412,8 @@ function ajustarAlturaTabela(){
   }
 }
 window.addEventListener('resize', ajustarAlturaTabela);
+addEventListener('scroll', fecharMenuOrdem, { passive:true });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') fecharMenuOrdem(); });
 
 /* O botao da barra de ferramentas saiu em 25/11/2026 - o "Voltar a
    lista" ficou so ao lado do aviso "mostrando so este lote". Esta
@@ -970,8 +1490,10 @@ function linhasAindaNaoFeitas(pedidos, desm){
   return porLote;
 }
 
-function chipSituacao(sit){
-  if(sit==='total')   return `<span class="chip chip-fin" style="font-size:11px"><i class="fa-solid fa-circle-check" style="font-size:9px"></i> Total</span>`;
+function chipSituacao(sit, foraDaDispo){
+  if(sit==='total')   return `<span class="chip chip-fin" style="font-size:11px"${
+    foraDaDispo ? ' title="O lote não está mais na DISPO: o desmembrado é tudo o que havia"' : ''
+  }><i class="fa-solid fa-circle-check" style="font-size:9px"></i> Total</span>`;
   if(sit==='parcial') return `<span class="chip chip-parc" style="font-size:11px"><i class="fa-solid fa-circle-half-stroke" style="font-size:9px"></i> Parcial</span>`;
   return `<span class="chip chip-pend" style="font-size:11px"><i class="fa-solid fa-clock" style="font-size:9px"></i> Pendente</span>`;
 }
@@ -1003,11 +1525,20 @@ function renderTable(){
     if(bn) bn.textContent = n;
     if(br) br.textContent = n === 1 ? um : muitos;
   };
+  /* As pilulas contam sobre a lista SEM o recorte por situacao: assim
+     "305 pendentes" continua dizendo 305 mesmo com os finalizados em
+     foco, e da para pular de um filtro para o outro. */
+  const todas = filtrarProdutos(true);
   porRotulo('pillPendente', 'pillPendenteRot',
-    produtos.filter(p=>p.situacao==='pendente').length, 'pendente', 'pendentes');
+    todas.filter(p=>p.situacao==='pendente').length, 'pendente', 'pendentes');
+  porRotulo('pillParcial', 'pillParcialRot',
+    todas.filter(p=>p.situacao==='parcial').length, 'parcial', 'parciais');
   porRotulo('pillFinalizado', 'pillFinalizadoRot',
-    produtos.filter(p=>p.situacao==='total').length, 'finalizado', 'finalizados');
-  porRotulo('pillTotal', 'pillTotalRot', produtos.length, 'lote', 'lotes');
+    todas.filter(p=>p.situacao==='total').length, 'finalizado', 'finalizados');
+  porRotulo('pillTotal', 'pillTotalRot', todas.length, 'lote', 'lotes');
+  pintarPilulas();
+  pintarOrdem();
+  contarFamilias();
   /* Em foco a contagem perde o sentido ("1 produto" nao diz nada), e no
      lugar dela vai o aviso de que a lista esta recortada. */
   /* O UNICO "Voltar a lista" da tela mora aqui, ao lado do aviso do
@@ -1067,9 +1598,16 @@ function renderTable(){
       <td>
         <span class="cel-forte">${safeHtml(p.produto)}</span>
         <span class="cel-fraca"> · ${safeHtml(p.cor)} · ${safeHtml(p.codigo)}</span></td>
-      <td class="tabular-nums cel-fraca" style="white-space:nowrap">${safeHtml(formatDateUTC(p.prevFat))}</td>
+      <td class="tabular-nums cel-fraca" style="white-space:nowrap">${(() => {
+        const hoje = formatDateUTC(p.prevFat);
+        const antes = p.prevFatOrig ? formatDateUTC(p.prevFatOrig) : hoje;
+        /* remarcada: mostra a de hoje e conta a antiga na dica */
+        return antes !== hoje && antes !== '—'
+          ? `<span class="remarcada" title="Remarcada — no desmembramento era ${safeHtml(antes)}">${safeHtml(hoje)}</span>`
+          : safeHtml(hoje);
+      })()}</td>
       <td${dicaSemSaldo} class="tabular-nums">${paresTxt}</td>
-      <td>${chipSituacao(p.situacao)}${faltam ? `<span class="chip"
+      <td>${chipSituacao(p.situacao, p.foraDaDispo)}${faltam ? `<span class="chip"
           title="${faltam} destino${faltam === 1 ? '' : 's'} com cliente definido que ainda não ${faltam === 1 ? 'foi digitado' : 'foram digitados'} no EBM"
           style="background:#FEF3C7;color:#92400E;font-size:10px;margin-left:5px">faltam ${faltam}</span>` : ''}</td>
       <td style="text-align:right">
@@ -1161,7 +1699,9 @@ function exportarSelecionados(){
    chamavam renderTable() direto, e na visão por cliente isso não repintava
    nada - a lista ficava parada no que estava antes de digitar. */
 function repintar(){
-  if(_visao === 'cliente') renderClientes(); else renderTable();
+  if(_visao === 'cliente') renderClientes();
+  else if(_filtroFam === 'cancelados') renderCancelados();
+  else renderTable();
 }
 
 // ── BUSCA ─────────────────────────────────────────────────────────────────────
@@ -1214,7 +1754,7 @@ document.addEventListener('keydown', e => {
     _foco = null;                       // outro recorte, outra lista
     _periodoAtivo = sel.value;
     localStorage.setItem('consulta_desm_periodo', _periodoAtivo);
-    renderTable();
+    repintar();   // a aba Cancelados tambem obedece ao periodo
   });
 })();
 

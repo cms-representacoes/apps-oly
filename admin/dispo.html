@@ -1788,6 +1788,13 @@ function getPortalSession(){
     return s;
   }catch(_){ return null; }
 }
+/* Manutencao (excluir linha da DISPO) fica so para o DEV: e a unica
+   saida que nao mexe no saldo, e so serve para lixo de importacao. */
+function ehDev(){
+  const s = getPortalSession();
+  return !!(s && s.nome === 'MARCOS (DEV)');
+}
+
 function isCmsLogado(){
   const s = getPortalSession();
   return !!(s && (s.nome === 'CMS' || s.nome === 'MARCOS (DEV)'));
@@ -2403,6 +2410,10 @@ function uiConfirm(opts){
   document.getElementById('confirmMsg').innerHTML = safeHtml(opts.message || '').replace(/\n/g,'<br>');
   const okBtn = document.getElementById('confirmOkBtn');
   okBtn.textContent = opts.okText || 'Confirmar';
+  /* O segundo botao nem sempre e "Cancelar": as vezes ele e a outra
+     escolha ("So o lote"), e chamar isso de cancelar seria mentira. */
+  const naoBtn = document.getElementById('confirmNaoBtn');
+  if(naoBtn) naoBtn.textContent = opts.cancelText || 'Cancelar';
   okBtn.style.background = opts.danger ? '#dc2626' : 'var(--brand)';
   modal.style.display = 'flex';
   return new Promise(res => { _confirmResolve = res; });
@@ -2452,6 +2463,21 @@ O lote sai da lista, mas fica registrado no histórico.`,
     console.error(err);
     concluirProgresso(false, 'Não deu para excluir', String(err && err.message || err));
   }
+}
+
+/* Abre o lote no modal de editar com "Tirar do repasse" ja aberto e a
+   tela rolada ate ele: quem escolheu isso no menu nao quer procurar a
+   faixa no fim do modal. */
+function tirarDoRepasse(num){
+  abrirEditarProduto(num);
+  requestAnimationFrame(() => {
+    const bloco = document.getElementById('blocoCanc');
+    if(!bloco) return;
+    bloco.classList.add('aberto');
+    const cab = bloco.querySelector('.canc-cab');
+    if(cab) cab.scrollIntoView({ block:'center',
+      behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+  });
 }
 
 // ===== Edição inline de um produto da DISPO =====
@@ -5515,23 +5541,98 @@ function abrirAjusteDeDatas(nums){
 
 /* O aviso na hora de salvar uma data nova. Só aparece quando aquele lote
    tem pedido para trás — e aí leva direto ao ajuste daquele lote. */
+/* Poe a data da DISPO dentro dos pedidos daquele lote. E o mesmo
+   caminho do ajuste em bloco (dtSalvar), sem a tela do meio: monta um
+   alvo por pedido, troca a prevFaturamento dos itens daquele lote e
+   grava tudo de uma vez, deixando o rastro no historico de cada um.
+   Devolve quantos pedidos e itens mudaram, ou lanca se algum falhar. */
+async function acertarPedidosDoLote(num){
+  const achados = pedidosComDataVelha(num);
+  if(!achados.length) return { pedidos: 0, itens: 0 };
+
+  const agora = new Date().toISOString();
+  const quem = quemSou();
+  const porPedido = new Map();
+  for(const a of achados){
+    if(!porPedido.has(a.pedido)) porPedido.set(a.pedido, []);
+    porPedido.get(a.pedido).push(a);
+  }
+
+  const alvos = [];
+  let itens = 0;
+  for(const [orderId, linhas] of porPedido){
+    const idx = (STATE.orders || []).findIndex(o => o && o.id === orderId);
+    if(idx === -1) continue;
+    const anterior = STATE.orders[idx];
+    const alvoNum = sanitizeDisplayText(String(num));
+    let mexeu = 0;
+    const novosItems = (anterior.items || []).map(it => {
+      if(sanitizeDisplayText(String(it.num || '')) !== alvoNum) return it;
+      mexeu++;
+      return { ...it, prevFaturamento: linhas[0].para };
+    });
+    if(!mexeu) continue;
+    itens += mexeu;
+    alvos.push({
+      idx, anterior,
+      campos: { items: novosItems },
+      historyAppend: {
+        id: `prevfat-${orderId}-${agora}`,
+        action: `Prev. faturamento do lote ${num} ajustada por ${quem} — `
+              + `${linhas[0].de} → ${linhas[0].para}`,
+        at: agora
+      }
+    });
+  }
+  if(!alvos.length) return { pedidos: 0, itens: 0 };
+
+  for(const t of alvos){
+    STATE.orders[t.idx] = { ...t.anterior, ...t.campos, updatedAt: agora,
+      history: [...(t.anterior.history || []), t.historyAppend] };
+  }
+  const falhas = await _gravarLote(alvos);
+  if(falhas.length) throw new Error(`${falhas.length} pedido(s) não salvaram`);
+  return { pedidos: alvos.length, itens };
+}
+
 async function avisarDataDoLoteMudou(row){
   const achados = pedidosComDataVelha(row.num);
   if(!achados.length) return;
   const pedidos = new Set(achados.map(a => a.pedido)).size;
   const pares = achados.reduce((t, a) => t + Number(a.pares || 0), 0);
   const aprovados = achados.filter(a => a.status === 'Aprovado').length;
+  const pendentes = pedidos - aprovados;
   const ok = await uiConfirm({
-    title: 'Os pedidos deste lote ficaram na data antiga',
+    title: `Atualizar também ${pedidos === 1 ? 'o pedido' : `os ${pedidos} pedidos`} deste lote?`,
     message: `Nº ${row.num} · ${row.produto || ''} ${row.cor || ''}\n\n` +
-             `${pedidos} pedido${pedidos > 1 ? 's' : ''} (${formatInt(pares)} pares` +
-             `${aprovados ? `, ${aprovados} já aprovado${aprovados > 1 ? 's' : ''}` : ''}) ` +
-             `continua${pedidos > 1 ? 'm' : ''} com ${achados[0].de}.\n\n` +
-             `A vitrine já mostra ${achados[0].para}, porque lê a DISPO — mas o pedido guarda ` +
-             `a data do momento do repasse e não se acerta sozinho.`,
-    okText: 'Ajustar agora',
+             `${[aprovados ? `${aprovados} aprovado${aprovados > 1 ? 's' : ''}` : '',
+                 pendentes > 0 ? `${pendentes} pendente${pendentes > 1 ? 's' : ''}` : '']
+                .filter(Boolean).join(' e ')} ` +
+             `(${formatInt(pares)} pares) ainda mostra${pedidos > 1 ? 'm' : ''} ` +
+             `${achados[0].de} ao cliente.\n\n` +
+             `A vitrine já mostra ${achados[0].para}, porque lê a DISPO. O pedido guarda ` +
+             `a data do dia do repasse e não se acerta sozinho.`,
+    okText: 'Atualizar tudo',
+    cancelText: 'Só o lote',
   });
-  if(ok) abrirAjusteDeDatas([String(row.num)]);
+  if(!ok){
+    showToast(`O lote ficou em ${achados[0].para}; ${pedidos === 1 ? 'o pedido continua' : 'os pedidos continuam'} em ${achados[0].de}.`, 'info');
+    return;
+  }
+  abrirProgresso('Atualizando os pedidos…', `${pedidos} pedido${pedidos > 1 ? 's' : ''} deste lote`);
+  try{
+    const r = await acertarPedidosDoLote(row.num);
+    renderDispo();
+    concluirProgresso(true,
+      `${r.pedidos} pedido${r.pedidos === 1 ? '' : 's'} ${r.pedidos === 1 ? 'atualizado' : 'atualizados'}`,
+      `Agora o lote e ${r.pedidos === 1 ? 'o pedido' : 'os pedidos'} mostram ${achados[0].para}.`);
+  }catch(err){
+    console.error(err);
+    /* O lote JA foi gravado antes desta pergunta: dizer so "nao deu" faria
+       a pessoa achar que nada mudou. */
+    concluirProgresso(false, 'O lote mudou, os pedidos não',
+      `${String(err && err.message || err)}. Use "Ajustar prev. faturamento" no menu ⋯ para tentar de novo.`);
+  }
 }
 
 function montarBlocoCancelamento(row){
@@ -8368,11 +8469,18 @@ function abrirMenuLinhaDispo(btn){
   if(oculto || arquivado) itens.push(['editar', 'fa-pen', 'Editar dados do produto', '']);
   if(!arquivado) itens.push(['ratear', 'fa-users', 'Ratear por vendedor', '']);
   if(!oculto && !arquivado) itens.push(['ocultar', 'fa-eye-slash', 'Ocultar da lista', '']);
+  /* A saida de verdade de um repasse: cancelar ou devolver ao cliente.
+     Estava escondida no fim do modal de editar. */
+  if(!arquivado) itens.push(['tirar', 'fa-right-from-bracket', 'Tirar do repasse…', '']);
   m.innerHTML = itens.map(([acao, ic, rot]) =>
       `<button type="button" role="menuitem" data-acao="${acao}">`
     + `<i class="fa-solid ${ic}"></i><span>${rot}</span></button>`).join('')
-    + `<hr><button type="button" role="menuitem" class="perigo" data-acao="excluir">`
-    + `<i class="fa-solid fa-trash-can"></i><span>Excluir da DISPO…</span></button>`;
+    /* Excluir nao e uma saida de repasse: nao desconta saldo, so apaga a
+       linha. Serve para lixo de importacao, e por isso fica so no DEV. */
+    + (ehDev()
+        ? `<hr><button type="button" role="menuitem" class="perigo" data-acao="excluir">`
+          + `<i class="fa-solid fa-trash-can"></i><span>Excluir da DISPO…</span></button>`
+        : '');
   m.dataset.num = num; m.dataset.gci = gci; m.dataset.idx = idx;
 
   m.classList.add('ab');
@@ -8410,6 +8518,7 @@ document.addEventListener('click', e => {
       case 'info':    abrirInfoLote(num); break;
       case 'editar':  abrirEditarProduto(num); break;
       case 'ratear':  abrirRateio(num); break;
+      case 'tirar':   tirarDoRepasse(num); break;
       case 'ocultar': toggleOculto(gci); break;
       case 'excluir': {
         const alvo = STATE.dispoRows.find(r => String(r.num) === String(num));
@@ -9541,7 +9650,7 @@ async function dtSalvar(){
     <div id="confirmTitulo" style="font-size:17px;font-weight:900;color:var(--text);margin-bottom:8px"></div>
     <div id="confirmMsg" style="font-size:13px;font-weight:500;color:var(--muted);line-height:1.55;margin-bottom:22px"></div>
     <div style="display:flex;gap:10px;justify-content:flex-end">
-      <button onclick="_confirmClose(false)" style="background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:10px 18px;font-weight:700;font-size:13px;cursor:pointer">Cancelar</button>
+      <button id="confirmNaoBtn" onclick="_confirmClose(false)" style="background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:10px 18px;font-weight:700;font-size:13px;cursor:pointer">Cancelar</button>
       <button id="confirmOkBtn" onclick="_confirmClose(true)" style="border:0;border-radius:999px;padding:10px 20px;font-weight:800;font-size:13px;cursor:pointer;color:#fff;background:var(--brand)">Confirmar</button>
     </div>
   </div>
