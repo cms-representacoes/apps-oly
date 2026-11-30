@@ -280,6 +280,8 @@ td.nome{ white-space:normal; min-width:160px; }
 tr.total td{ font-weight:800; background:var(--lima-fundo); border-bottom:none; }
 .tem-det{ cursor:pointer; }
 .tem-det:hover td{ background:var(--lima-fundo); }
+/* A linha do item (produto, cor, pares, data) em negrito: é o que ele lê primeiro. */
+.tem-det > td{ font-weight:700; color:var(--tinta); }
 td.vd{ text-align:left; }
 .ver-det{ display:inline-block; border:1px solid var(--lima-forte); background:#fff; color:var(--oliva-escuro); border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; }
 .ver-det::after{ content:' ▾'; }
@@ -298,6 +300,16 @@ td.vd{ text-align:left; }
 .det-pdv b{ font-size:15px; font-weight:800; color:var(--tinta); }
 .det-pdv:empty{ display:none; }
 .det-foto{ height:150px; background:#fff; border:1px solid #e3ecd3; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.resumo-cli{ background:#fff; border:1px solid #e3ecd3; border-radius:12px; padding:12px; margin-top:8px; }
+.rc-nome{ font-weight:800; font-size:15px; color:var(--tinta); margin-bottom:8px; }
+.rc-nome span{ font-weight:600; font-size:12px; color:var(--tinta-3); }
+.rc-grade{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; }
+.rc-b{ background:var(--lima-fundo); border-radius:10px; padding:8px 10px; }
+.rc-t{ font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--tinta-3); }
+.rc-v{ font-size:15px; font-weight:800; color:var(--tinta); margin-top:2px; }
+.rc-s{ font-size:12px; color:var(--tinta-2); margin-top:2px; }
+.rc-l{ display:flex; justify-content:space-between; gap:10px; font-size:13px; font-weight:600; line-height:1.5; }
+.rc-l span{ color:var(--tinta-2); font-weight:600; }
 .det-sem-foto{ color:var(--tinta-3); font-size:12.5px; font-weight:700; letter-spacing:.02em; }
 .det-foto img{ max-width:92%; max-height:92%; object-fit:contain; }
 .det-foto.carregando{ background:linear-gradient(90deg,#fff,#f4f9ea,#fff); background-size:200% 100%; animation:detBrilho 1.2s linear infinite; }
@@ -745,6 +757,12 @@ function rotuloLoja(i) {
   return [fant, k, c.cidade ? `${c.cidade}${c.uf ? '/' + c.uf : ''}` : ''].filter(Boolean).join(' · ');
 }
 
+// A filial dentro do grupo: o nome já é o mesmo de todas, então fica cidade e código ("CAXIAS/MA · 21511").
+function rotuloFilial(i) {
+  const [cod, nome] = APP.dic.cli[i], k = String(cod), c = APP.cad?.get(k) || {};
+  const fant = APP.fantasia?.[k] && norm(APP.fantasia[k]) !== norm(nome) ? APP.fantasia[k] : '';
+  return [fant, c.cidade ? `${c.cidade}${c.uf ? '/' + c.uf : ''}` : '', k].filter(Boolean).join(' · ');
+}
 const reais = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // Devolve o HTML do balão e o mesmo em texto (o texto vai para a IA, que
@@ -1691,7 +1709,14 @@ function agSistema(ctx) {
     '- catalogo_produtos: o CATÁLOGO DE PRODUTOS da Olympikus e da Under Armour em PDF, igual ao do Catálogo Digital. Use para "catálogo oly", "catálogo UA", "catálogo corrida", "catálogo corre", "catálogo vestuário", "catálogo mochila", "catálogo boné feminino 1S27", e também o catálogo do que TEM: "catálogo do estoque", "catálogo do repasse chinelo", "catálogo da produção meias" — sem cliente na frase. args: {"busca": a frase dele inteira}. Aparece um cartão com os botões de PDF por marca e coleção; não liste produtos.',
     '- carta: quanto a CARTA CAMPANHA (o prêmio da meta) paga em R$: hoje, com a carteira e batendo tudo, os gatilhos e o que destrava mais dinheiro. Use para "quanto eu ganho se bater a meta", "quanto minha carta paga", "o que falta pra destravar a carta", "quanto o Jorge ganha". Não é comissão. args: {"vendedor","mes":"AAAA-MM"}.',
     '- link_cliente: gera o LINK PARA O CLIENTE escolher produtos (do catálogo da coleção ou do Showroom), em etapas: pergunta de onde, pergunta o cliente e ele confirma tocando no botão. Use para "gera um link de mochilas", "manda um link de chinelos do estoque para a Degraus". args: {"busca": a frase dele inteira, "cliente": o nome se ele disse}.',
-    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, EBM, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","ebm","nf","oc","cliente","vendedor","produto","marca":"OLY|UA","ver":"grades"}. "ver":"grades" quando ele quer as GRADES (quais grades tem e quantos pares em cada uma: "detalha as grades", "quais grades a Fit Store tem", "quantos pares por grade").',
+    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, EBM, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","ebm","nf","oc","cliente","vendedor","produto","marca":"OLY|UA","grade","campanha","condicao","ver":"grades"}. "grade" = código (1221) ou caixa ("35:1 36:2 37:2 38:1"); "campanha" = CO689 ou o nome; "condicao" = Z30, 28/56/84 ou "56 dias": "quem comprou grade 123321", "pedidos na CO689", "pedidos com prazo 28/56/84 do Leandro". "ver":"grades" quando ele quer as GRADES (quais grades tem e quantos pares em cada uma: "detalha as grades", "quais grades a Fit Store tem", "quantos pares por grade").',
+    '- carteira_valor: a CARTEIRA EM R$ (valor a faturar), não em pares: "quanto tenho em R$ para faturar em janeiro", "valor da carteira do Jorge por mês", "qual cliente tem mais R$ em carteira". args: {"vendedor","cliente","produto","marca":"OLY|UA","de","ate":"AAAA-MM-DD","agrupar":"mes|cliente|vendedor|produto|loja"}. Cliente com várias lojas (filiais) já sai aberto por loja. Só os pedidos com detalhe têm valor: os antigos ficam fora e a ferramenta diz quantos pares.',
+    '- margem: o MARKUP do cliente, PDV do catálogo ÷ preço do par que ele paga: "quanto a Fit Store ganha no Corre Max 2", "margem da Degraus", "markup do pedido 8005276". args: {"cliente","produto","cor","gci","vendedor","marca"}.',
+    '- grade_fora_padrao: pedidos em carteira com a grade (caixa) diferente da que o cliente costuma comprar na mesma faixa de tamanhos, para conferir antes de faturar: "tem grade estranha?", "alguma grade fora do padrão da Degraus?". args: {"cliente","vendedor","produto"}.',
+    '- sem_grade: pedidos em carteira SEM GRADE/detalhe (a planilha COM GRADE não trouxe), com o botão para copiar a lista de GCIs: "quais GCIs estão sem grade", "falta grade de quem?", "tem pedido de 2027 sem grade?". args: {"ano":2027,"vendedor","cliente"}. Sem ano = o ano que vem.',
+    '- resumo_cliente: o RESUMO DO CLIENTE para a visita, num cartão só (carteira em R$ e próximas previsões, faturado do semestre x o anterior, markup, grade de costume, pedidos com problema e sem grade): "me prepara para visitar a Degraus", "resumo da Talentus", "como está a Fit Store". args: {"cliente","vendedor"}.',
+    '- colecao_falta: o que o cliente AINDA NÃO COMPROU da coleção (modelos do catálogo sem nenhum pedido dele), com foto e PDV, como sugestão de venda: "o que a Degraus ainda não tem de corrida", "o que falta a Talentus comprar da 1S27", "modelos UA que a Fit Store não comprou". args: {"cliente","busca": as palavras do que ele quer (corrida, feminino, tênis, vestuário…), "colecao":"1S27","marca":"OLY|UA"}. Sem coleção = a mais nova do catálogo.',
+    '- preco_comparado: o MESMO PRODUTO com PREÇO DIFERENTE entre clientes: o preço do par de cada um, com tabela, campanha e pagamento: "quem paga mais barato o Corre Max 2", "preço do Tube LT por cliente". args: {"produto","cor","vendedor","marca"}.',
     '- GCI e EBM são dois números do MESMO pedido: GCI tem 7 dígitos (ex.: 8009956); EBM tem 8 e começa com 13 ou 14 (ex.: 14100695). Número de 8 dígitos começando com 13/14, ou dito "EBM", vai em "ebm", nunca em "gci". Na dúvida, mande no campo que ele disse: o sistema confere.',
     '- problemas: pedidos com PROBLEMA na carteira: atrasados (previsão de faturamento vencida) e com a previsão adiada. Mostra cliente, GCI, pares e previsão; os produtos abrem ao tocar na linha. Use para "tenho pedido com problema?", "pedidos atrasados", "tem pedido atrasado da Casa Pio?", "algum pedido foi prorrogado?". args: {"cliente","vendedor","tipo":"atrasado|adiado","dias": só os com mais de N dias}.',
     '- rfv: o RFV da Detalhada, QUEM COMPROU EM CADA SEMESTRE: placar (clientes ativos, compraram no 2º, sem compra no 2º) e a lista de uma situação: "sem2" (não comprou no 2º semestre, inclusive quem nunca comprou), "so1" (só no 1º), "so2" (novo, só no 2º), "dois" (nos dois). Também a situação de um cliente ("como a Luar está no RFV"). Dá para recortar por produto, cor, linha ou marca ("quem não comprou chinelo no 2º semestre"). args: {"situacao","cliente","vendedor","produto","cor","linha","marca"}. Para o que OFERECER a quem parou, use reativar.',
@@ -2054,6 +2079,13 @@ const FERRAMENTAS = {
   rfv: a => agRfv(a),
   problemas: a => agProblemas(a),
   detalhe_pedido: a => comNumeroCerto(a, agDetalhePedido),
+  carteira_valor: a => agCarteiraValor(a),
+  margem: a => comNumeroCerto(a, agMargem),
+  grade_fora_padrao: a => agGradeForaPadrao(a),
+  sem_grade: a => agSemGrade(a),
+  resumo_cliente: a => agResumoCliente(a),
+  colecao_falta: a => agColecaoFalta(a),
+  preco_comparado: a => agPrecoComparado(a),
   link_cliente: a => agLinkCliente(a),
   baixar: async a => {
     if (!AG.ultimaTabela) return { erro: 'Ainda não há tabela nesta conversa para baixar.' };
@@ -2063,7 +2095,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -2445,7 +2477,7 @@ function agPedido(a) {
     // O EBM não mistura aberta com fechada numa consulta, e o arquivo leva o nome do cliente.
     const st = r[C.CART] > 0 ? 'A' : 'F', nomeArq = multiCod ? `${cli[1]} ${cli[0]}` : cli[1];
     const extra = [cli[0], ref[0], r[C.GCI] || '', r[C.NF] || '', ocNum, vend, nomeArq, st];
-    const base = [cli[1], ref[1], cor];
+    const base = [multiCod && sCli ? rotuloFilial(r[C.CLI]) : cli[1], ref[1], cor];
     let usou = false;
     if (r[C.FAT] > 0 && sit !== 'carteira' && noPeriodo(r[C.DFAT])) { rows.push([...base, r[C.FAT], r[C.DFAT] >= 0 ? dataDe(r[C.DFAT]) : '', 'Faturado', ...extra, r[C.DFAT]]); usou = true; }
     if (r[C.CART] > 0 && sit !== 'faturado' && noPeriodo(r[C.PREV])) { rows.push([...base, r[C.CART], r[C.PREV] >= 0 ? dataDe(r[C.PREV]) : '', 'Carteira', ...extra, r[C.PREV]]); usou = true; }
@@ -2465,6 +2497,7 @@ function agPedido(a) {
   const res = { entendi: [sCli ? `<b>${sit === 'carteira' ? 'Carteira' : sit === 'faturado' ? 'Faturado' : 'Pedidos'}</b>` : '<b>Pedido</b>', esc(pedido), ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.produto ? [esc('produto: ' + a.produto)] : []), ...(a.cor ? [esc('cor: ' + a.cor)] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : [])],
     cols: ['Cliente', 'Produto', 'Cor', 'Pares', sCli && sit === 'carteira' ? 'Prev. fat.' : 'Data', 'Situação', 'Código', 'Referência', 'GCI', 'NF', 'OC', 'Vendedor'], num: [3], data: [],
     rows: rows.map(x => x.slice(0, 12)), totais: null, resumo: '', rotuloPdf: 'PDF da lista',
+    ...(multiCod && sCli ? { curtos: { Cliente: 'Loja' } } : {}),
     oculta: [...(clientes.length === 1 ? [0] : []), ...(soUmaSit ? [5] : []), 6, 7, 8, 9, 10, 11],
     detalhe: () => '',
     detalheHtml: x => { const ebm = detEbm(x[8]);
@@ -3603,6 +3636,322 @@ function detPorGrade(linhas, quem, nSem) {
     lista.map(g => `Grade ${[...g.cod].join('/') || '?'} (caixa ${g.chave}): ${fmt(g.total)} pares`).join('\n') +
     '\nAs grades, cada uma com a tabela de tamanhos e o total de pares, JÁ ESTÃO NA TELA logo abaixo. Responda em UMA ou duas frases (quantas grades e o total de pares, a que mais aparece); não liste as grades de novo.' };
 }
+/* ── Com o detalhe da Detalhada (30/11/2026): R$, margem, grade fora do costume, grade faltando ──
+   Todos olham a mesma coisa: a carteira da base diária (que já respeita a trava do vendedor)
+   cruzada com o detalhe do pedido (valor, grade) e, na margem, com o PDV do catálogo. */
+function detEscopo(a) {
+  const D = APP.dic, X = indices();
+  let p = prepAtivo();
+  if (APP.veTudo && a.vendedor && !/^(cms|todos|time|equipe)$/i.test(String(a.vendedor).trim())) {
+    const t = norm(a.vendedor).split(/\s+/)[0], i = D.prep.findIndex(x => norm(x).split(/\s+/)[0] === t || norm(x).includes(t));
+    if (i < 0) return { erro: `Não achei o vendedor "${a.vendedor}".` };
+    p = i;
+  }
+  let sCli = null, quem = '';
+  if (a.cliente) {
+    const meus = X.cli.filter(x => p < 0 || APP.L.some(r => r[C.CLI] === x.i && r[C.PREP] === p));
+    const f = agFiltroPed(meus, String(a.cliente), 'cliente', i => D.cli[i][1]);
+    if (f.erro) return { erro: f.erro };
+    sCli = f.set; quem = f.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '').replace(/^cliente:\s*/, '');
+  }
+  const gciQ = soNumero(a.gci), daMarca = naMarca(a.marca), prod = a.produto ? norm(a.produto) : '';
+  return { p, sCli, quem: quem || (gciQ ? 'GCI ' + a.gci : p >= 0 ? D.prep[p] : 'todo o time'),
+    ok: r => (p < 0 || r[C.PREP] === p) && (!sCli || sCli.has(r[C.CLI])) && (!gciQ || soNumero(r[C.GCI]) === gciQ) && daMarca(r) &&
+      (!prod || norm(D.ref[r[C.REF]][1]).includes(prod) || norm(D.ref[r[C.REF]][0]) === prod) };
+}
+// Os itens do detalhe que são a linha da base (mesmo GCI, artigo e cor).
+function detItensDaLinha(r) {
+  const P = r[C.GCI] && DET.idx && DET.idx.get(String(r[C.GCI]));
+  if (!P) return null;
+  const D = APP.dic, art = String(D.ref[r[C.REF]][0]), ck = corChave(D.cor[r[C.COR]]);
+  const its = [...P.itens.values()].filter(it => String(it.artigo) === art && corChave(it.cor) === ck);
+  return its.length ? its : null;
+}
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const mesDoDia = dia => { const d = new Date(dia * 86400000); return { k: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, rot: `${MESES_CURTOS[d.getUTCMonth()]}/${String(d.getUTCFullYear()).slice(2)}` }; };
+
+// 1. Carteira em R$: o saldo em pares de cada linha × o preço do par do pedido.
+async function agCarteiraValor(a) {
+  a = separaMarca(a);
+  try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
+  const E = detEscopo(a); if (E.erro) return { erro: E.erro };
+  const D = APP.dic;
+  let ag = ['mes', 'cliente', 'vendedor', 'produto', 'loja'].includes(a.agrupar) ? a.agrupar : 'mes';
+  const de = a.de ? diaDe(a.de) : -Infinity, ate = a.ate ? diaDe(a.ate) : Infinity;
+  const grupos = new Map(), porLoja = new Map(); let totP = 0, totR = 0, semP = 0; const semG = new Set();
+  for (const r of APP.L) {
+    if (!(r[C.CART] > 0) || !E.ok(r) || r[C.PREV] < de || r[C.PREV] > ate) continue;
+    const its = detItensDaLinha(r);
+    if (!its) { semP += r[C.CART]; if (r[C.GCI]) semG.add(String(r[C.GCI])); continue; }
+    const pares = its.reduce((n, it) => n + it.pares, 0), tot = its.reduce((n, it) => n + it.total, 0);
+    const v = pares ? r[C.CART] * tot / pares : 0;
+    const m = mesDoDia(r[C.PREV]);
+    const k = ag === 'mes' ? m.k : ag === 'cliente' ? D.cli[r[C.CLI]][1] : ag === 'vendedor' ? D.prep[r[C.PREP]] : D.ref[r[C.REF]][1];
+    const g = grupos.get(k) || { rot: ag === 'mes' ? m.rot : k, pares: 0, valor: 0 };
+    g.pares += r[C.CART]; g.valor += v; grupos.set(k, g);
+    // Por loja (código do cliente), com o mês dentro: um grupo com várias filiais sai aberto por elas.
+    const l = porLoja.get(r[C.CLI]) || { rot: rotuloFilial(r[C.CLI]), pares: 0, valor: 0, meses: new Map() };
+    l.pares += r[C.CART]; l.valor += v;
+    const lm = l.meses.get(m.k) || { rot: m.rot, pares: 0, valor: 0 }; lm.pares += r[C.CART]; lm.valor += v; l.meses.set(m.k, lm);
+    porLoja.set(r[C.CLI], l);
+    totP += r[C.CART]; totR += v;
+  }
+  if (!grupos.size) return { texto: `Nada em carteira com detalhe (valor) para ${E.quem}${a.de || a.ate ? ' nesse período' : ''}.` + (semP ? ` Há ${fmt(semP)} pares sem detalhe (pedidos antigos), sem valor em R$.` : '') };
+  // Cliente com várias lojas (Ideal Magazine, Degraus…): sem outro agrupamento pedido, mostra por filial.
+  if (porLoja.size > 1 && E.sCli && (!a.agrupar || a.agrupar === 'mes' || a.agrupar === 'loja')) ag = 'loja';
+  const lista = ag === 'loja'
+    ? [...porLoja.values()].sort((x, y) => y.valor - x.valor)
+    : [...grupos.entries()].sort((x, y) => ag === 'mes' ? x[0].localeCompare(y[0]) : y[1].valor - x[1].valor).map(([, g]) => g);
+  const rotAg = { mes: 'Mês da previsão', cliente: 'Cliente', vendedor: 'Vendedor', produto: 'Produto', loja: 'Loja' }[ag];
+  const res = { entendi: ['<b>Carteira em R$</b>', esc(E.quem), ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : []), esc('total ' + detMoeda(totR))],
+    cols: [rotAg, 'Pares', 'Valor', 'Preço médio'], num: [1], data: [], totais: null, resumo: '',
+    rows: lista.map(g => [g.rot, g.pares, detMoeda(g.valor), detMoeda(g.pares ? g.valor / g.pares : 0)]),
+    ...(ag === 'loja' ? { detalhe: r => { const l = lista.find(x => x.rot === r[0]); return l ? [...l.meses.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([, m]) => `${m.rot}: ${detMoeda(m.valor)} (${fmt(m.pares)} pares)`).join('\n') : ''; } } : {}) };
+  return { res, texto: `Carteira em R$ de ${E.quem}: ${detMoeda(totR)} em ${fmt(totP)} pares (preço médio ${detMoeda(totP ? totR / totP : 0)} o par).` +
+    (semP ? ` Fora da conta: ${fmt(semP)} pares de ${semG.size} pedido(s) antigos, sem detalhe de valor; diga isso.` : '') + '\n' +
+    (ag === 'loja' ? `São ${lista.length} lojas (filiais) desse cliente; a tabela está aberta por loja e, tocando em cada uma, abre o valor por mês. Na resposta, cite o total e as lojas com mais valor.\n` : '') +
+    lista.slice(0, 15).map(g => `${g.rot}: ${detMoeda(g.valor)} (${fmt(g.pares)} pares)`).join('\n') +
+    '\nA tabela já apareceu. Responda com o total e o que ele perguntou (o mês, o maior cliente…), sem copiar a tabela.' };
+}
+
+// 2. Margem do cliente: PDV do catálogo ÷ preço do par que ele paga.
+async function agMargem(a) {
+  a = separaMarca(a);
+  try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
+  const E = detEscopo(a); if (E.erro) return { erro: E.erro };
+  let cat = []; try { cat = await catCarregar(); } catch (e) {}
+  const D = APP.dic, porItem = new Map(), vistos = new Set();
+  for (const r of APP.L) {
+    if (!E.ok(r) || !(r[C.CART] > 0 || r[C.FAT] > 0)) continue;
+    const its = detItensDaLinha(r); if (!its) continue;
+    if (a.cor && !norm(D.cor[r[C.COR]]).includes(norm(a.cor))) continue;
+    for (const it of its) {
+      const u = r[C.GCI] + '|' + it.artigo + '|' + it.cor + '|' + it.grade + '|' + it.faixa; if (vistos.has(u)) continue; vistos.add(u);
+      const k = it.artigo + '|' + corChave(it.cor);
+      const g = porItem.get(k) || { desc: it.desc, cor: it.cor, artigo: it.artigo, pares: 0, total: 0 };
+      g.pares += it.pares; g.total += it.total; porItem.set(k, g);
+    }
+  }
+  if (!porItem.size) return { texto: `Não achei pedido com detalhe (preço) para ${E.quem}. Margem só sai dos pedidos novos, que têm o preço do par.` };
+  const linhas = [...porItem.values()].map(g => {
+    const c = cat.find(x => String(x.codigo) === String(g.artigo) && corChave(x.cor) === corChave(g.cor)) || cat.find(x => String(x.codigo) === String(g.artigo));
+    const preco = g.pares ? g.total / g.pares : 0, pdv = c && c.preco > 0 ? Number(c.preco) : 0;
+    return { ...g, preco, pdv, mk: pdv && preco ? pdv / preco : 0 };
+  }).sort((x, y) => y.pares - x.pares);
+  const com = linhas.filter(x => x.mk), pp = com.reduce((n, x) => n + x.pares, 0);
+  const mkMedio = pp ? com.reduce((n, x) => n + x.mk * x.pares, 0) / pp : 0;
+  const n2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const res = { entendi: ['<b>Margem do cliente</b>', esc(E.quem), ...(a.produto ? [esc('produto: ' + a.produto)] : []), esc('PDV do catálogo ÷ preço do par')],
+    cols: ['Produto', 'Cor', 'Pares', 'Preço do par', 'PDV', 'Markup', 'Margem'], num: [2], data: [], totais: null, resumo: '',
+    rows: linhas.map(x => [x.desc, x.cor, x.pares, detMoeda(x.preco), x.pdv ? detMoeda(x.pdv) : 'sem PDV', x.mk ? n2(x.mk) : '—', x.mk ? Math.round((1 - 1 / x.mk) * 100) + '%' : '—']) };
+  return { res, texto: `Margem de ${E.quem}: ${linhas.length} produto(s); markup médio ${n2(mkMedio)} (o cliente vende, em média, ${n2(mkMedio)} vezes o que paga; margem bruta de ${Math.round((1 - 1 / (mkMedio || 1)) * 100)}% sobre o PDV).` +
+    (linhas.length > com.length ? ` ${linhas.length - com.length} produto(s) sem PDV no catálogo ficaram fora da média.` : '') + '\n' +
+    linhas.slice(0, 12).map(x => `${x.desc} ${x.cor}: paga ${detMoeda(x.preco)}, PDV ${x.pdv ? detMoeda(x.pdv) : '?'}${x.mk ? `, markup ${n2(x.mk)}` : ''}`).join('\n') +
+    '\nPDV é o preço sugerido ao consumidor do Catálogo Digital, não o que o cliente pratica: diga isso se ele perguntar "quanto o cliente ganha". A tabela já apareceu; não copie.' };
+}
+
+// 3. Grade fora do costume: por cliente e faixa de tamanhos, a caixa que ele mais compra.
+async function agGradeForaPadrao(a) {
+  a = separaMarca(a);
+  try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
+  const E = detEscopo(a); if (E.erro) return { erro: E.erro };
+  const D = APP.dic, cliDoGci = new Map();
+  // Costume pelo histórico todo do cliente (carteira e faturado com detalhe); o alerta só na carteira.
+  const E2 = detEscopo({ ...a, gci: undefined, produto: undefined });
+  for (const r of APP.L) if (r[C.GCI] && E2.ok(r) && !cliDoGci.has(String(r[C.GCI]))) cliDoGci.set(String(r[C.GCI]), { cli: r[C.CLI], cart: false });
+  for (const r of APP.L) if (r[C.CART] > 0 && E.ok(r) && cliDoGci.has(String(r[C.GCI]))) cliDoGci.get(String(r[C.GCI])).cart = true;
+  const costume = new Map(), itens = [];
+  for (const [g, x] of cliDoGci) {
+    const P = DET.idx && DET.idx.get(g); if (!P) continue;
+    for (const it of P.itens.values()) {
+      if (!it.pares || /\d{2}\/\d{2}/.test(Object.keys(it.tam)[0] || '') || TAM_LETRAS.includes(String(Object.keys(it.tam)[0] || '').toUpperCase())) continue;   // calçado de tamanho inteiro
+      const { tams, cx } = caixaDoItem(it); if (tams.length < 3) continue;
+      const faixa = `${tams[0]}-${tams[tams.length - 1]}`, padrao = tams.map((t, i) => `${t}:${cx[i]}`).join(' '), k = x.cli + '|' + faixa;
+      const c = costume.get(k) || new Map(); c.set(padrao, (c.get(padrao) || 0) + 1); costume.set(k, c);
+      if (x.cart) itens.push({ gci: g, cli: x.cli, it, faixa, padrao, k });
+    }
+  }
+  const fora = [];
+  for (const x of itens) {
+    const c = costume.get(x.k), tot = [...c.values()].reduce((n, v) => n + v, 0), [top, nTop] = [...c.entries()].sort((p, q) => q[1] - p[1])[0];
+    if (tot >= 3 && nTop / tot >= 0.6 && x.padrao !== top) fora.push({ ...x, top, fatia: Math.round(nTop / tot * 100) });
+  }
+  if (!fora.length) return { texto: `Nenhuma grade fora do costume na carteira de ${E.quem}: cada cliente está comprando a caixa de sempre (só comparo quem tem pelo menos 3 itens na mesma faixa de tamanhos).` };
+  const res = { entendi: ['<b>Grade fora do costume</b>', esc(E.quem), esc('comparada com o que o cliente mais compra na mesma faixa')],
+    cols: ['Cliente', 'GCI', 'Produto', 'Cor', 'Pares', 'Grade'], num: [4], data: [], totais: null, resumo: '',
+    rows: fora.map(x => [D.cli[x.cli][1], x.gci, x.it.desc, x.it.cor, x.it.pares, x.it.grade || x.padrao]),
+    detalhe: () => '',
+    detalheHtml: r => { const x = fora.find(f => f.gci === String(r[1]) && f.it.desc === r[2] && f.it.cor === r[3]); if (!x) return '';
+      const par = t => t.split(' ').map(y => y.split(':')).map(([t2, q]) => [t2, Number(q)]);
+      return `<div class="det-item"><b>Grade deste pedido</b>${gradeTabela(par(x.padrao))}<div style="margin-top:6px"><b>A de costume</b> <span class="det-ref">(${x.fatia}% das caixas dele nessa faixa)</span></div>${gradeTabela(par(x.top))}</div>`; } };
+  return { res, texto: `${fora.length} item(ns) com grade fora do costume na carteira de ${E.quem}:\n` +
+    fora.slice(0, 12).map(x => `${D.cli[x.cli][1]} · GCI ${x.gci} · ${x.it.desc} ${x.it.cor}: veio ${x.padrao}; costume ${x.top} (${x.fatia}%)`).join('\n') +
+    '\nPode ser escolha do cliente, não erro: diga que vale conferir com ele antes de faturar. A tabela já apareceu (tocando na linha, as duas grades lado a lado); não copie.' };
+}
+
+// 5. Grade faltando: GCI da carteira sem detalhe (e item que não veio no detalhe do seu GCI).
+async function agSemGrade(a) {
+  try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
+  const E = detEscopo(a); if (E.erro) return { erro: E.erro };
+  const D = APP.dic, ano = Number(a.ano) || new Date().getFullYear() + 1;
+  const semGci = new Map(), semItem = new Map();
+  for (const r of APP.L) {
+    if (!(r[C.CART] > 0) || !r[C.GCI] || !E.ok(r) || new Date(r[C.PREV] * 86400000).getUTCFullYear() !== ano) continue;
+    const g = String(r[C.GCI]), P = DET.idx && DET.idx.get(g);
+    const alvo = !P ? semGci : !detItensDaLinha(r) ? semItem : null; if (!alvo) continue;
+    const x = alvo.get(g) || { cli: D.cli[r[C.CLI]][1], prep: D.prep[r[C.PREP]], pares: 0 };
+    x.pares += r[C.CART]; alvo.set(g, x);
+  }
+  if (!semGci.size && !semItem.size) return { texto: `Tudo com grade: nenhum pedido de ${ano} na carteira de ${E.quem} está sem o detalhe.` };
+  const todos = [...new Set([...semGci.keys(), ...semItem.keys()])].sort((x, y) => Number(x) - Number(y));
+  const porCli = new Map();
+  for (const [g, x] of [...semGci, ...semItem]) { const k = x.prep + '|' + x.cli; const c = porCli.get(k) || { cli: x.cli, prep: x.prep, gcis: new Set(), pares: 0 }; c.gcis.add(g); c.pares += x.pares; porCli.set(k, c); }
+  const res = { entendi: [`<b>Sem grade · ${ano}</b>`, esc(E.quem)], cols: ['Cliente', 'Vendedor', 'GCIs', 'Pares', 'Lista'], num: [2, 3], data: [], totais: null, resumo: '',
+    oculta: [4], rows: [...porCli.values()].sort((x, y) => y.pares - x.pares).map(c => [c.cli, c.prep, c.gcis.size, c.pares, [...c.gcis].join(',')]),
+    detalhe: r => `GCIs: ${r[4]}` };
+  const cartao = `<div class="cartao-dae"><div class="cd-p"><b>${fmt(todos.length)} GCI(s) de ${ano} sem grade</b>${semItem.size ? ` · ${fmt(semItem.size)} deles têm grade, mas faltou algum produto` : ''}</div>` +
+    `<div class="acoes"><button class="sug" data-copiar="${esc(todos.join(','))}">Copiar a lista (separada por vírgula)</button></div></div>`;
+  return { res, cartao, texto: `Sem grade em ${ano} (${E.quem}): ${todos.length} GCI(s) — ${semGci.size} sem detalhe nenhum e ${semItem.size} com algum produto faltando. O botão para copiar a lista já apareceu, e a tabela por cliente também; diga quantos são e os clientes com mais, sem listar os números.` };
+}
+
+/* ── Resumo antes da visita, o que falta da coleção e preço entre clientes (30/11/2026) ── */
+const semestreDe = dia => { const d = new Date(dia * 86400000), y = d.getUTCFullYear(), s2 = d.getUTCMonth() >= 6;
+  return { rot: `${s2 ? 2 : 1}S${String(y).slice(2)}`, de: diaDe(`${y}-${s2 ? '07' : '01'}-01`), ate: diaDe(`${y}-${s2 ? '12-31' : '06-30'}`) }; };
+
+// 1. Resumo do cliente: tudo o que o vendedor quer saber antes de entrar na loja, num cartão.
+async function agResumoCliente(a) {
+  if (!a.cliente) return { erro: 'De qual cliente? Pergunte ao vendedor.' };
+  try { await detalhesBase(); } catch (e) {}
+  const E = detEscopo({ cliente: a.cliente, vendedor: a.vendedor }); if (E.erro) return { erro: E.erro };
+  const D = APP.dic, hoje = diaDe(hojeIso()), sAtual = semestreDe(hoje), sAnt = semestreDe(sAtual.de - 1);
+  let cartP = 0, cartR = 0, semValor = 0, fatAtual = 0, fatAnt = 0, ultima = -1;
+  const meses = new Map(), lojas = new Set(), vend = new Set();
+  for (const r of APP.L) {
+    if (!E.ok(r)) continue;
+    lojas.add(r[C.CLI]); vend.add(D.prep[r[C.PREP]]);
+    if (r[C.FAT] > 0) {
+      if (r[C.DFAT] >= sAtual.de && r[C.DFAT] <= sAtual.ate) fatAtual += r[C.FAT];
+      if (r[C.DFAT] >= sAnt.de && r[C.DFAT] <= sAnt.ate) fatAnt += r[C.FAT];
+      if (r[C.DFAT] > ultima) ultima = r[C.DFAT];
+    }
+    if (r[C.CART] > 0) {
+      cartP += r[C.CART];
+      const its = detItensDaLinha(r);
+      if (its) { const pp = its.reduce((n, it) => n + it.pares, 0), tt = its.reduce((n, it) => n + it.total, 0); if (pp) cartR += r[C.CART] * tt / pp; } else semValor += r[C.CART];
+      const m = mesDoDia(r[C.PREV]); const x = meses.get(m.k) || { rot: m.rot, pares: 0 }; x.pares += r[C.CART]; meses.set(m.k, x);
+    }
+  }
+  if (!lojas.size) return { texto: `Não achei ${E.quem} na Detalhada.` };
+  // Grade de costume: a caixa que ele mais compra em cada faixa de tamanhos.
+  const costume = new Map();
+  if (DET.idx) for (const g of new Set(APP.L.filter(r => E.ok(r) && r[C.GCI]).map(r => String(r[C.GCI])))) {
+    const P = DET.idx.get(g); if (!P) continue;
+    for (const it of P.itens.values()) {
+      const k0 = Object.keys(it.tam)[0] || ''; if (!it.pares || /\//.test(k0) || TAM_LETRAS.includes(k0.toUpperCase())) continue;
+      const { tams, cx } = caixaDoItem(it); if (tams.length < 3) continue;
+      const fx = `${tams[0]} a ${tams[tams.length - 1]}`, pad = tams.map((t, i) => `${t}:${cx[i]}`).join(' ');
+      const c = costume.get(fx) || { n: 0, pads: new Map() }; c.n++; c.pads.set(pad, (c.pads.get(pad) || 0) + 1); costume.set(fx, c);
+    }
+  }
+  const grades = [...costume.entries()].sort((x, y) => y[1].n - x[1].n).slice(0, 2).map(([fx, c]) => { const [pad, n] = [...c.pads.entries()].sort((x, y) => y[1] - x[1])[0]; return { fx, pad, fatia: Math.round(n / c.n * 100) }; });
+  // Margem, problemas e grade faltando: as próprias ferramentas, para a conta ser a mesma.
+  let mk = '', prob = 0, semG = 0;
+  try { const m = await agMargem({ cliente: a.cliente, vendedor: a.vendedor }); const x = /markup médio ([\d,]+)/.exec(m.texto || ''); if (x) mk = x[1]; } catch (e) {}
+  try { const pr = await agProblemas({ cliente: a.cliente, vendedor: a.vendedor }); prob = pr.res ? pr.res.rows.length : 0; } catch (e) {}
+  try { const sg = await agSemGrade({ cliente: a.cliente, vendedor: a.vendedor }); semG = sg.res ? new Set(sg.res.rows.flatMap(r => String(r[4]).split(','))).size : 0; } catch (e) {}
+  const prox = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0])).slice(0, 4).map(([, m]) => m);
+  const variou = fatAnt ? Math.round((fatAtual / fatAnt - 1) * 100) : null;
+  const bloco = (t, v, sub) => `<div class="rc-b"><div class="rc-t">${t}</div><div class="rc-v">${v}</div>${sub ? `<div class="rc-s">${sub}</div>` : ''}</div>`;
+  const cartao = `<div class="resumo-cli"><div class="rc-nome">${esc(E.quem)}${lojas.size > 1 ? ` <span>${lojas.size} lojas</span>` : ''}</div><div class="rc-grade">` +
+    bloco('Carteira', cartR ? esc(detMoeda(cartR)) : `${fmt(cartP)} pares`, `${fmt(cartP)} pares${semValor ? ` · ${fmt(semValor)} sem valor (antigos)` : ''}`) +
+    bloco('Próximas previsões', prox.length ? prox.map(m => `<div class="rc-l"><span>${esc(m.rot)}</span><b>${fmt(m.pares)} pares</b></div>`).join('') : 'nada em carteira', '') +
+    bloco(`Faturado ${sAtual.rot}`, `${fmt(fatAtual)} pares`, `${sAnt.rot}: ${fmt(fatAnt)} pares${variou != null ? ` (${variou >= 0 ? '+' : ''}${variou}%)` : ''}${ultima >= 0 ? ` · última nota ${dataDe(ultima)}` : ''}`) +
+    bloco('Margem (markup)', mk ? `markup ${esc(mk)}` : 'sem dado', '') +
+    bloco('Atenção', prob || semG ? [prob && `${prob} pedido(s) com problema`, semG && `${semG} GCI(s) sem grade`].filter(Boolean).join(' · ') : 'nada pendente', '') +
+    `</div>${grades.length ? `<div class="rc-t" style="margin-top:8px">Grade de costume</div>` + grades.map(g => `<div class="rc-s">${esc(g.fx)} · ${g.fatia}% das caixas</div>${gradeTabela(g.pad.split(' ').map(x => x.split(':')).map(([t, q]) => [t, Number(q)]))}`).join('') : ''}</div>`;
+  return { cartao, texto: `Resumo de ${E.quem} (${lojas.size} loja(s), vendedor ${[...vend].join('/')}): carteira ${cartR ? detMoeda(cartR) + ' em ' : ''}${fmt(cartP)} pares` +
+    (prox.length ? `; próximas previsões ${prox.map(m => `${m.rot} ${fmt(m.pares)} pares`).join(', ')}` : '') +
+    `; faturado ${sAtual.rot} ${fmt(fatAtual)} pares (${sAnt.rot}: ${fmt(fatAnt)})${ultima >= 0 ? `, última nota ${dataDe(ultima)}` : ''}` +
+    (mk ? `; markup médio ${mk}` : '') + (grades.length ? `; grade de costume ${grades.map(g => `${g.fx}: ${g.pad}`).join(' | ')}` : '') +
+    (prob ? `; ${prob} pedido(s) com problema` : '') + (semG ? `; ${semG} GCI(s) sem grade` : '') + '.' +
+    '\nO cartão com tudo isso já apareceu. Responda em 2 ou 3 frases com o que mais importa para a visita (o que vai faturar, se o faturado caiu ou subiu, o que está pendente); não repita o cartão.' };
+}
+
+// 2. O que o cliente ainda não comprou da coleção: modelos do catálogo sem nenhum pedido dele.
+async function agColecaoFalta(a) {
+  if (!a.cliente) return { erro: 'De qual cliente? Pergunte ao vendedor.' };
+  a = separaMarca(a);
+  const E = detEscopo({ cliente: a.cliente, vendedor: a.vendedor }); if (E.erro) return { erro: E.erro };
+  let cat; try { cat = await catCarregar(); } catch (e) { return { erro: 'Não consegui abrir o catálogo agora.' }; }
+  const D = APP.dic, comprou = new Set();
+  for (const r of APP.L) if (E.ok(r) && (r[C.CART] > 0 || r[C.FAT] > 0)) comprou.add(String(D.ref[r[C.REF]][0]).trim());
+  const colecoes = [...new Set(cat.map(r => r.colecao).filter(Boolean))].sort((x, y) => (x.slice(2) + x[0]).localeCompare(y.slice(2) + y[0]));
+  const col = a.colecao ? String(a.colecao).toUpperCase().replace(/\s+/g, '') : colecoes[colecoes.length - 1];
+  // Palavras da busca: categoria (tênis, vestuário, meia…), segmento (corrida, treino…), gênero ou nome.
+  const pals = norm(a.busca || '').split(/[^A-Z0-9]+/).filter(w => w.length >= 3 && !['QUE', 'AINDA', 'TEM', 'NAO', 'COMPROU', 'COLECAO', 'DOS', 'DAS', 'COM', 'PRA', 'PARA'].includes(w));
+  const casa = r => pals.every(w => { const cod = CAT_PALAVRA_CATEGORIA[w]; if (cod) return r.categoria === cod;
+    const alvo = norm(`${r.segmento} ${r.genero} ${r.produto} ${CAT_CATEGORIAS[r.categoria] || ''}`); return alvo.includes(w) || alvo.includes(w.replace(/S$/, '')); });
+  const modelos = new Map();
+  for (const r of cat) {
+    if (r.colecao !== col || (a.marca && (a.marca === 'UA') !== (r.marca === 'ua')) || !casa(r) || comprou.has(String(r.codigo).trim())) continue;
+    const m = modelos.get(r.codigo) || { codigo: r.codigo, produto: r.produto, segmento: r.segmento, genero: r.genero, categoria: CAT_CATEGORIAS[r.categoria] || r.categoria, pdv: r.preco, lanc: r.lanc, cores: [] };
+    m.cores.push(r.cor); if (r.lanc) m.lanc = true; modelos.set(r.codigo, m);
+  }
+  if (!modelos.size) return { texto: `${E.quem} já comprou todos os modelos da coleção ${col}${pals.length ? ' com "' + a.busca + '"' : ''} que estão no catálogo.` };
+  const lista = [...modelos.values()].sort((x, y) => (y.lanc - x.lanc) || x.segmento.localeCompare(y.segmento) || x.produto.localeCompare(y.produto));
+  const porSeg = new Map(); for (const m of lista) porSeg.set(m.segmento || m.categoria, (porSeg.get(m.segmento || m.categoria) || 0) + 1);
+  const res = { entendi: [`<b>Ainda não comprou · ${esc(col)}</b>`, esc(E.quem), ...(a.busca ? [esc('busca: ' + a.busca)] : []), ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : [])],
+    cols: ['Produto', 'Segmento', 'Gênero', 'Cores', 'PDV', 'Código'], num: [3], data: [], totais: null, resumo: '', oculta: [5],
+    rows: lista.map(m => [`${m.produto}${m.lanc ? ' ★' : ''}`, m.segmento, m.genero, m.cores.length, m.pdv ? detMoeda(m.pdv) : '', m.codigo]),
+    detalhe: () => '',
+    detalheHtml: r => { const m = modelos.get(r[5]); if (!m) return '';
+      return `<div class="det-com-foto"><div class="det-dados">${fichaHtml([['Código', esc(m.codigo)], ['Categoria', esc(m.categoria)], ['Cores', esc(m.cores.join(', '))], ['Novidade', m.lanc ? 'lançamento da coleção' : '']])}</div>` +
+        `<div class="det-lado"><div class="det-foto" data-foto-art="${esc(m.codigo)}" data-foto-cor="${esc(m.cores[0])}"></div><div class="det-pdv"></div></div></div>`; } };
+  return { res, texto: `${E.quem} ainda não comprou ${lista.length} modelo(s) da coleção ${col}${pals.length ? ' com "' + a.busca + '"' : ''}: ${[...porSeg.entries()].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${n} de ${k}`).join(', ')}. ★ = lançamento.\n` +
+    lista.slice(0, 15).map(m => `${m.produto} (${m.segmento}, ${m.genero}, ${m.cores.length} cor(es), PDV ${m.pdv ? detMoeda(m.pdv) : '?'})${m.lanc ? ' lançamento' : ''}`).join('\n') +
+    '\nA lista já apareceu (tocando na linha, a foto e as cores). Responda com quantos são e destaque 3 ou 4 lançamentos como sugestão de venda; não copie a lista.' };
+}
+
+// 5. Mesmo produto, preço diferente: o preço do par de cada cliente, com tabela, campanha e pagamento.
+async function agPrecoComparado(a) {
+  if (!a.produto) return { erro: 'De qual produto? Pergunte ao vendedor.' };
+  a = separaMarca(a);
+  try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora.' }; }
+  const E = detEscopo({ ...a, cliente: undefined, gci: undefined }); if (E.erro) return { erro: E.erro };
+  const D = APP.dic, porCli = new Map(), modelos = new Map(), vistos = new Set(), qp = norm(a.produto);
+  for (const r of APP.L) {
+    if (!E.ok(r) || !(r[C.CART] > 0 || r[C.FAT] > 0)) continue;
+    if (a.cor && !norm(D.cor[r[C.COR]]).includes(norm(a.cor))) continue;
+    const its = detItensDaLinha(r); if (!its) continue;
+    for (const it of its) {
+      const u = r[C.GCI] + '|' + it.artigo + '|' + it.cor + '|' + it.grade + '|' + it.faixa; if (vistos.has(u)) continue; vistos.add(u);
+      modelos.set(it.desc, (modelos.get(it.desc) || 0) + it.pares);
+      const P = DET.idx.get(String(r[C.GCI])), c = P.cab, k = it.desc + '|' + D.cli[r[C.CLI]][1];
+      const g = porCli.get(k) || { desc: it.desc, cli: D.cli[r[C.CLI]][1], pares: 0, total: 0, tab: new Set(), camp: new Set(), cond: new Set() };
+      g.pares += it.pares; g.total += it.total; if (c['Tabela Preço']) g.tab.add(c['Tabela Preço']); if (c['Campanha Comercial']) g.camp.add(c['Campanha Comercial']); if (detCond(c)) g.cond.add(detCond(c));
+      porCli.set(k, g);
+    }
+  }
+  if (!porCli.size) return { texto: `Não achei pedido com preço (detalhe) de "${a.produto}"${E.p >= 0 ? ' na carteira de ' + D.prep[E.p] : ''}.` };
+  // "Corre" pega vários modelos: se não há um com o nome exato, pergunta qual.
+  const exato = [...modelos.keys()].filter(d => norm(d) === qp);
+  const alvo = exato.length ? exato[0] : modelos.size === 1 ? [...modelos.keys()][0] : null;
+  if (!alvo) {
+    const ops = [...modelos.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8);
+    return { erro: `"${a.produto}" pega ${modelos.size} modelos: ${ops.map(([d]) => d).join(', ')}. Os botões já apareceram: pergunte qual.`,
+      opcoes: ops.map(([d]) => ({ rotulo: d, valor: `quem paga mais barato o ${d}` })) };
+  }
+  const lista = [...porCli.values()].filter(g => g.desc === alvo && g.pares).map(g => ({ ...g, preco: g.total / g.pares })).sort((x, y) => x.preco - y.preco);
+  const min = lista[0].preco, max = lista[lista.length - 1].preco, pp = lista.reduce((n, g) => n + g.pares, 0), med = lista.reduce((n, g) => n + g.total, 0) / pp;
+  const res = { entendi: ['<b>Preço do par por cliente</b>', esc(alvo), ...(a.cor ? [esc('cor: ' + a.cor)] : []), ...(E.p >= 0 ? [esc(D.prep[E.p])] : [])],
+    cols: ['Cliente', 'Preço do par', 'Pares', 'Tabela', 'Campanha', 'Pagamento'], num: [2], data: [], totais: null, resumo: '',
+    rows: lista.map(g => [g.cli, detMoeda(g.preco), g.pares, [...g.tab].join(', '), [...g.camp].map(detCampanhaSistema).join(', '), [...g.cond].join(', ')]) };
+  return { res, texto: `${alvo}: ${lista.length} cliente(s) com preço no detalhe. Mais barato ${detMoeda(min)} (${lista[0].cli}), mais caro ${detMoeda(max)} (${lista[lista.length - 1].cli})` +
+    `${min ? `, diferença de ${Math.round((max / min - 1) * 100)}%` : ''}; média ponderada ${detMoeda(med)}.\n` +
+    lista.slice(0, 12).map(g => `${g.cli}: ${detMoeda(g.preco)} · ${g.pares} pares · tabela ${[...g.tab].join('/') || '?'}${g.camp.size ? ' · ' + [...g.camp].join('/') : ''} · ${[...g.cond].join('/')}`).join('\n') +
+    '\nA diferença costuma vir da tabela de preço e da campanha (prazo): explique isso se ele perguntar o porquê. A tabela já apareceu; não copie.' };
+}
+
 async function agDetalhePedido(a) {
   a = separaMarca(a);
   const D = APP.dic, X = indices(), daMarca = naMarca(a.marca);
@@ -3621,7 +3970,7 @@ async function agDetalhePedido(a) {
     const meus = X.cli.filter(x => p < 0 || APP.L.some(r => r[C.CLI] === x.i && r[C.PREP] === p));
     const f = agFiltroPed(meus, String(a.cliente), 'cliente', i => D.cli[i][1]);
     if (f.erro) return { erro: f.erro };
-    sCli = f.set; quem = f.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '');
+    sCli = f.set; quem = f.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '').replace(/^cliente:\s*/, '');
   }
   const prod = a.produto ? norm(a.produto) : '';
   const gcis = new Map();   // gci -> { cli, carteira, faturado }
@@ -3640,18 +3989,27 @@ async function agDetalhePedido(a) {
   const com = [], sem = [];
   for (const [k, g] of gcis) (idx.get(k) ? com : sem).push([k, g]);
   if (!com.length) return { texto: `${gcis.size} pedido(s) encontrados, mas nenhum tem os detalhes (valor, grade, pagamento): são pedidos antigos, de antes de a Detalhada guardar isso. Diga isso ao vendedor; o PDF do EBM continua saindo pelo pedido normal.` };
+  // Grade (código 1221 ou a caixa "35:1 36:2…"), campanha (CO689 ou o nome) e condição (Z30, 28/56/84, 56 dias).
+  const qGrade = a.grade ? String(a.grade).replace(/\s+/g, ' ').trim().toUpperCase() : '';
+  const naGrade = it => { if (!qGrade) return true; if (String(it.grade || '').replace(/\D/g, '') === qGrade.replace(/\D/g, '') && /^\d+$/.test(qGrade)) return true;
+    const { tams, cx } = caixaDoItem(it); return tams.map((t, i) => `${t}:${cx[i]}`).join(' ') === qGrade.replace(/\s*:\s*/g, ':'); };
+  const qCamp = a.campanha ? norm(a.campanha) : '', qCond = a.condicao ? norm(a.condicao).replace(/\s+/g, '') : '';
+  const naCampanha = c => !qCamp || norm(c['Campanha Comercial'] || '').includes(qCamp) || norm(detCampanhaSistema(c['Campanha Comercial'] || '')).includes(qCamp);
+  const naCondicao = c => !qCond || [detCond(c), detCondSistema(c), `${c.Prazo} DIAS`].some(t => norm(t || '').replace(/\s+/g, '').includes(qCond));
   const linhas = com.map(([k, g]) => {
-    const P = idx.get(k), c = P.cab, itens = [...P.itens.values()].filter(it => !prod || norm(it.desc).includes(prod) || norm(it.artigo) === prod);
+    const P = idx.get(k), c = P.cab, itens = [...P.itens.values()].filter(it => (!prod || norm(it.desc).includes(prod) || norm(it.artigo) === prod) && naGrade(it));
     const pares = itens.reduce((s, it) => s + it.pares, 0), total = itens.reduce((s, it) => s + it.total, 0);
     return { k, g, c, itens, pares, total };
-  }).sort((x, y) => String(x.c['Prev.fat.'] || '').split('/').reverse().join('').localeCompare(String(y.c['Prev.fat.'] || '').split('/').reverse().join('')) || y.total - x.total);
+  }).filter(x => x.itens.length && naCampanha(x.c) && naCondicao(x.c)).sort((x, y) => String(x.c['Prev.fat.'] || '').split('/').reverse().join('').localeCompare(String(y.c['Prev.fat.'] || '').split('/').reverse().join('')) || y.total - x.total);
+  if (!linhas.length) return { texto: `Nenhum pedido${quem ? ' de ' + quem : ''} com ${[a.grade && 'grade ' + a.grade, a.campanha && 'campanha ' + a.campanha, a.condicao && 'condição ' + a.condicao, a.produto && 'produto ' + a.produto].filter(Boolean).join(', ') || 'esse filtro'}.` };
   const totPares = linhas.reduce((s, x) => s + x.pares, 0), totR = linhas.reduce((s, x) => s + x.total, 0);
   const porCond = new Map();
   for (const x of linhas) { const cd = detCond(x.c) || 'sem condição'; porCond.set(cd, (porCond.get(cd) || 0) + x.total); }
   const res = { entendi: ['<b>Detalhe dos pedidos</b>', esc(quem || (gciQ ? 'GCI ' + a.gci : nf ? 'NF ' + a.nf : oc ? 'OC ' + a.oc : p >= 0 ? D.prep[p] : 'o time')), ...(a.produto ? [esc('produto: ' + a.produto)] : [])],
     cols: ['Cliente', 'GCI', 'Pares', 'Valor', 'Cond. Pag', 'Prev. fat.', 'Tabela', 'Parcelas', 'Prazo médio', 'Campanha', 'EBM', 'Dt Registro', 'Dt Desejada', 'Endereço de Entrega', 'CNPJ', 'Itens'],
     curtos: { 'Cond. Pag': 'Pagto.', 'Prev. fat.': 'Prev.' }, num: [2], data: [], totais: null, resumo: '',
-    rows: linhas.map(x => [D.cli[x.g.cli][1], x.k, x.pares, detMoeda(x.total), detCond(x.c), x.c['Prev.fat.'] || '', x.c['Tabela Preço'] || '', x.c['Qtd Parc.'] || '', x.c.Prazo ?? '',
+    ...(new Set(linhas.map(x => x.g.cli)).size > 1 && sCli ? { curtos: { 'Cond. Pag': 'Pagto.', 'Prev. fat.': 'Prev.', Cliente: 'Loja' } } : {}),
+    rows: linhas.map(x => [new Set(linhas.map(y => y.g.cli)).size > 1 && sCli ? rotuloFilial(x.g.cli) : D.cli[x.g.cli][1], x.k, x.pares, detMoeda(x.total), detCond(x.c), x.c['Prev.fat.'] || '', x.c['Tabela Preço'] || '', x.c['Qtd Parc.'] || '', x.c.Prazo ?? '',
       x.c['Campanha Comercial'] || '', x.c['Enc.EBM'] || '', x.c['Dt Registro'] || '', x.c['Dt Desejada'] || '', x.c['Endereço de Entrega'] || '', x.c.CNPJ || '',
       x.itens.map(it => `${it.desc} ${it.cor} (${it.artigo}) · ${it.pares} pares · ${detMoeda(it.preco)} o par · ${detMoeda(it.total)}${it.grade ? ` · grade ${it.grade}${it.faixa ? ' ' + it.faixa : ''}` : ''}\n   ${detGradeTxt(it)}`).join('\n')]),
     oculta: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
