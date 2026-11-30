@@ -952,8 +952,14 @@ async function carregarCancelamentosDash(){
 function renderCancelamentos(){
   const bloco = document.getElementById('blocoCanc');
   if(!bloco) return;
-  // desfeito não conta: ele devolveu o saldo
-  const todos = CANCELAMENTOS.filter(c => !c.desfeitoEm);
+  // desfeito não conta: ele devolveu o saldo. E arquivado não é saída do
+  // repasse: é o lote que acabou de tanto ser desmembrado - tem 0 pares e
+  // só inflava a contagem de lotes (303 de 397 em 30/11/2026). A tela de
+  // desmembramentos já fazia esse corte; as duas agora contam igual.
+  // 'excluido' entrou no mesmo corte em 30/11: apagar uma linha de lixo da
+  // importação não é a fábrica deixando de entregar, e também vale 0 pares.
+  const todos = CANCELAMENTOS.filter(c => !c.desfeitoEm
+    && c.tipo !== 'arquivado' && c.tipo !== 'excluido');
   const lista = todos.filter(c => dentroDoPeriodo(new Date(c.em)));
   if(!CANCELAMENTOS.length){ bloco.style.display = 'none'; return; }
   bloco.style.display = '';

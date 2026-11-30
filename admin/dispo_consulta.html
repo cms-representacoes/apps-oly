@@ -879,10 +879,16 @@ async function carregarCancelados(){
   return _cancelamentos;
 }
 
-/* 'arquivado' e o esgotado; o resto que nao for volta conta como
-   cancelamento - inclusive o 'excluido' e os registros antigos sem tipo. */
+/* Nem todo registro e uma saida do repasse. Dois nao sao, e os dois tem
+   0 pares: 'arquivado' e o lote que acabou de tanto repassar (esgotado),
+   e 'excluido' e lixo de importacao apagado da DISPO - linha que nunca
+   devia existir, que nem desconta saldo. O resto e saida: 'volta' quando
+   voltou para o cliente, cancelamento no demais - inclusive os registros
+   antigos sem tipo, que nasceram antes de a devolucao existir. */
+const ehSaidaDoRepasse = c =>
+  c && c.tipo !== 'arquivado' && c.tipo !== 'excluido';
 const familiaDoCanc = c =>
-  c.tipo === 'arquivado' ? 'arquivado' : (c.tipo === 'volta' ? 'volta' : 'canc');
+  !ehSaidaDoRepasse(c) ? 'fora' : (c.tipo === 'volta' ? 'volta' : 'canc');
 
 function filtrarCancelados(){
   const q = _searchQuery.toLowerCase().trim();
@@ -891,9 +897,10 @@ function filtrarCancelados(){
   return _cancelamentos.filter(c => {
     /* Esgotado e venda, nao perda: o lote acabou de tanto repassar. Nunca
        entra aqui. Teve aba propria por algumas horas em 28/11/2026 e ele
-       mandou tirar - eram 303 linhas repetindo "o robo fechou o lote". */
+       mandou tirar - eram 303 linhas repetindo "o robo fechou o lote".
+       Excluido da DISPO saiu junto em 30/11: tambem nao e saida. */
     const f = familiaDoCanc(c);
-    if(f === 'arquivado') return false;
+    if(!ehSaidaDoRepasse(c)) return false;
     if(_filtroCanc !== 'todos' && f !== _filtroCanc) return false;
     if(desde && c.em){ const t = new Date(c.em).getTime(); if(!isNaN(t) && t < desde) return false; }
     if(q){
@@ -947,8 +954,7 @@ function renderCancelados(){
   $('wrapCanc').classList.remove('hidden');
   const chipDoTipo = c => {
     const f = familiaDoCanc(c);
-    const txt = safeHtml(c.motivo || (f === 'arquivado' ? 'Esgotado' : 'Cancelado'));
-    if(f === 'arquivado') return `<span class="chip" style="background:#e2e8f0;color:#475569;font-size:10.5px">${txt}</span>`;
+    const txt = safeHtml(c.motivo || 'Cancelado');
     if(f === 'volta') return `<span class="chip" style="background:#ede9fe;color:#6d28d9;font-size:10.5px">${txt}</span>`;
     return `<span class="chip" style="background:#fee2e2;color:#b91c1c;font-size:10.5px">${txt}</span>`;
   };
@@ -1262,7 +1268,7 @@ function contarFamilias(){
   const r = $('contRepasse'), c = $('contColecao'), x = $('contCancelados');
   if(r) r.textContent = n.repasse ? n.repasse : '';
   if(c) c.textContent = n.colecao ? n.colecao : '';
-  const perdidos = _cancelamentos.filter(k => familiaDoCanc(k) !== 'arquivado').length;
+  const perdidos = _cancelamentos.filter(ehSaidaDoRepasse).length;
   if(x) x.textContent = perdidos ? perdidos : '';
 }
 
