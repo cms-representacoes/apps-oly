@@ -1693,7 +1693,7 @@ function agSistema(ctx) {
     '',
     'FERRAMENTAS:',
     '- consultar: soma pares da carteira e do faturado com filtros e agrupamento livres. args: {"filtros":{"cliente","produto","cor","linha","marca":"OLY|UA","vendedor","oc","nf","gci","fabrica","filial"}, "situacao":"carteira|faturado|tudo", "de":"AAAA-MM-DD", "ate":"AAAA-MM-DD", "agrupar":[...], "limite":25, "ordenar":"carteira|faturado|total|nome|data"}. Todos opcionais. Período: a carteira conta pela data de previsão e o faturado pela data da nota. agrupar aceita uma ou mais destas: cliente, produto, cor, produto_cor, linha, marca, vendedor, oc, nf, gci, fabrica, filial, mes, dia, previsao. Sem agrupar = só o total. Nomes podem vir como o vendedor escreveu: a ferramenta tolera erro de digitação e diz com o que casou. Cada filtro aceita também uma lista (["DEGRAUS","TALENTUS"]) para somar vários de uma vez.',
-    '- clientes_sem_pedido: clientes (do vendedor) que NÃO têm pedido de um produto/cor/linha/marca, os maiores primeiro. args: {"produto","cor","linha","marca","de","ate","vendedor","limite","clientes":[...]}. Use "clientes" para olhar só alguns (por exemplo, os maiores que você acabou de listar).',
+    '- clientes_sem_pedido: clientes (do vendedor) que NÃO têm pedido num período, de um produto/cor/linha/marca ("quem não comprou Esfera em 2027") ou de nada ("quem não comprou em 2027", "clientes sem pedido no 1º semestre de 2027"), os maiores primeiro. "Em 2027" = de 2027-01-01 ate 2027-12-31; carteira conta pela previsão e faturado pela nota. Para ano ou período assim use esta, não rfv. args: {"produto","cor","linha","marca","de","ate","vendedor","limite","clientes":[...]}. Use "clientes" para olhar só alguns (por exemplo, os maiores que você acabou de listar).',
     '- movimento: o que ENTROU na carteira (pedidos novos) ou SAIU (faturou, transferiu, cancelou) em um dia ou período do mês atual. args: {"tipo":"entradas|saidas","de","ate","agrupar":"cliente|produto|produto_cor|dia|vendedor|nenhum","cliente","produto","cor","vendedor"}.',
     '- ficha: cadastro de um produto (referência, descrição, preço sugerido, cores, linha, gênero, composição, tecnologias) ou de um cliente (códigos, nome fantasia, razão social, CNPJ, cidade, telefone, e-mail de NF-e, e-mail bancário, se compra à vista, vendedor, carteira, faturado, próxima previsão, último faturamento). args: {"produto"} ou {"cliente"}. Código, CNPJ, nome ou razão: a ferramenta procura no cadastro inteiro e na Detalhada; muitos clientes estão no cadastro sem nenhum pedido, e isso não quer dizer que não existem. Só diga que não achou depois de ela responder.',
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
@@ -2008,9 +2008,44 @@ async function comNumeroCerto(a, fn) {
   // 8 dígitos começando com 13/14 que não achou em lugar nenhum: provavelmente um EBM sem detalhe.
   return campoEbm ? { ...out, texto: semEbm(String(a[campoEbm]).replace(/\D/g, '')) } : out;
 }
+/* "Quem não comprou em 2027": sem produto, é quem não tem NENHUM pedido no período (carteira pela
+   previsão, faturado pela nota). Rede com várias lojas conta como um cliente só; ordena pelo que
+   comprou no período anterior de mesmo tamanho (para 2027, o ano de 2026). */
+function agSemCompraPeriodo(a) {
+  const D = APP.dic;
+  if (!a.de && !a.ate) return { erro: 'De qual período? Pergunte ao vendedor (por exemplo, 2027, o 1º semestre de 2027 ou janeiro).' };
+  const E = detEscopo({ vendedor: a.vendedor }); if (E.erro) return { erro: E.erro };
+  const de = a.de ? diaDe(a.de) : diaDe(hojeIso()), ate = a.ate ? diaDe(a.ate) : de + 365;
+  const antDe = de - (ate - de + 1), antAte = de - 1;
+  const redes = new Map();   // nome -> { lojas, vend, noPer, ant, ultima }
+  const rede = i => { const n = D.cli[i][1]; if (!redes.has(n)) redes.set(n, { nome: n, lojas: new Set(), vend: new Set(), noPer: 0, ant: 0, ultima: -1 }); return redes.get(n); };
+  for (const r of APP.L) {
+    if (E.p >= 0 && r[C.PREP] !== E.p) continue;
+    const x = rede(r[C.CLI]); x.lojas.add(r[C.CLI]); x.vend.add(D.prep[r[C.PREP]]);
+    if (r[C.CART] > 0) { if (r[C.PREV] >= de && r[C.PREV] <= ate) x.noPer += r[C.CART]; if (r[C.PREV] >= antDe && r[C.PREV] <= antAte) x.ant += r[C.CART]; }
+    if (r[C.FAT] > 0) { if (r[C.DFAT] >= de && r[C.DFAT] <= ate) x.noPer += r[C.FAT]; if (r[C.DFAT] >= antDe && r[C.DFAT] <= antAte) x.ant += r[C.FAT]; if (r[C.DFAT] > x.ultima) x.ultima = r[C.DFAT]; }
+  }
+  // Quem está só no cadastro do vendedor (nunca pediu) também é "não comprou".
+  for (const i of soCadDele()) { const x = rede(i); x.lojas.add(i); }
+  const todos = [...redes.values()], sem = todos.filter(x => !x.noPer).sort((x, y) => y.ant - x.ant || y.ultima - x.ultima);
+  const rotPer = `${dataDe(de)} a ${dataDe(ate)}`, rotAnt = `${dataDe(antDe)} a ${dataDe(antAte)}`;
+  if (!sem.length) return { texto: `Todos os ${todos.length} clientes${E.p >= 0 ? ' de ' + D.prep[E.p] : ''} têm pedido de ${rotPer}.` };
+  const mostraVend = E.p < 0;
+  const res = { entendi: ['<b>Clientes sem pedido no período</b>', esc(`período: ${rotPer}`), ...(E.p >= 0 ? [esc(D.prep[E.p])] : [])],
+    cols: ['Cliente', 'Lojas', ...(mostraVend ? ['Vendedor'] : []), 'Pares no período anterior', 'Última nota'], num: [1, mostraVend ? 3 : 2], data: [], totais: null, resumo: '',
+    curtos: { 'Pares no período anterior': 'Pares antes' },
+    rows: sem.map(x => [x.nome, x.lojas.size, ...(mostraVend ? [[...x.vend].join('/')] : []), x.ant, x.ultima >= 0 ? dataDe(x.ultima) : 'nunca']) };
+  const perderam = sem.filter(x => x.ant > 0);
+  return { res, texto: `${sem.length} de ${todos.length} clientes${E.p >= 0 ? ' de ' + D.prep[E.p] : ''} não têm nenhum pedido de ${rotPer} (carteira pela previsão, faturado pela nota; rede com várias lojas conta como um).` +
+    ` ${perderam.length} deles compraram no período anterior (${rotAnt}), somando ${fmt(perderam.reduce((n, x) => n + x.ant, 0))} pares: são os que mais importam.\n` +
+    perderam.slice(0, 15).map(x => `${x.nome}: ${fmt(x.ant)} pares no período anterior, última nota ${x.ultima >= 0 ? dataDe(x.ultima) : 'nunca'}`).join('\n') +
+    '\nA lista já apareceu, dos que mais compravam para os que menos. Responda com quantos são e cite os maiores; não copie a lista.' };
+}
 const FERRAMENTAS = {
   consultar: a => agConsultar(a),
   clientes_sem_pedido: a => {
+    // Sem produto, cor, linha ou marca: quem não tem pedido NENHUM no período.
+    if (!a.produto && !a.cor && !a.linha && !a.marca && !(Array.isArray(a.clientes) && a.clientes.length)) return agSemCompraPeriodo(a);
     const out = agPeloAssistente({ tipo: 'nao_compraram', produto: a.produto, cor: a.cor, linha: a.linha, marca: a.marca, vendedor: a.vendedor, de: a.de, ate: a.ate, limite: Array.isArray(a.clientes) ? 0 : a.limite });
     if (!out.res || !Array.isArray(a.clientes) || !a.clientes.length) return out;
     // Só entre os clientes pedidos ("desses, quem não pediu?"), por NOME:
