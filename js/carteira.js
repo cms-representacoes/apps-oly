@@ -44,6 +44,7 @@
   let base = null;         // o arquivo, como veio
   let indice = null;       // cliente → { cart:Map(ref→linhas), fat:Map(ref→linhas) }
   let baixando = null;     // promessa em voo, para dois envios não baixarem duas vezes
+  let ultimo = null;       // o detalhe da última conferência, para ir dentro do pedido
 
   const chave = v => String(v == null ? '' : v).trim().toUpperCase();
   const nf = n => Number(n || 0).toLocaleString('pt-BR');
@@ -216,6 +217,40 @@
       else if (linha.outrasCart.length || linha.outrasFat.length) contexto.push(linha);
     }
     return { alertas, contexto };
+  }
+
+  /* ── o que fica guardado no pedido ───────────────────────────────────
+     Uma foto do que a conferencia mostrou, para o admin poder explicar o
+     aviso meses depois. Enxuto de proposito: isto viaja dentro de
+     pedidos.json. Os limites cortam o caso extremo (um cliente com uma
+     dezena de lotes do mesmo par) sem mentir - o que sobrou vira
+     contagem. */
+  const LIM_ITENS = 8, LIM_LINHAS = 8;
+
+  function resumir(res) {
+    if (!res || !res.alertas || !res.alertas.length) return null;
+    const itens = res.alertas.slice(0, LIM_ITENS).map(a => {
+      const linhas = [
+        ...a.cart.map(x => ({ ...x, tipo: 'cart' })),
+        ...a.fat.map(x => ({ ...x, tipo: 'fat' }))
+      ].sort((p, q) => (p.dia || 0) - (q.dia || 0));
+      return {
+        produto: a.produto, cor: a.cor, codigo: a.codigo, pares: a.pares,
+        meses: a.meses || [], dup: !!a.duplicado,
+        linhas: linhas.slice(0, LIM_LINHAS).map(x => ({
+          gci: x.gci || 0, pares: x.pares || 0, data: diaBR(x.dia),
+          tipo: x.tipo, mesmoMes: !!x.mesmoMes
+        })),
+        maisLinhas: Math.max(0, linhas.length - LIM_LINHAS)
+      };
+    });
+    return {
+      em: new Date().toISOString(),
+      base: String((base && base.gerado) || '').slice(0, 10),
+      dup: res.alertas.some(a => a.duplicado),
+      itens,
+      maisItens: Math.max(0, res.alertas.length - LIM_ITENS)
+    };
   }
 
   /* ── a tela ──────────────────────────────────────────────────────────── */
@@ -553,12 +588,14 @@
    *  Quem chama passa a data prevista de cada item (campo `data`): é dela que
    *  sai o mês, e sem ela nada é tratado como duplicado. */
   async function conferir({ cliente, itens } = {}) {
+    ultimo = null;
     const cod = chave(cliente);
     if (!cod || !Array.isArray(itens) || !itens.length) return 'livre';
     const temBase = await carregar();
     if (!temBase) return await mostrarSemBase();
     const res = analisar(cod, itens);
     if (!res.alertas.length) return 'livre';
+    ultimo = resumir(res);
     return await mostrar(res, cod);
   }
 
@@ -566,6 +603,11 @@
     conferir,
     carregar,
     analisar,
+    resumir,
+    /** O detalhe da última conferência desta sessão, ou null. Quem envia o
+     *  pedido copia isto para dentro dele: depois, a carteira muda e esta é
+     *  a única memória do que o vendedor tinha na frente. */
+    detalhe() { return ultimo; },
     definirCaminho(p) { CAMINHO = String(p || '../data/'); },
     get base() { return base; }
   };

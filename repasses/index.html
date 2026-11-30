@@ -4991,7 +4991,11 @@ async function submitOrder(options = {}){
     if(!carteiraConferida && window.CarteiraAviso){
       const resposta = await CarteiraAviso.conferir({
         cliente: clienteCodigo,
-        itens: items.map(i => ({ codigo:i.codigo, cor:i.cor, produto:i.produto, pares:i.totalUnits }))
+        /* a data vai junto: é dela que sai o mês, e é o mês que decide se o
+           aviso fala em duplicidade ou só conta que o cliente já tem. Sem
+           ela, nada daqui era tratado como duplicado. */
+        itens: items.map(i => ({ codigo:i.codigo, cor:i.cor, produto:i.produto,
+                                 pares:i.totalUnits, data:i.prevFaturamento || '' }))
       });
       if(resposta === 'revisar') return;      // o `finally` devolve o botão
       // 'enviar-dup' = duplicidade no mesmo mês; 'enviar' = outro mês. Esta
@@ -5031,6 +5035,12 @@ async function submitOrder(options = {}){
       // pedido para o admin saber que a decisão foi tomada com a informação
       // na frente, e não por descuido.
       avisoCarteira,
+    /* O detalhe do aviso: produto, cor, GCI e data do que o cliente já
+         tinha, como estava NA HORA do envio. A carteira muda - o par é
+         faturado e sai dela -, e sem esta cópia o admin fica sem como
+         explicar o aviso depois. */
+      avisoCarteiraInfo: avisoCarteira && window.CarteiraAviso
+        ? (CarteiraAviso.detalhe() || null) : null,
       preposto,
       clienteCodigo,
       clienteNome: clienteNome || '',

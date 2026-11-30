@@ -2777,6 +2777,10 @@ function normalizeOrder(rawOrder){
   // O vendedor viu o aviso de que o cliente já tinha o par em carteira e
   // mandou mesmo assim. Pedido antigo não tem o campo: vira false.
   order.avisoCarteira = Boolean(order.avisoCarteira);
+  /* O detalhe do que o cliente tinha, gravado pela tela de quem enviou.
+     Pedido anterior a 30/11/2026 não tem: a dica calcula na hora. */
+  if(order.avisoCarteiraInfo && typeof order.avisoCarteiraInfo !== 'object')
+    order.avisoCarteiraInfo = null;
   order.createdAt = order.createdAt || order.updatedAt || new Date().toISOString();
   order.updatedAt = order.updatedAt || order.createdAt;
 
@@ -3488,8 +3492,20 @@ function renderList(){
        pilula dos dados. Agora tem coluna propria, por ordem de urgencia:
        aparecem os 2 primeiros e o resto vira "+N" com a lista na dica. */
     const sinais = [];
-    if(order.avisoCarteira) sinais.push({ txt:'Já em carteira', html:
-      `<span title="O cliente já tinha esse produto na carteira (ou recebeu nos últimos 90 dias) e o vendedor enviou mesmo assim" style="font-size:10.5px;font-weight:800;background:var(--warning-soft);color:var(--warning);border-radius:5px;padding:3px 7px;cursor:help">⚠ Já em carteira</span>` });
+    /* O selo abre a dica com o detalhe (ver "dica do aviso de carteira",
+       no fim do arquivo). Fica vermelho quando o próprio registro do envio
+       diz que era duplicidade no mesmo mês; sem o registro, continua âmbar
+       e quem decide a cor do cabeçalho é a dica, depois de conferir. */
+    if(order.avisoCarteira){
+      const _infCart = order.avisoCarteiraInfo;
+      const _dupCart = !!(_infCart && _infCart.dup);
+      const _rotCart = _dupCart ? 'Duplicado no mês' : 'Já em carteira';
+      sinais.push({ txt:_rotCart, html:
+        `<button type="button" class="sinal-cart${_dupCart ? ' grave' : ''}" `
+      + `data-cart="${safeHtml(order.id)}" aria-expanded="false" `
+      + `aria-label="${safeHtml(_rotCart)} — ver o que o cliente já tem">`
+      + `⚠ ${safeHtml(_rotCart)}</button>` });
+    }
     if(chipSol) sinais.push({ txt:`Pede ${solCanc ? 'cancelamento' : 'alteração'}`, html:chipSol });
     if(fatMudou) sinais.push({ txt:'Faturamento atualizado', html:
       `<span title="Prev. Faturamento: ${safeHtml(fatMudouTitle)}" style="font-size:10.5px;font-weight:800;background:var(--warning-soft);color:var(--warning);border-radius:5px;padding:3px 7px;cursor:help">⚠ Faturamento</span>` });
@@ -7047,6 +7063,292 @@ document.addEventListener('mouseup', (e)=>{
   document.addEventListener('DOMContentLoaded', setStickyOffset);
   setTimeout(setStickyOffset, 300);
   setTimeout(setStickyOffset, 1200);
+})();
+</script>
+
+<!-- ══ DICA DO AVISO DE CARTEIRA ═══════════════════════════════════════
+     Fora da lista de propósito: o card do pedido tem overflow:hidden e
+     recortaria a dica se ela morasse dentro do selo. -->
+<style>
+  .sinal-cart{ font-size:10.5px; font-weight:800; border-radius:5px; padding:3px 7px;
+    background:var(--warning-soft); color:var(--warning); border:0; cursor:help;
+    font-family:inherit; line-height:1.45; white-space:nowrap; }
+  .sinal-cart.grave{ background:var(--danger-soft); color:var(--danger); }
+  .sinal-cart:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+  @media (pointer:coarse){ .sinal-cart{ cursor:pointer; min-height:30px; padding:5px 9px; } }
+
+  #ttCart{ position:fixed; z-index:140; width:330px; background:var(--card);
+    border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 18px 44px -12px rgba(15,23,42,.34),0 0 0 1px rgba(15,23,42,.04);
+    opacity:0; visibility:hidden; translate:0 4px; text-align:left;
+    transition:opacity .13s, translate .13s; }
+  #ttCart.ab{ opacity:1; visibility:visible; translate:0 0; }
+  #ttCart.baixo{ translate:0 -4px; }
+  #ttCart.baixo.ab{ translate:0 0; }
+  /* a ponte invisível: o mouse atravessa os 9px sem a dica sumir */
+  #ttCart::after{ content:""; position:absolute; left:0; right:0; top:100%; height:11px; }
+  #ttCart.baixo::after{ top:auto; bottom:100%; }
+  .ttc-seta{ position:absolute; left:var(--sx,50%); top:100%; margin-left:-7px;
+    width:14px; height:8px; overflow:hidden; }
+  .ttc-seta::before{ content:""; position:absolute; left:1px; top:-7px; width:12px; height:12px;
+    background:var(--card); border:1px solid var(--line); transform:rotate(45deg); }
+  #ttCart.baixo .ttc-seta{ top:auto; bottom:100%; }
+  #ttCart.baixo .ttc-seta::before{ top:auto; bottom:-7px; }
+
+  .ttc-cab{ display:flex; gap:9px; align-items:flex-start; padding:12px 13px 11px;
+    background:var(--warning-soft); border-bottom:1px solid #f1e3c4; border-radius:13px 13px 0 0; }
+  #ttCart.grave .ttc-cab{ background:var(--danger-soft); border-bottom-color:#f6d6d6; }
+  .ttc-ico{ width:26px; height:26px; flex:none; border-radius:8px; display:flex;
+    align-items:center; justify-content:center; font-size:13px;
+    background:#fbe9c4; color:var(--warning); }
+  #ttCart.grave .ttc-ico{ background:#f8d4d4; color:var(--danger); }
+  .ttc-cab h4{ margin:0; font-size:12.5px; font-weight:800; color:var(--warning); line-height:1.3; }
+  #ttCart.grave .ttc-cab h4{ color:var(--danger); }
+  .ttc-cab p{ margin:2px 0 0; font-size:11.5px; font-weight:600; color:#7c5a22; line-height:1.4; }
+  #ttCart.grave .ttc-cab p{ color:#8f3232; }
+
+  .ttc-corpo{ padding:11px 13px; max-height:46vh; overflow-y:auto; }
+  .ttc-item + .ttc-item{ margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .ttc-nome{ font-size:12.5px; font-weight:800; line-height:1.3; color:var(--text); }
+  .ttc-nome span{ font-weight:700; color:var(--muted); }
+  .ttc-sub{ margin-top:1px; font-size:11px; font-weight:600; color:var(--muted); }
+  .ttc-rot{ margin:7px 0 4px; font-size:9.5px; font-weight:800; letter-spacing:.06em;
+    text-transform:uppercase; color:#94a3b8; }
+  .ttc-lin{ display:flex; align-items:baseline; gap:7px; font-size:11.5px; font-weight:600;
+    color:#334155; padding:2px 0; }
+  .ttc-lin .pt{ width:6px; height:6px; border-radius:50%; background:#cbd5e1; flex:none;
+    position:relative; top:-1px; }
+  .ttc-lin.bate{ color:var(--danger); font-weight:800; }
+  .ttc-lin.bate .pt{ background:var(--danger); }
+  .ttc-lin .gci{ margin-left:auto; font-size:10.5px; font-weight:700; color:#94a3b8;
+    font-variant-numeric:tabular-nums; }
+  .ttc-lin .dt{ font-variant-numeric:tabular-nums; }
+  .ttc-mais{ margin-top:3px; font-size:10.5px; font-weight:700; color:#94a3b8; }
+  .ttc-vazio{ margin:0; font-size:11.5px; line-height:1.5; color:#475569; }
+  .ttc-pe{ padding:9px 13px 11px; border-top:1px solid var(--line); background:#fbfcff;
+    border-radius:0 0 13px 13px; font-size:11px; line-height:1.45; color:var(--muted); }
+  .ttc-pe b{ color:var(--text); font-weight:800; }
+  .ttc-fonte{ margin-top:3px; font-size:10px; color:#94a3b8; }
+  @media (prefers-reduced-motion:reduce){ #ttCart{ transition:none; } }
+</style>
+<div id="ttCart" role="tooltip" aria-hidden="true"><span class="ttc-seta"></span><div id="ttCartMiolo"></div></div>
+<script>
+(function(){
+  const ttc = document.getElementById('ttCart');
+  const miolo = document.getElementById('ttCartMiolo');
+  const porToque = matchMedia('(pointer:coarse)').matches;
+  let dono = null;
+  /* o que já foi conferido nesta sessão, por pedido: 'pendente' | detalhe | null */
+  const calculado = new Map();
+
+  const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const mesBR = m => {
+    const p = String(m || '').split('-');
+    return p.length === 2 ? `${MES[+p[1] - 1] || p[1]}/${p[0]}` : '';
+  };
+
+  /* ── o módulo da carteira, só quando faz falta ──────────────────
+     São 320 KB de base; o admin não os baixa para quem nunca abre uma
+     dica de pedido antigo. */
+  let mod = null;
+  function carregarModulo(){
+    if(mod) return mod;
+    mod = new Promise(ok => {
+      if(window.CarteiraAviso) return ok(true);
+      const t = document.createElement('script');
+      t.src = '../js/carteira.js';
+      t.onload = () => ok(!!window.CarteiraAviso);
+      t.onerror = () => ok(false);
+      document.head.appendChild(t);
+    }).then(async tem => {
+      if(!tem) return false;
+      CarteiraAviso.definirCaminho('../data/');
+      return await CarteiraAviso.carregar();
+    });
+    return mod;
+  }
+
+  async function conferirAgora(order){
+    if(!await carregarModulo()) return null;
+    const itens = (order.items || []).map(i => ({
+      codigo: i.codigo, cor: i.cor, produto: i.produto,
+      pares: i.totalUnits, data: i.prevFaturamento || ''
+    }));
+    const res = CarteiraAviso.analisar(order.clienteCodigo, itens);
+    return CarteiraAviso.resumir(res);
+  }
+
+  /* ── o texto da dica ────────────────────────────────────────────
+     `fonte` diz de onde veio o que está escrito: do envio (gravado no
+     pedido) ou da carteira de hoje. Os dois podem divergir, e esconder
+     isso seria apresentar a carteira de agora como a de então. */
+  function cabecalho(dup, sub){
+    return `<div class="ttc-cab"><span class="ttc-ico">⚠</span><div>`
+      + `<h4>${dup ? 'Duplicado no mesmo mês' : 'Já em carteira'}</h4>`
+      + `<p>${sub}</p></div></div>`;
+  }
+
+  function rodape(order, fonte){
+    const quem = order.preposto?.nome || order.preposto?.codigo || 'O vendedor';
+    /* admDataHora devolve {dia, hora}, não texto - juntar com string
+       direto escrevia "[object Object]" no rodapé. */
+    const q = admDataHora(order.createdAt || order.updatedAt || '');
+    const quando = q && q.dia && q.dia !== '—'
+      ? q.dia + (q.hora ? ', ' + q.hora : '') : '';
+    return `<div class="ttc-pe"><b>${safeHtml(quem)}</b> viu este aviso e enviou assim`
+      + ` mesmo${quando ? ' · ' + safeHtml(quando) : ''}`
+      + `<div class="ttc-fonte">${fonte}</div></div>`;
+  }
+
+  function corpo(info){
+    return `<div class="ttc-corpo">` + info.itens.map(it => {
+      const meses = (it.meses || []).map(mesBR).filter(Boolean).join(' e ');
+      const linhas = (it.linhas || []).map(l =>
+        `<div class="ttc-lin${l.mesmoMes ? ' bate' : ''}"><span class="pt"></span>`
+        + `<span>${formatInt(l.pares)} pares</span>`
+        + `<span class="dt">${safeHtml(l.data)}</span>`
+        + `<span class="gci">${l.tipo === 'fat' ? 'faturado · ' : ''}GCI ${safeHtml(String(l.gci || '—'))}</span>`
+        + `</div>`).join('');
+      return `<div class="ttc-item">`
+        + `<div class="ttc-nome">${safeHtml(it.produto || '—')} <span>· ${safeHtml(it.cor || '—')}</span></div>`
+        + `<div class="ttc-sub">${formatInt(it.pares)} pares neste repasse${meses ? ' · ' + meses : ''}</div>`
+        + `<div class="ttc-rot">Já tem chegando</div>${linhas}`
+        + (it.maisLinhas ? `<div class="ttc-mais">e mais ${it.maisLinhas} lote(s)</div>` : '')
+        + `</div>`;
+    }).join('')
+      + (info.maisItens ? `<div class="ttc-mais">e mais ${info.maisItens} produto(s)</div>` : '')
+      + `</div>`;
+  }
+
+  function pintar(order, info, fonte){
+    const dup = !!(info && info.dup);
+    ttc.classList.toggle('grave', dup);
+    if(!info || !info.itens || !info.itens.length){
+      miolo.innerHTML = cabecalho(false, 'O que disparou o aviso já saiu da carteira')
+        + `<div class="ttc-corpo"><p class="ttc-vazio">Na hora do envio o cliente tinha`
+        + ` um destes pares chegando. Hoje a carteira dele não mostra mais nenhum —`
+        + ` o mais provável é que já tenha sido faturado.</p></div>`
+        + rodape(order, fonte);
+      return;
+    }
+    const n = info.itens.length;
+    miolo.innerHTML = cabecalho(dup, dup
+        ? 'O cliente recebe os dois no mesmo mês'
+        : (n === 1 ? 'Mesmo par, mês diferente' : `${n} pares que o cliente já tem`))
+      + corpo(info) + rodape(order, fonte);
+  }
+
+  function esperando(order){
+    ttc.classList.remove('grave');
+    miolo.innerHTML = cabecalho(false, 'Conferindo a carteira…')
+      + `<div class="ttc-corpo"><p class="ttc-vazio">Um instante: este pedido é anterior`
+      + ` ao detalhe ser guardado, então a conferência é feita agora.</p></div>`
+      + rodape(order, 'Lendo a carteira…');
+  }
+
+  function posicionar(selo){
+    ttc.classList.remove('baixo');
+    ttc.style.visibility = 'hidden';
+    ttc.classList.add('ab');
+    const r = selo.getBoundingClientRect();
+    const alt = ttc.offsetHeight, larg = ttc.offsetWidth, folga = 10;
+    const cabeAcima = r.top - alt - 9 >= folga;
+    const cabeAbaixo = r.bottom + alt + 9 <= innerHeight - folga;
+    /* Quando não cabe dos dois lados - dica alta num pedido no meio de uma
+       janela baixa -, vai para o lado mais folgado e o topo é preso dentro
+       da tela; o miolo rola por dentro (max-height). Sem isto ela subia
+       para fora da janela e ficava invisível. */
+    const baixo = cabeAbaixo && !cabeAcima;
+    ttc.classList.toggle('baixo', baixo);
+    let topo = baixo ? r.bottom + 9 : r.top - alt - 9;
+    if(!cabeAcima && !cabeAbaixo)
+      topo = (r.top > innerHeight - r.bottom) ? folga : r.bottom + 9;
+    ttc.style.top = Math.max(folga, Math.min(topo, innerHeight - alt - folga)) + 'px';
+    const centro = r.left + r.width / 2;
+    const left = Math.max(folga, Math.min(centro - larg / 2, innerWidth - larg - folga));
+    ttc.style.left = left + 'px';
+    ttc.style.setProperty('--sx', Math.max(14, Math.min(centro - left, larg - 14)) + 'px');
+    ttc.style.visibility = '';
+    ttc.setAttribute('aria-hidden', 'false');
+  }
+
+  async function abrir(selo){
+    const id = selo.dataset.cart;
+    const order = (STATE.orders || []).find(o => o && o.id === id);
+    if(!order) return;
+    dono = selo;
+    selo.setAttribute('aria-expanded', 'true');
+
+    const guardado = order.avisoCarteiraInfo;
+    if(guardado){
+      pintar(order, guardado, `Como estava no envio${
+        guardado.base ? ' · carteira de ' + safeHtml(formatDateBR(guardado.base)) : ''}`);
+      posicionar(selo);
+      return;
+    }
+    if(calculado.has(id)){
+      pintar(order, calculado.get(id), fonteDeHoje());
+      posicionar(selo);
+      return;
+    }
+    esperando(order);
+    posicionar(selo);
+    const info = await conferirAgora(order);
+    calculado.set(id, info);
+    if(dono !== selo) return;            // ele já saiu de cima
+    pintar(order, info, fonteDeHoje());
+    posicionar(selo);
+  }
+
+  function fonteDeHoje(){
+    const b = window.CarteiraAviso && CarteiraAviso.base;
+    const dia = b && b.gerado ? formatDateBR(String(b.gerado).slice(0, 10)) : '';
+    return 'Conferido agora' + (dia ? ', na carteira de ' + safeHtml(dia) : '');
+  }
+
+  /* 2026-11-29 → 29/11 */
+  function formatDateBR(iso){
+    const p = String(iso || '').split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}` : '';
+  }
+
+  function fechar(){
+    ttc.classList.remove('ab');
+    ttc.setAttribute('aria-hidden', 'true');
+    if(dono) dono.setAttribute('aria-expanded', 'false');
+    dono = null;
+  }
+
+  /* Delegação: a lista inteira é redesenhada a cada filtro, então não dá
+     para prender o ouvinte em cada selo. */
+  if(!porToque){
+    document.addEventListener('pointerover', e => {
+      const s = e.target.closest && e.target.closest('.sinal-cart');
+      if(s && s !== dono) abrir(s);
+    });
+    document.addEventListener('pointerout', e => {
+      const s = e.target.closest && e.target.closest('.sinal-cart');
+      if(!s || s !== dono) return;
+      const para = e.relatedTarget;
+      if(para && (ttc.contains(para) || (para.closest && para.closest('.sinal-cart') === s))) return;
+      setTimeout(() => { if(!ttc.matches(':hover')) fechar(); }, 80);
+    });
+    ttc.addEventListener('pointerleave', fechar);
+  }
+  /* Só o foco de teclado abre: o foco que vem junto com o toque abriria
+     aqui, e o clique logo em seguida fecharia de novo. */
+  document.addEventListener('focusin', e => {
+    const s = e.target.closest && e.target.closest('.sinal-cart');
+    if(s && s.matches(':focus-visible')) abrir(s);
+  });
+  document.addEventListener('click', e => {
+    const s = e.target.closest && e.target.closest('.sinal-cart');
+    if(s){ e.stopPropagation(); if(dono === s) fechar(); else abrir(s); return; }
+    if(!ttc.contains(e.target)) fechar();
+  });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && dono) fechar(); });
+  addEventListener('scroll', () => { if(dono) fechar(); }, true);
+  addEventListener('resize', () => { if(dono) fechar(); });
 })();
 </script>
 </body>
