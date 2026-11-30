@@ -252,7 +252,8 @@ a.sug{ text-decoration:none; display:inline-block; }
 .tabela-wrap table.det-grade{ width:auto; }
 .det-grade{ border-collapse:collapse; margin-top:4px; width:auto; background:#fff; border-radius:6px; overflow:hidden; }
 .det-grade th, .det-grade td{ border:1px solid #dfe8cf; padding:2px 6px; text-align:center; font-size:12px; min-width:24px; white-space:nowrap; }
-.det-grade th{ background:#f4f9ea; font-weight:700; color:var(--tinta-2); }
+.det-grade th{ background:#f4f9ea; font-weight:800; color:var(--tinta); }
+.det-grade td{ font-weight:700; color:var(--tinta); }
 .det-grade .tot{ font-weight:800; }
 .ag-tab .dica-det{ font-size:12px; color:var(--tinta-3); margin:0 0 6px; }
 .ag-tab tr.tem-det{ cursor:pointer; }
@@ -292,7 +293,11 @@ td.vd{ text-align:left; }
 .det-com-foto{ display:flex; gap:14px; align-items:flex-start; white-space:normal; }
 .det-dados{ flex:0 1 auto; min-width:0; }
 .det-com-foto .det-item{ max-width:420px; }
-.det-foto{ flex:0 0 220px; height:150px; margin-left:12px; background:#fff; border:1px solid #e3ecd3; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.det-lado{ flex:0 0 220px; margin-left:12px; }
+.det-pdv{ text-align:center; margin-top:6px; font-size:13px; color:var(--tinta-2); }
+.det-pdv b{ font-size:15px; font-weight:800; color:var(--tinta); }
+.det-pdv:empty{ display:none; }
+.det-foto{ height:150px; background:#fff; border:1px solid #e3ecd3; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .det-sem-foto{ color:var(--tinta-3); font-size:12.5px; font-weight:700; letter-spacing:.02em; }
 .det-foto img{ max-width:92%; max-height:92%; object-fit:contain; }
 .det-foto.carregando{ background:linear-gradient(90deg,#fff,#f4f9ea,#fff); background-size:200% 100%; animation:detBrilho 1.2s linear infinite; }
@@ -373,7 +378,8 @@ textarea:focus{ outline:2px solid var(--lima-forte); outline-offset:0; }
   .ver-det.vd-cel{ display:block; width:max-content; margin-top:5px; padding:2px 9px; font-size:11px; }
   .det-ficha{ gap:3px 8px; }
   .det-com-foto{ flex-direction:column-reverse; gap:8px; }
-  .det-foto{ flex:none; width:100%; height:130px; }
+  .det-lado{ flex:none; width:100%; margin-left:0; }
+  .det-foto{ height:130px; }
   .ag-tab{ padding:0 5px; }
 }
 </style>
@@ -443,6 +449,17 @@ const dataDe = dia => { const d = new Date(dia * 86400000); return `${String(d.g
 const mesDe = dia => { const d = new Date(dia * 86400000); return `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`; };
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const ehUA = m => /^UA/.test(String(m || ''));
+/* Marca do jeito que o time fala: "Oly" = Olympikus, "UA" = Under Armour. */
+const MARCA_UA_RX = /\b(ua|under(\s*armou?r)?)\b/i, MARCA_OLY_RX = /\b(oly|olympikus|olimpikus|olympicus)\b/i;
+const marcaPedida = v => { const t = String(v || ''); const u = MARCA_UA_RX.test(t), o = MARCA_OLY_RX.test(t); return u && !o ? 'UA' : o && !u ? 'OLY' : null; };
+// Produto que é só a marca ("UA", "oly") vira filtro de marca.
+function separaMarca(a) {
+  const b = { ...a }; let m = marcaPedida(b.marca);
+  if (!m && b.produto && /^\s*(ua|under(\s*armou?r)?|oly|olympikus|olimpikus)\s*$/i.test(String(b.produto))) { m = marcaPedida(b.produto); b.produto = undefined; }
+  b.marca = m || undefined;
+  return b;
+}
+const naMarca = m => (m ? (D => r => (m === 'UA') === ehUA(D.marca[r[C.MARCA]]))(APP.dic) : () => true);
 
 async function chamarWorker(action, extra = {}, ms = 15000) {
   const corta = new AbortController();
@@ -1648,6 +1665,7 @@ function agSistema(ctx) {
     cobre.length ? `A base tem ${cobre.join(' e ')}. Antes disso não há dado.` : '',
     ctx.movMes ? `Só a ferramenta movimento (entradas e saídas) fica restrita ao mês ${String(ctx.movMes).slice(0, 7)}; consultar enxerga a base inteira.` : '',
     '',
+    'MARCAS: o time fala "Oly" para Olympikus e "UA" para Under Armour. "Carteira de UA da Degraus" = marca UA; "pedidos oly do Jorge" = marca OLY. Isso vai em "marca" ("OLY" ou "UA"), nunca em produto.',
     'GLOSSÁRIO: pedido = tudo o que o cliente pediu (carteira + faturado). Carteira = pares pedidos que ainda não faturaram (a faturar). Faturado = pares que já saíram com nota. Previsão = data prevista de faturamento de um pedido. OC = ordem de compra do cliente. NF = número da nota fiscal. GCI = número do pedido na fábrica. Linha = categoria do produto. Pares = quantidade (vale também para peças de roupa e acessórios). 1º semestre = janeiro a junho; 2º semestre = julho a dezembro. Para comparar períodos, consulte cada um (ou agrupe por mes) e calcule a diferença a partir dos resultados.',
     '',
     'COMO RESPONDER: a cada mensagem sua, devolva UM único objeto JSON, sem nada antes ou depois, de um destes dois jeitos:',
@@ -1666,14 +1684,14 @@ function agSistema(ctx) {
     '- ebm_disponivel: confere o produto AO VIVO no EBM da Vulcabras, na tela de digitação de pedido: o Disponível por tamanho (estoque pronto) e a Meta Prod. (produção, pares sem grade), em várias datas de faturamento. Use quando ele pedir para olhar, conferir ou confirmar no EBM ("confere no EBM se tem Marte", "no EBM aparece?", "tem meta produtiva?"), ou quando disser que o Showroom mostra saldo mas no EBM não acha. args: {"produto","cor"}. Aparece um cartão com as cores, e só o toque dele faz a pesquisa: você nunca diz número nem que já pesquisou.',
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
     '- resumo_repasses: totais e rankings do que foi repassado: "total repassado pelo Jorge nos últimos 7 dias", "quem mais repassou no mês", "produto mais repassado", "saldo de repasse", "lotes sem pedido", "o que foi cancelado", "como está a campanha de incentivo". "Carta campanha" ou "carta" NÃO é daqui: é a meta (use metas). args: {"periodo":"hoje|ontem|7d|15d|30d|tudo" (qualquer número de dias, como 10d), "de","ate":"AAAA-MM-DD","vendedor","produto","cliente","ver":"vendedores|produtos|clientes|saldo|prazo|saidas|campanha"}. Sem período citado, deixe de fora e diga que olhou desde o primeiro pedido. "ver" escolhe a tabela. Cite só o que ele perguntou, em poucas frases.',
-    '- pedido: mostra os produtos com o botão de PDF do EBM. Use SEMPRE que a pergunta for sobre o pedido, a carteira ou o faturado de UM cliente, nota, GCI ou OC, mesmo com "quanto" ou "quantos": "me passa o pedido dessa nota", "PDF do GCI X", "a carteira da Fit Store", "os pedidos da Degraus", "quanto a Degraus tem de carteira?", "o que falta faturar pra X". args: {"nf"} ou {"gci"} ou {"ebm"} ou {"oc"} ou {"cliente","produto","cor","situacao":"carteira|faturado|tudo","de":"AAAA-MM-DD","ate":"AAAA-MM-DD"}. Pedido é carteira + faturado (deixe "situacao" de fora); carteira ou "o que falta faturar" = "carteira"; faturado = "faturado". Na resposta, diga carteira e faturado separados, nunca somados, e a próxima previsão; não copie a lista. Use consultar para total de vendedor, marca ou linha, ranking ou mais de um cliente.',
+    '- pedido: mostra os produtos com o botão de PDF do EBM. Use SEMPRE que a pergunta for sobre o pedido, a carteira ou o faturado de UM cliente, nota, GCI ou OC, mesmo com "quanto" ou "quantos": "me passa o pedido dessa nota", "PDF do GCI X", "a carteira da Fit Store", "os pedidos da Degraus", "quanto a Degraus tem de carteira?", "o que falta faturar pra X". args: {"nf"} ou {"gci"} ou {"ebm"} ou {"oc"} ou {"cliente","produto","cor","marca":"OLY|UA","situacao":"carteira|faturado|tudo","de":"AAAA-MM-DD","ate":"AAAA-MM-DD"}. Pedido é carteira + faturado (deixe "situacao" de fora); carteira ou "o que falta faturar" = "carteira"; faturado = "faturado". Na resposta, diga carteira e faturado separados, nunca somados, e a próxima previsão; não copie a lista. Use consultar para total de vendedor, marca ou linha, ranking ou mais de um cliente.',
     '- dae: a guia (DAE ou DAR) da nota retida na fiscalização, só de clientes de Ceará e Piauí. Use para "preciso do DAE da nota X", "tem DAE do cliente Y?". args: {"nf"} ou {"cliente"}. Aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa valor.',
     '- metas: a meta do vendedor ou da CMS, igual à tela de Metas (a "carta campanha" ou "carta" da Vulcabras é esta meta; quanto ela PAGA em R$ é a ferramenta carta): total de tênis, cada faixa e as famílias em R$, com meta, potencial, faturado e quanto falta, mais a trava dos 15%. Use para "como está minha meta?", "quanto falta pra bater?", "meta do Jorge em setembro", "como está a trava?", "quem está melhor na meta?". args: {"vendedor","mes":"AAAA-MM ou AAAA-T4 (trimestre)","marca":"OLY|UA","comparar":true|false}. Sem mês, vale o atual; sem vendedor, a ferramenta decide (o vendedor só vê a dele, e a CMS vê a soma do time). "comparar":true só para comparar o time. Potencial é o vendido mais o que ainda não faturou; não some com outros números nem use consultar para meta.',
     '- catalogo: SÓ com cliente na frase: mostra ao vendedor os botões para gerar o catálogo (pedidos do cliente com foto) em PDF ou Excel, igual ao da Detalhada. args: {"cliente","formato":"pdf|xlsx","imagens":true|false}.',
     '- catalogo_produtos: o CATÁLOGO DE PRODUTOS da Olympikus e da Under Armour em PDF, igual ao do Catálogo Digital. Use para "catálogo oly", "catálogo UA", "catálogo corrida", "catálogo corre", "catálogo vestuário", "catálogo mochila", "catálogo boné feminino 1S27", e também o catálogo do que TEM: "catálogo do estoque", "catálogo do repasse chinelo", "catálogo da produção meias" — sem cliente na frase. args: {"busca": a frase dele inteira}. Aparece um cartão com os botões de PDF por marca e coleção; não liste produtos.',
     '- carta: quanto a CARTA CAMPANHA (o prêmio da meta) paga em R$: hoje, com a carteira e batendo tudo, os gatilhos e o que destrava mais dinheiro. Use para "quanto eu ganho se bater a meta", "quanto minha carta paga", "o que falta pra destravar a carta", "quanto o Jorge ganha". Não é comissão. args: {"vendedor","mes":"AAAA-MM"}.',
     '- link_cliente: gera o LINK PARA O CLIENTE escolher produtos (do catálogo da coleção ou do Showroom), em etapas: pergunta de onde, pergunta o cliente e ele confirma tocando no botão. Use para "gera um link de mochilas", "manda um link de chinelos do estoque para a Degraus". args: {"busca": a frase dele inteira, "cliente": o nome se ele disse}.',
-    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, EBM, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","ebm","nf","oc","cliente","vendedor","produto","ver":"grades"}. "ver":"grades" quando ele quer as GRADES (quais grades tem e quantos pares em cada uma: "detalha as grades", "quais grades a Fit Store tem", "quantos pares por grade").',
+    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, EBM, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","ebm","nf","oc","cliente","vendedor","produto","marca":"OLY|UA","ver":"grades"}. "ver":"grades" quando ele quer as GRADES (quais grades tem e quantos pares em cada uma: "detalha as grades", "quais grades a Fit Store tem", "quantos pares por grade").',
     '- GCI e EBM são dois números do MESMO pedido: GCI tem 7 dígitos (ex.: 8009956); EBM tem 8 e começa com 13 ou 14 (ex.: 14100695). Número de 8 dígitos começando com 13/14, ou dito "EBM", vai em "ebm", nunca em "gci". Na dúvida, mande no campo que ele disse: o sistema confere.',
     '- problemas: pedidos com PROBLEMA na carteira: atrasados (previsão de faturamento vencida) e com a previsão adiada. Mostra cliente, GCI, pares e previsão; os produtos abrem ao tocar na linha. Use para "tenho pedido com problema?", "pedidos atrasados", "tem pedido atrasado da Casa Pio?", "algum pedido foi prorrogado?". args: {"cliente","vendedor","tipo":"atrasado|adiado","dias": só os com mais de N dias}.',
     '- rfv: o RFV da Detalhada, QUEM COMPROU EM CADA SEMESTRE: placar (clientes ativos, compraram no 2º, sem compra no 2º) e a lista de uma situação: "sem2" (não comprou no 2º semestre, inclusive quem nunca comprou), "so1" (só no 1º), "so2" (novo, só no 2º), "dois" (nos dois). Também a situação de um cliente ("como a Luar está no RFV"). Dá para recortar por produto, cor, linha ou marca ("quem não comprou chinelo no 2º semestre"). args: {"situacao","cliente","vendedor","produto","cor","linha","marca"}. Para o que OFERECER a quem parou, use reativar.',
@@ -2388,7 +2406,8 @@ async function olharRobo() {
 // e com o caminho que resolve hoje. O serviço liga sozinho ao entrar no Windows (tarefa "Boletos para o Agente").
 const ROBO_FORA = 'A busca no EBM roda no computador do escritório, e ele não respondeu agora (pode estar desligado ou reiniciando). Tente de novo em alguns minutos; se for urgente, peça para a Débora.';
 function agPedido(a) {
-  const D = APP.dic, X = indices(), p = prepAtivo();
+  a = separaMarca(a);
+  const D = APP.dic, X = indices(), p = prepAtivo(), daMarca = naMarca(a.marca);
   const nf = soNumero(a.nf), gci = soNumero(a.gci), oc = norm(a.oc);
   if (!nf && !gci && !oc && !a.cliente) return { erro: 'De qual cliente, ou qual o número da nota, do GCI ou da OC? Pergunte ao vendedor.' };
   let filtro, pedido, sCli = null;
@@ -2417,8 +2436,8 @@ function agPedido(a) {
   const de = a.de ? diaDe(a.de) : -Infinity, ate = a.ate ? diaDe(a.ate) : Infinity, noPeriodo = d => d >= de && d <= ate;
   const noProduto = a.produto ? (() => { const n = norm(a.produto); return r => norm(D.ref[r[C.REF]][1]).includes(n) || norm(D.ref[r[C.REF]][0]) === n; })() : () => true;
   // A trava é a mesma frase de "não existe": ele não fica sabendo de nota de outro vendedor.
-  const achadas = APP.L.filter(r => (p < 0 || r[C.PREP] === p) && filtro(r) && noProduto(r) && naCor(r));
-  if (!achadas.length) return { texto: sCli ? `${pedido}: nada na Detalhada${a.produto ? ' desse produto' : ''}.` : `Não achei a ${pedido} na Detalhada${p >= 0 ? ' entre os clientes dele' : ''}. Pode ser número errado ou nota muito antiga: peça para conferir.` };
+  const achadas = APP.L.filter(r => (p < 0 || r[C.PREP] === p) && filtro(r) && noProduto(r) && naCor(r) && daMarca(r));
+  if (!achadas.length) return { texto: sCli ? `${pedido}: nada na Detalhada${a.produto ? ' desse produto' : ''}${a.marca ? ' da ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus') : ''}.` : `Não achei a ${pedido} na Detalhada${p >= 0 ? ' entre os clientes dele' : ''}. Pode ser número errado ou nota muito antiga: peça para conferir.` };
   const comExt = geraPdf(), multiCod = new Set(achadas.map(r => r[C.CLI])).size > 1;
   const rows = [], grupos = new Map();
   for (const r of achadas) {
@@ -2443,7 +2462,7 @@ function agPedido(a) {
   const prox = rows.find(x => x[5] === 'Carteira' && x[4]);
   const gs = [...grupos.values()].map(g => ({ nome: g.nome, status: g.status, gcis: [...g.gcis] }));
   const nPedidos = new Set(gs.flatMap(g => g.gcis)).size;
-  const res = { entendi: [sCli ? `<b>${sit === 'carteira' ? 'Carteira' : sit === 'faturado' ? 'Faturado' : 'Pedidos'}</b>` : '<b>Pedido</b>', esc(pedido), ...(a.produto ? [esc('produto: ' + a.produto)] : []), ...(a.cor ? [esc('cor: ' + a.cor)] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : [])],
+  const res = { entendi: [sCli ? `<b>${sit === 'carteira' ? 'Carteira' : sit === 'faturado' ? 'Faturado' : 'Pedidos'}</b>` : '<b>Pedido</b>', esc(pedido), ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.produto ? [esc('produto: ' + a.produto)] : []), ...(a.cor ? [esc('cor: ' + a.cor)] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : [])],
     cols: ['Cliente', 'Produto', 'Cor', 'Pares', sCli && sit === 'carteira' ? 'Prev. fat.' : 'Data', 'Situação', 'Código', 'Referência', 'GCI', 'NF', 'OC', 'Vendedor'], num: [3], data: [],
     rows: rows.map(x => x.slice(0, 12)), totais: null, resumo: '', rotuloPdf: 'PDF da lista',
     oculta: [...(clientes.length === 1 ? [0] : []), ...(soUmaSit ? [5] : []), 6, 7, 8, 9, 10, 11],
@@ -2456,7 +2475,7 @@ function agPedido(a) {
         ['NF', esc(x[9] || '')],
         ['Produto', `Ref. ${esc(x[7])} · Cód. ${esc(x[6])}`],
         ['Vendedor', esc(x[11] || '')],
-      ]) + detLinhaPedido(x[8], x[7], x[2]) + `</div><div class="det-foto" data-foto-art="${esc(x[7])}" data-foto-cor="${esc(x[2])}"></div></div>`; } };
+      ]) + detLinhaPedido(x[8], x[7], x[2]) + `</div><div class="det-lado"><div class="det-foto" data-foto-art="${esc(x[7])}" data-foto-cor="${esc(x[2])}"></div><div class="det-pdv"></div></div></div>`; } };
   // Pedido com detalhe (a planilha COM GRADE importada na Detalhada) sai como cópia do "Pedido" do
   // sistema, na hora e em qualquer aparelho; o sem detalhe (2026) segue pelo robô ou pela extensão.
   const pdf = [];
@@ -3585,7 +3604,8 @@ function detPorGrade(linhas, quem, nSem) {
     '\nAs grades, cada uma com a tabela de tamanhos e o total de pares, JÁ ESTÃO NA TELA logo abaixo. Responda em UMA ou duas frases (quantas grades e o total de pares, a que mais aparece); não liste as grades de novo.' };
 }
 async function agDetalhePedido(a) {
-  const D = APP.dic, X = indices();
+  a = separaMarca(a);
+  const D = APP.dic, X = indices(), daMarca = naMarca(a.marca);
   let idx;
   try { idx = await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
   let p = prepAtivo();
@@ -3606,7 +3626,7 @@ async function agDetalhePedido(a) {
   const prod = a.produto ? norm(a.produto) : '';
   const gcis = new Map();   // gci -> { cli, carteira, faturado }
   for (const r of APP.L) {
-    if (!r[C.GCI] || (p >= 0 && r[C.PREP] !== p) || (sCli && !sCli.has(r[C.CLI]))) continue;
+    if (!r[C.GCI] || (p >= 0 && r[C.PREP] !== p) || (sCli && !sCli.has(r[C.CLI])) || !daMarca(r)) continue;
     if (nf && soNumero(r[C.NF]) !== nf) continue;
     if (gciQ && soNumero(r[C.GCI]) !== gciQ) continue;
     if (oc && norm(D.oc[r[C.OC]]) !== oc) continue;
@@ -3684,6 +3704,9 @@ function fotosDoDetalhe(el) {
     const f = await detFoto(q.dataset.fotoArt, q.dataset.fotoCor);
     q.classList.remove('carregando');
     q.innerHTML = f && f.url ? `<img src="${f.url}" alt="">` : '<span class="det-sem-foto">Imagem em breve</span>';
+    // PDV (preço sugerido ao consumidor, do catálogo) logo abaixo da foto.
+    const pv = q.parentElement && q.parentElement.querySelector('.det-pdv');
+    if (pv && f && f.pdv > 0) pv.innerHTML = `PDV <b>${reais(f.pdv)}</b>`;
   });
 }
 async function detFoto(artigo, cor) {
@@ -3712,10 +3735,10 @@ async function detFoto(artigo, cor) {
           const oc = out.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, cw, ch);
           oc.drawImage(cv, Math.max(0, x0 - m), Math.max(0, y0 - m), cw, ch, 0, 0, cw, ch);
         }
-        return { url: out.toDataURL('image/jpeg', 0.92), w: out.width, h: out.height, seg: r ? r.segmento : '' };
+        return { url: out.toDataURL('image/jpeg', 0.92), w: out.width, h: out.height, seg: r ? r.segmento : '', pdv: r ? r.preco : 0 };
       }
     }
-    return { url: null, seg: r ? r.segmento : '' };
+    return { url: null, seg: r ? r.segmento : '', pdv: r ? r.preco : 0 };
   } catch (e) { return { url: null, seg: '' }; }
 }
 async function pdfCopiaPedido(gcis, nomeArq, diz) {
@@ -4540,7 +4563,7 @@ function corrigeFerramenta(texto, r, passo) {
   // "Catálogo" sem cliente é o de produtos; "foto do X" é a foto do catálogo (com cliente continua o catálogo da Detalhada).
   if (passo === 1) { const a = r.args || {}, f = a.filtros || {}, comCliente = a.cliente || f.cliente;
     if (/cat[aá]l[oa]go/i.test(texto) && !comCliente && r.nome !== 'catalogo_produtos') return { ...r, nome: 'catalogo_produtos', args: { busca: texto } };
-    if (/(fotos?|imagens?)/i.test(texto) && !/cat[aá]l[oa]go/i.test(texto) && !comCliente && !['foto_produto', 'catalogo'].includes(r.nome)) return { ...r, nome: 'foto_produto', args: { busca: texto } };
+    if (/\b(fotos?|imagens?)\b/i.test(texto) && !/cat[aá]l[oa]go/i.test(texto) && !comCliente && !['foto_produto', 'catalogo'].includes(r.nome)) return { ...r, nome: 'foto_produto', args: { busca: texto } };
     if (['catalogo_produtos', 'foto_produto'].includes(r.nome) && !a.busca) return { ...r, args: { busca: texto } }; }
   // "Confere no EBM se tem Marte": produto com EBM na frase é a consulta ao vivo, não o Showroom publicado.
   if (/\bebm\b/i.test(texto) && ['disponivel', 'consultar'].includes(r.nome)) {
@@ -4627,6 +4650,12 @@ async function agRodar(texto, aoPasso) {
       else if (!fn) out = { erro: `Ferramenta "${r.nome}" não existe. Use: ${Object.keys(FERRAMENTAS).join(', ')}.` };
       else {
         if (aoPasso) aoPasso(r.nome, passo);
+        // "Carteira de UA da Degraus": a IA às vezes não passa a marca; a frase dele manda.
+        const mFrase = marcaPedida(texto);
+        if (mFrase && r.args && typeof r.args === 'object') {
+          if ((r.nome === 'pedido' || r.nome === 'detalhe_pedido') && !r.args.marca) r.args.marca = mFrase;
+          if (r.nome === 'consultar') { r.args.filtros = r.args.filtros || {}; if (!r.args.filtros.marca) r.args.filtros.marca = mFrase; }
+        }
         await APP.catPronto;   // cadastro e nomes fantasia: qualquer ferramenta acha o cliente por eles
         AG.parecidos = null;
         try { out = await fn(r.args || {}); } catch (e) { out = { erro: 'A ferramenta falhou: ' + (e.message || e) }; }
