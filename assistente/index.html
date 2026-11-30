@@ -239,6 +239,17 @@ a.sug{ text-decoration:none; display:inline-block; }
 .ag-tab summary .sobre{ display:block; font-size:11.5px; margin-top:2px; }
 .det-item{ margin-top:6px; white-space:normal; }
 .det-item .det-ref{ color:var(--tinta-3); font-size:11.5px; }
+.p-grade{ margin:4px 0 8px; overflow-x:auto; }
+.grades-res{ display:grid; gap:8px; margin-top:8px; }
+.gr-bloco{ background:#fff; border:1px solid #e3ecd3; border-radius:10px; padding:8px 10px; overflow-x:auto; }
+.gr-tit{ font-size:13.5px; color:var(--tinta); }
+.gr-faixa, .gr-cx{ color:var(--tinta-3); font-size:12px; }
+.gr-bloco .det-grade{ margin-top:5px; }
+.gr-itens{ margin-top:5px; font-size:12px; color:var(--tinta-2); }
+.gr-itens summary{ cursor:pointer; color:var(--oliva-escuro); font-weight:700; }
+.gr-itens div{ padding:2px 0; border-top:1px solid #f1f5f9; }
+.p-grade .det-grade{ margin:2px 0; }
+.tabela-wrap table.det-grade{ width:auto; }
 .det-grade{ border-collapse:collapse; margin-top:4px; width:auto; background:#fff; border-radius:6px; overflow:hidden; }
 .det-grade th, .det-grade td{ border:1px solid #dfe8cf; padding:2px 6px; text-align:center; font-size:12px; min-width:24px; white-space:nowrap; }
 .det-grade th{ background:#f4f9ea; font-weight:700; color:var(--tinta-2); }
@@ -268,7 +279,34 @@ td.nome{ white-space:normal; min-width:160px; }
 tr.total td{ font-weight:800; background:var(--lima-fundo); border-bottom:none; }
 .tem-det{ cursor:pointer; }
 .tem-det:hover td{ background:var(--lima-fundo); }
-.tem-det td:last-child:not(.com-pdf)::after{ content:' ▾'; color:var(--tinta-3); font-size:11px; }
+td.vd{ text-align:left; }
+.ver-det{ display:inline-block; border:1px solid var(--lima-forte); background:#fff; color:var(--oliva-escuro); border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.ver-det::after{ content:' ▾'; }
+.ver-det.vd-cel{ display:none; }
+.tem-det:hover .ver-det{ background:var(--lima-claro); }
+.ver-det .vd-fecha{ display:none; }
+.tem-det.aberto .ver-det .vd-abre{ display:none; }
+.tem-det.aberto .ver-det .vd-fecha{ display:inline; }
+.tem-det.aberto .ver-det::after{ content:' ▴'; }
+.tem-det.aberto td{ background:var(--lima-fundo); }
+.det-com-foto{ display:flex; gap:14px; align-items:flex-start; white-space:normal; }
+.det-dados{ flex:0 1 auto; min-width:0; }
+.det-com-foto .det-item{ max-width:420px; }
+.det-foto{ flex:0 0 220px; height:150px; margin-left:12px; background:#fff; border:1px solid #e3ecd3; border-radius:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.det-sem-foto{ color:var(--tinta-3); font-size:12.5px; font-weight:700; letter-spacing:.02em; }
+.det-foto img{ max-width:92%; max-height:92%; object-fit:contain; }
+.det-foto.carregando{ background:linear-gradient(90deg,#fff,#f4f9ea,#fff); background-size:200% 100%; animation:detBrilho 1.2s linear infinite; }
+@keyframes detBrilho{ to{ background-position:-200% 0; } }
+.det-ficha{ display:grid; grid-template-columns:max-content 1fr; gap:3px 12px; margin:2px 0 4px; white-space:normal; }
+.det-ficha dt{ color:var(--tinta-3); font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding-top:2px; }
+.det-ficha dd{ margin:0; color:var(--tinta); }
+.det-item{ border-top:1px dashed #d5e2bf; padding-top:6px; }
+.det-nome{ margin-bottom:3px; }
+/* Tela larga: as colunas ficam no tamanho do conteúdo, juntinhas; a de "Ver detalhes" pega o resto. */
+@media (min-width:521px){
+  .tabela-wrap.compacta > table > thead th:not(.vd), .tabela-wrap.compacta tr.tem-det > td:not(.vd){ width:1%; white-space:nowrap; }
+  .tabela-wrap.compacta td.nome{ min-width:0; }
+}
 td.com-pdf{ width:1%; white-space:nowrap; text-align:right; }
 .pdf-mini{ border:1px solid var(--lima-forte); background:var(--lima-fundo); color:var(--oliva-escuro); border-radius:7px; padding:5px 9px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
 .pdf-mini:hover{ background:var(--lima-claro); }
@@ -331,7 +369,11 @@ textarea:focus{ outline:2px solid var(--lima-forte); outline-offset:0; }
   .tabela-wrap.compacta td.nome{ min-width:84px; }
   .tabela-wrap.compacta td:last-child{ white-space:nowrap; }
   .tabela-wrap.compacta tr.det td{ white-space:pre-line; }
-  .tem-det td:last-child::after{ content:''; }
+  .tabela-wrap.compacta td.vd, .tabela-wrap.compacta th.vd{ display:none; }
+  .ver-det.vd-cel{ display:block; width:max-content; margin-top:5px; padding:2px 9px; font-size:11px; }
+  .det-ficha{ gap:3px 8px; }
+  .det-com-foto{ flex-direction:column-reverse; gap:8px; }
+  .det-foto{ flex:none; width:100%; height:130px; }
   .ag-tab{ padding:0 5px; }
 }
 </style>
@@ -501,15 +543,20 @@ const parecenca = (a, b) => 1 - distancia(a, b) / Math.max(a.length, b.length, 1
 const pelaFala = s => s.replace(/QU/g, 'K').replace(/C(?=[AOU]|$)/g, 'K').replace(/SS/g, 'S').replace(/Z/g, 'S')
   .replace(/Y/g, 'I').replace(/W/g, 'V').replace(/PH/g, 'F').replace(/N$/, 'M');
 
-function parecidos(lista, termo) {
+function parecidos(lista, termo, minimo = 0.75) {
   const tokens = norm(termo).split(/[^A-Z0-9]+/).filter(k => k.length >= 2 || /\d/.test(k)).map(pelaFala);
   if (!tokens.length) return [];
+  // Espaço a mais ou a menos ("fitstore" x FIT STORE, "tok tok" x TOKTOK): compara também o termo
+  // todo junto com as palavras do nome juntas de duas em duas e de três em três.
+  const junto = pelaFala(norm(termo).replace(/[^A-Z0-9]/g, ''));
   const porNome = new Map();
   for (const x of lista) {
     const palavras = x.txt.split(/[^A-Z0-9]+/).filter(Boolean).map(pelaFala);
     if (!palavras.length) continue;
-    const nota = tokens.reduce((s, k) => s + Math.max(...palavras.map(p => parecenca(k, p))), 0) / tokens.length;
-    if (nota < 0.75) continue;
+    const juntas = palavras.flatMap((p, i) => [p, palavras.slice(i, i + 2).join(''), palavras.slice(i, i + 3).join('')]);
+    const porPalavra = tokens.reduce((s, k) => s + Math.max(...juntas.map(p => parecenca(k, p))), 0) / tokens.length;
+    const nota = junto.length >= 4 ? Math.max(porPalavra, ...juntas.map(p => parecenca(junto, p))) : porPalavra;
+    if (nota < minimo) continue;
     const nome = x.nome || x.txt;
     const g = porNome.get(nome) || { nome, idx: [], nota };
     g.idx.push(x.i); porNome.set(nome, g);
@@ -1200,12 +1247,17 @@ function tabelaHtml(res, limite) {
   const linha = r => {
     const g = res.pdfLinha ? res.pdfLinha(r) : null;
     const bot = res.pdfLinha ? `<td class="com-pdf">${g ? `<button class="pdf-mini" data-pedido-pdf="${esc(JSON.stringify(g))}" title="Gerar o PDF deste pedido">PDF</button>` : ''}</td>` : '';
-    const tds = mostra.map(j => cel(r[j], j)).join('') + bot;
-    return res.detalhe ? `<tr class="tem-det" onclick="if (!event.target.closest('button')) this.nextElementSibling.hidden = !this.nextElementSibling.hidden">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + (res.pdfLinha ? 1 : 0)}">${esc(res.detalhe(r))}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
+    // Quem tem detalhe ganha a coluna "Ver detalhes" (vira "Fechar" aberta); a linha inteira continua tocável.
+    const vd = res.detalhe ? '<td class="vd"><span class="ver-det"><span class="vd-abre"><span class="vd-v">Ver </span>detalhes</span><span class="vd-fecha">Fechar</span></span></td>' : '';
+    // No celular a coluna some e o botão desce para baixo do nome (primeira coluna), para caber o PDF.
+    const vdCel = res.detalhe ? '<span class="ver-det vd-cel"><span class="vd-abre">Ver detalhes</span><span class="vd-fecha">Fechar</span></span>' : '';
+    const tds = mostra.map((j, i) => i === 0 && vdCel ? cel(r[j], j).replace(/<\/td>$/, vdCel + '</td>') : cel(r[j], j)).join('') + vd + bot;
+    const txt = res.detalhe ? res.detalhe(r) : '';
+    return res.detalhe ? `<tr class="tem-det" onclick="if (!event.target.closest('button')) { const d = this.nextElementSibling; d.hidden = !d.hidden; this.classList.toggle('aberto', !d.hidden); if (!d.hidden) fotosDoDetalhe(d); }">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + 1 + (res.pdfLinha ? 1 : 0)}">${txt ? esc(txt) : ''}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
   };
   const corpo = res.rows.slice(0, limite).map(linha).join('');
-  const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${fmt(v)}</td>`; }).join('')}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
-  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table></div>`;
+  const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${fmt(v)}</td>`; }).join('')}${res.detalhe ? '<td></td>' : ''}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
+  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.detalhe ? '<th class="vd"></th>' : ''}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table></div>`;
 }
 
 /* ── planilha e PDF ────────────────────────────────────
@@ -1614,14 +1666,15 @@ function agSistema(ctx) {
     '- ebm_disponivel: confere o produto AO VIVO no EBM da Vulcabras, na tela de digitação de pedido: o Disponível por tamanho (estoque pronto) e a Meta Prod. (produção, pares sem grade), em várias datas de faturamento. Use quando ele pedir para olhar, conferir ou confirmar no EBM ("confere no EBM se tem Marte", "no EBM aparece?", "tem meta produtiva?"), ou quando disser que o Showroom mostra saldo mas no EBM não acha. args: {"produto","cor"}. Aparece um cartão com as cores, e só o toque dele faz a pesquisa: você nunca diz número nem que já pesquisou.',
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
     '- resumo_repasses: totais e rankings do que foi repassado: "total repassado pelo Jorge nos últimos 7 dias", "quem mais repassou no mês", "produto mais repassado", "saldo de repasse", "lotes sem pedido", "o que foi cancelado", "como está a campanha de incentivo". "Carta campanha" ou "carta" NÃO é daqui: é a meta (use metas). args: {"periodo":"hoje|ontem|7d|15d|30d|tudo" (qualquer número de dias, como 10d), "de","ate":"AAAA-MM-DD","vendedor","produto","cliente","ver":"vendedores|produtos|clientes|saldo|prazo|saidas|campanha"}. Sem período citado, deixe de fora e diga que olhou desde o primeiro pedido. "ver" escolhe a tabela. Cite só o que ele perguntou, em poucas frases.',
-    '- pedido: mostra os produtos com o botão de PDF do EBM. Use SEMPRE que a pergunta for sobre o pedido, a carteira ou o faturado de UM cliente, nota, GCI ou OC, mesmo com "quanto" ou "quantos": "me passa o pedido dessa nota", "PDF do GCI X", "a carteira da Fit Store", "os pedidos da Degraus", "quanto a Degraus tem de carteira?", "o que falta faturar pra X". args: {"nf"} ou {"gci"} ou {"oc"} ou {"cliente","produto","cor","situacao":"carteira|faturado|tudo","de":"AAAA-MM-DD","ate":"AAAA-MM-DD"}. Pedido é carteira + faturado (deixe "situacao" de fora); carteira ou "o que falta faturar" = "carteira"; faturado = "faturado". Na resposta, diga carteira e faturado separados, nunca somados, e a próxima previsão; não copie a lista. Use consultar para total de vendedor, marca ou linha, ranking ou mais de um cliente.',
+    '- pedido: mostra os produtos com o botão de PDF do EBM. Use SEMPRE que a pergunta for sobre o pedido, a carteira ou o faturado de UM cliente, nota, GCI ou OC, mesmo com "quanto" ou "quantos": "me passa o pedido dessa nota", "PDF do GCI X", "a carteira da Fit Store", "os pedidos da Degraus", "quanto a Degraus tem de carteira?", "o que falta faturar pra X". args: {"nf"} ou {"gci"} ou {"ebm"} ou {"oc"} ou {"cliente","produto","cor","situacao":"carteira|faturado|tudo","de":"AAAA-MM-DD","ate":"AAAA-MM-DD"}. Pedido é carteira + faturado (deixe "situacao" de fora); carteira ou "o que falta faturar" = "carteira"; faturado = "faturado". Na resposta, diga carteira e faturado separados, nunca somados, e a próxima previsão; não copie a lista. Use consultar para total de vendedor, marca ou linha, ranking ou mais de um cliente.',
     '- dae: a guia (DAE ou DAR) da nota retida na fiscalização, só de clientes de Ceará e Piauí. Use para "preciso do DAE da nota X", "tem DAE do cliente Y?". args: {"nf"} ou {"cliente"}. Aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa valor.',
     '- metas: a meta do vendedor ou da CMS, igual à tela de Metas (a "carta campanha" ou "carta" da Vulcabras é esta meta; quanto ela PAGA em R$ é a ferramenta carta): total de tênis, cada faixa e as famílias em R$, com meta, potencial, faturado e quanto falta, mais a trava dos 15%. Use para "como está minha meta?", "quanto falta pra bater?", "meta do Jorge em setembro", "como está a trava?", "quem está melhor na meta?". args: {"vendedor","mes":"AAAA-MM ou AAAA-T4 (trimestre)","marca":"OLY|UA","comparar":true|false}. Sem mês, vale o atual; sem vendedor, a ferramenta decide (o vendedor só vê a dele, e a CMS vê a soma do time). "comparar":true só para comparar o time. Potencial é o vendido mais o que ainda não faturou; não some com outros números nem use consultar para meta.',
     '- catalogo: SÓ com cliente na frase: mostra ao vendedor os botões para gerar o catálogo (pedidos do cliente com foto) em PDF ou Excel, igual ao da Detalhada. args: {"cliente","formato":"pdf|xlsx","imagens":true|false}.',
     '- catalogo_produtos: o CATÁLOGO DE PRODUTOS da Olympikus e da Under Armour em PDF, igual ao do Catálogo Digital. Use para "catálogo oly", "catálogo UA", "catálogo corrida", "catálogo corre", "catálogo vestuário", "catálogo mochila", "catálogo boné feminino 1S27", e também o catálogo do que TEM: "catálogo do estoque", "catálogo do repasse chinelo", "catálogo da produção meias" — sem cliente na frase. args: {"busca": a frase dele inteira}. Aparece um cartão com os botões de PDF por marca e coleção; não liste produtos.',
     '- carta: quanto a CARTA CAMPANHA (o prêmio da meta) paga em R$: hoje, com a carteira e batendo tudo, os gatilhos e o que destrava mais dinheiro. Use para "quanto eu ganho se bater a meta", "quanto minha carta paga", "o que falta pra destravar a carta", "quanto o Jorge ganha". Não é comissão. args: {"vendedor","mes":"AAAA-MM"}.',
     '- link_cliente: gera o LINK PARA O CLIENTE escolher produtos (do catálogo da coleção ou do Showroom), em etapas: pergunta de onde, pergunta o cliente e ele confirma tocando no botão. Use para "gera um link de mochilas", "manda um link de chinelos do estoque para a Degraus". args: {"busca": a frase dele inteira, "cliente": o nome se ele disse}.',
-    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","nf","oc","cliente","vendedor","produto"}.',
+    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, EBM, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","ebm","nf","oc","cliente","vendedor","produto","ver":"grades"}. "ver":"grades" quando ele quer as GRADES (quais grades tem e quantos pares em cada uma: "detalha as grades", "quais grades a Fit Store tem", "quantos pares por grade").',
+    '- GCI e EBM são dois números do MESMO pedido: GCI tem 7 dígitos (ex.: 8009956); EBM tem 8 e começa com 13 ou 14 (ex.: 14100695). Número de 8 dígitos começando com 13/14, ou dito "EBM", vai em "ebm", nunca em "gci". Na dúvida, mande no campo que ele disse: o sistema confere.',
     '- problemas: pedidos com PROBLEMA na carteira: atrasados (previsão de faturamento vencida) e com a previsão adiada. Mostra cliente, GCI, pares e previsão; os produtos abrem ao tocar na linha. Use para "tenho pedido com problema?", "pedidos atrasados", "tem pedido atrasado da Casa Pio?", "algum pedido foi prorrogado?". args: {"cliente","vendedor","tipo":"atrasado|adiado","dias": só os com mais de N dias}.',
     '- rfv: o RFV da Detalhada, QUEM COMPROU EM CADA SEMESTRE: placar (clientes ativos, compraram no 2º, sem compra no 2º) e a lista de uma situação: "sem2" (não comprou no 2º semestre, inclusive quem nunca comprou), "so1" (só no 1º), "so2" (novo, só no 2º), "dois" (nos dois). Também a situação de um cliente ("como a Luar está no RFV"). Dá para recortar por produto, cor, linha ou marca ("quem não comprou chinelo no 2º semestre"). args: {"situacao","cliente","vendedor","produto","cor","linha","marca"}. Para o que OFERECER a quem parou, use reativar.',
     '- reativar: clientes PARADOS para reativar (compraram até junho e, de julho em diante, não têm nota, carteira nem repasse; rede conta como um cliente só), com o que oferecer do Showroom do que eles compravam (repasse primeiro). Use para "quem eu preciso reativar", "clientes parados", "quem parou de comprar", "a Luar parou de comprar?", "o que oferecer pra Luar voltar". args: {"cliente" (opcional, para um só), "vendedor", "dias" (parado há pelo menos N dias), "so_repasse":true}.',
@@ -1639,6 +1692,7 @@ function agSistema(ctx) {
     '- Se o resultado avisar que a lista foi cortada, não conclua nada sobre quem ficou de fora: consulte de novo com filtro pelos nomes que interessam. Para "desses, quem não pediu X", use clientes_sem_pedido com a lista em "clientes".',
     '- Se a pergunta for vaga demais para consultar, pergunte o que falta numa frase.',
     '- As tabelas das ferramentas aparecem para o vendedor logo abaixo da sua resposta. Não copie tabelas no texto: destaque o essencial (totais, os maiores, o que chama atenção) em poucas frases ou numa lista curta, com **negrito** nos números importantes.',
+    '- Grade (quantidade por tamanho): sempre numa linha própria, só os tamanhos no formato "34:3 35:6 36:2". A tela desenha a tabela (tamanhos em cima, quantidade embaixo, total no fim). Nunca por extenso ("3 pares no 34…") nem como tabela markdown.',
     '- Se o período ainda não terminou (o 2º semestre, o mês de hoje), avise que ele está em andamento: comparar com um período fechado engana.',
     '- Nunca cite nomes de ferramentas ou de parâmetros, e nunca invente caminho fora daqui (como mandar abrir outro sistema): diga só o que o resultado disse.',
     '- Datas no texto em DD/MM/AAAA. Números com ponto de milhar (1.234).',
@@ -1653,7 +1707,15 @@ function agFiltro(lista, termo, rotulo, mostra) {
   let achou = casar(lista, termo);
   let nota = '';
   if (!achou || !achou.length) {
-    const cand = parecidos(lista, termo);
+    let cand = parecidos(lista, termo);
+    // Nada perto o bastante: em vez de "não existe", oferece os menos distantes para ele escolher.
+    if (!cand.length) {
+      const longe = parecidos(lista, termo, 0.6).slice(0, 5);
+      if (longe.length) {
+        AG.parecidos = { termo, nomes: longe.map(c => c.nome) };
+        return { erro: `${rotulo} "${termo}" não existe; os mais parecidos: ${longe.map(c => c.nome).join(', ')}. Pergunte qual é.` };
+      }
+    }
     const [a, b] = cand;
     if (a && ((a.nota >= 0.85 && (!b || b.nota <= a.nota - 0.1)) || (!b && a.nota >= 0.8))) {
       achou = a.idx; nota = ` (escrito "${termo}")`;
@@ -1859,7 +1921,37 @@ function agPeloAssistente(q) {
 
 /* "Pedido 8009956": um número só, e a IA às vezes o põe no campo errado (OC quando é GCI, em 30/11/2026).
    Se não achar no campo que ela escolheu, tenta o mesmo número como GCI, NF e OC antes de dizer "não achei". */
+/* GCI x EBM: o mesmo pedido tem os dois números. GCI tem 7 dígitos; EBM tem 8 (começa com 13 ou 14),
+   um EBM para cada GCI. A base diária só conhece o GCI: o EBM vem do detalhe (planilha COM GRADE da
+   Detalhada), então só os pedidos com detalhe se acham pelo EBM; os de 2026 só por GCI, NF ou OC. */
+const semEbm = num => `Não achei o EBM ${num}. O EBM (8 dígitos) só é conhecido nos pedidos com detalhe, os novos; os mais antigos (2026) se acham pelo GCI (7 dígitos), NF ou OC. Diga isso e peça o GCI, a NF ou o cliente.`;
+const pareceEbm = v => /^1[34]\d{6}$/.test(String(v == null ? '' : v).replace(/\D/g, ''));
+function gciDoEbm(v) {
+  const k = String(v == null ? '' : v).replace(/\D/g, '');
+  if (k.length !== 8 || !DET.idx) return null;
+  if (DET.porEbmEm !== DET.em) {
+    DET.porEbm = new Map();
+    for (const [g, P] of DET.idx) { const e = String(P.cab['Enc.EBM'] ?? '').split('.')[0].trim(); if (e) DET.porEbm.set(e, g); }
+    DET.porEbmEm = DET.em;
+  }
+  return DET.porEbm.get(k) || null;
+}
 async function comNumeroCerto(a, fn) {
+  // Número de EBM (dito como EBM, ou 8 dígitos posto em GCI/NF/OC) vira o GCI do mesmo pedido.
+  const campoEbm = a.ebm != null && String(a.ebm).trim() ? 'ebm' : ['gci', 'nf', 'oc'].find(c => a[c] != null && pareceEbm(a[c]));
+  if (campoEbm) {
+    try { await detalhesBase(); } catch (e) {}
+    const num = String(a[campoEbm]).replace(/\D/g, ''), g = gciDoEbm(num);
+    if (g) {
+      const out = await fn({ ...a, ebm: undefined, gci: g, nf: undefined, oc: undefined });
+      const nota = `EBM ${num} = GCI ${g}`;
+      if (out.res && Array.isArray(out.res.entendi)) out.res.entendi.push(esc(nota));
+      if (out.texto) out.texto = `[${nota}: ele digitou o EBM; achei pelo GCI correspondente. Diga isso numa frase curta.]\n` + out.texto;
+      return out;
+    }
+    // Dito como EBM e não achado: não adianta procurar como GCI. Em GCI/NF/OC, procura normal e só avisa se não achar.
+    if (campoEbm === 'ebm') return { texto: semEbm(num) };
+  }
   const out = await fn(a);
   const campos = ['gci', 'nf', 'oc'], dado = campos.find(c => a[c] != null && String(a[c]).trim());
   const naoAchou = o => !o.res && !o.cartao && !(o.pdfCopia && o.pdfCopia.length) && /n[ãa]o achei|nada na detalhada/i.test(String(o.texto || o.erro || ''));
@@ -1870,7 +1962,8 @@ async function comNumeroCerto(a, fn) {
     const o = await fn(b);
     if (!naoAchou(o)) return o;
   }
-  return out;
+  // 8 dígitos começando com 13/14 que não achou em lugar nenhum: provavelmente um EBM sem detalhe.
+  return campoEbm ? { ...out, texto: semEbm(String(a[campoEbm]).replace(/\D/g, '')) } : out;
 }
 const FERRAMENTAS = {
   consultar: a => agConsultar(a),
@@ -1979,6 +2072,20 @@ async function baseDisponivel() {
   return lista;
 }
 // Tamanhos em ordem com a quantidade de cada um: "34:1 35:2 36:3".
+// A grade na tela é SEMPRE esta: tamanhos em cima, quantidade embaixo e o total no fim.
+// pares = [[tam, qtd], ...] já em ordem.
+// Vestuário e acessório: tamanho em letra (mochila = U); na ordem da régua, antes dos números.
+const TAM_LETRAS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG', 'EGG', 'U'];
+const ordTam = t => { const i = TAM_LETRAS.indexOf(String(t).trim().toUpperCase()); return i >= 0 ? i - 100 : (parseInt(String(t), 10) || 0); };
+const TAM_RX = '(?:\\d{1,2}(?:\\/\\d{1,2})?|XGG|EGG|XG|EG|GG|PP|P|M|G|U|UN)';
+function gradeTabela(pares) {
+  if (!pares || !pares.length) return '';
+  const tot = pares.reduce((n, [, q]) => n + (Number(q) || 0), 0);
+  return `<table class="det-grade"><tr>${pares.map(([t]) => `<th>${esc(t)}</th>`).join('')}<th class="tot">Total</th></tr>` +
+    `<tr>${pares.map(([, q]) => `<td>${esc(q)}</td>`).join('')}<td class="tot">${fmt(tot)}</td></tr></table>`;
+}
+// "34:3 35:6" (o formato que circula por dentro) → [[34,3],[35,6]]
+const gradeDoTexto = t => [...String(t || '').matchAll(new RegExp(`(${TAM_RX})\\s*:\\s*(\\d+)`, 'g'))].map(m => [m[1], Number(m[2])]);
 const gradeTexto = g => Object.keys(g || {}).sort((x, y) => DISPONIVEL.posTamanho(x) - DISPONIVEL.posTamanho(y)).map(t => `${t}:${g[t]}`).join(' ');
 async function agDisponivel(a) {
   if (!a.produto) return { erro: 'De qual produto? Pergunte ao vendedor.' };
@@ -2041,7 +2148,8 @@ async function agDisponivel(a) {
     cols: ['Produto', 'Cor', 'Origem', 'Pares', 'Quando', 'Grade', 'Referência', 'Lote', 'Grade completa'], num: [3], data: [], rows, totais: null, resumo: '',
     // Na tela vai só o que cabe no celular; um produto só dispensa a coluna do nome. O resto abre ao tocar.
     oculta: [...(new Set(rows.map(x => x[6])).size === 1 ? [0] : []), 6, 7, 8],
-    detalhe: x => [`Ref. ${x[6]}`, x[7] && `Lote ${x[7]}`, x[8] ? `Grade: ${x[8]}` : 'Produção ainda sem grade'].filter(Boolean).join(' · ') };
+    detalhe: x => [`Ref. ${x[6]}`, x[7] && `Lote ${x[7]}`, !x[8] && 'Produção ainda sem grade'].filter(Boolean).join(' · '),
+    detalheHtml: x => x[8] ? gradeTabela(gradeDoTexto(x[8])) : '' };
   const corte = linhas.length > 25 ? `\nATENÇÃO: são ${linhas.length} produto/cor e só os 25 primeiros aparecem acima; a tabela completa está embaixo da resposta. Peça para ele dizer a cor ou o modelo exato.` : '';
   return { res, texto: avisoCor + 'Saldo de agora (não é reserva; muda a cada pedido):\n' + linhas.slice(0, 25).join('\n') + corte };
 }
@@ -2339,8 +2447,16 @@ function agPedido(a) {
     cols: ['Cliente', 'Produto', 'Cor', 'Pares', sCli && sit === 'carteira' ? 'Prev. fat.' : 'Data', 'Situação', 'Código', 'Referência', 'GCI', 'NF', 'OC', 'Vendedor'], num: [3], data: [],
     rows: rows.map(x => x.slice(0, 12)), totais: null, resumo: '', rotuloPdf: 'PDF da lista',
     oculta: [...(clientes.length === 1 ? [0] : []), ...(soUmaSit ? [5] : []), 6, 7, 8, 9, 10, 11],
-    detalhe: x => [`Ref. ${x[7]}`, `Cód. ${x[6]}`, x[8] && `GCI ${x[8]}`, x[9] && `NF ${x[9]}`, x[10] && `OC ${x[10]}`, `Vendedor ${x[11]}`].filter(Boolean).join(' · '),
-    detalheHtml: x => detLinhaPedido(x[8], x[7], x[2]) };
+    detalhe: () => '',
+    detalheHtml: x => { const ebm = detEbm(x[8]);
+      // A miniatura do produto fica à direita; carrega só quando ele abre o detalhe (fotosDoDetalhe).
+      return `<div class="det-com-foto"><div class="det-dados">` + fichaHtml([
+        ['Pedido', [x[8] && `GCI <b>${esc(x[8])}</b>`, ebm && `EBM <b>${esc(ebm)}</b>`].filter(Boolean).join(' · ')],
+        ['OC', esc(x[10] || '')],
+        ['NF', esc(x[9] || '')],
+        ['Produto', `Ref. ${esc(x[7])} · Cód. ${esc(x[6])}`],
+        ['Vendedor', esc(x[11] || '')],
+      ]) + detLinhaPedido(x[8], x[7], x[2]) + `</div><div class="det-foto" data-foto-art="${esc(x[7])}" data-foto-cor="${esc(x[2])}"></div></div>`; } };
   // Pedido com detalhe (a planilha COM GRADE importada na Detalhada) sai como cópia do "Pedido" do
   // sistema, na hora e em qualquer aparelho; o sem detalhe (2026) segue pelo robô ou pela extensão.
   const pdf = [];
@@ -3376,7 +3492,7 @@ async function detalhesBase() {
       if (!detBlocos(g).length) { try { const r = await fetch(`../data/grade-${fam}.json?t=${Date.now()}`, { cache: 'no-store' }); if (r.ok) g = await r.json(); } catch (e) {} }
       for (const b of detBlocos(g)) {
         const ix = {}; b.cab.forEach((c, i) => { ix[String(c).trim()] = i; });
-        const tams = b.cab.map((c, i) => [String(c).trim(), i]).filter(([n]) => /^\d{2}$/.test(n) || /^\d{2}\/\d{2}$/.test(n));
+        const tams = b.cab.map((c, i) => [String(c).trim(), i]).filter(([n]) => /^\d{2}$/.test(n) || /^\d{2}\/\d{2}$/.test(n) || TAM_LETRAS.includes(n.toUpperCase()));
         for (const l of b.l) {
           const v = c => ix[c] != null ? l[ix[c]] : undefined;
           const gci = String(v('Enc.GCI') ?? '').trim();
@@ -3391,6 +3507,9 @@ async function detalhesBase() {
           for (const [t, i] of tams) { const q = Number(l[i]) || 0; if (q) it.tam[t] = (it.tam[t] || 0) + q; }
           it.pares += Number(v('Total de pares')) || 0;
           it.total += Number(v('Total Preço')) || 0;
+          // O "Preço" da planilha nem sempre é o do par (em ~8% das linhas vem o total do item):
+          // o par sai do total ÷ pares, que fecha sempre.
+          if (it.pares && it.total) it.preco = Math.round(it.total / it.pares * 100) / 100;
           P.itens.set(k, it);
         }
       }
@@ -3403,14 +3522,20 @@ async function detalhesBase() {
 const detTemGci = gci => !!(DET.idx && DET.idx.get(String(gci)));
 const detMoeda = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const detCond = c => !detVazio(c['Cond. Pag']) ? String(c['Cond. Pag']) : !detVazio(c.Prazo) ? `${c.Prazo} dias` : '';
-const detGradeTxt = it => Object.keys(it.tam).sort((x, y) => parseInt(x, 10) - parseInt(y, 10)).map(t => `${t}:${it.tam[t]}`).join(' ');
+const detGradeTxt = it => Object.keys(it.tam).sort((x, y) => ordTam(x) - ordTam(y)).map(t => `${t}:${it.tam[t]}`).join(' ');
 // Na lista de pedidos, o que abre ao tocar ganha a grade e o valor do item (quando o pedido tem detalhe).
+// [rótulo, valor em HTML]; valor vazio não aparece.
+const fichaHtml = itens => `<dl class="det-ficha">${itens.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 function detItemHtml(it, P, comNome) {
-  const tams = Object.keys(it.tam).sort((x, y) => parseInt(x, 10) - parseInt(y, 10));
-  return `<div class="det-item">${comNome ? `<b>${esc(it.desc)} ${esc(it.cor)}</b> <span class="det-ref">${esc(it.artigo)}</span><br>` : ''}` +
-    `<span>Grade ${esc(it.grade || '?')}${it.faixa ? ' (' + esc(it.faixa.replace(/[–-]/, ' a ')) + ')' : ''} · <b>${esc(detMoeda(it.total))}</b> · ${esc(detMoeda(it.preco))} o par${P && detCond(P.cab) ? ' · pagamento ' + esc(detCond(P.cab)) : ''}</span>` +
-    (tams.length ? `<table class="det-grade"><tr>${tams.map(t => `<th>${esc(t)}</th>`).join('')}<th class="tot">Total</th></tr><tr>${tams.map(t => `<td>${it.tam[t]}</td>`).join('')}<td class="tot">${fmt(it.pares)}</td></tr></table>` : '') + '</div>';
+  const tams = Object.keys(it.tam).sort((x, y) => ordTam(x) - ordTam(y));
+  return `<div class="det-item">${comNome ? `<div class="det-nome"><b>${esc(it.desc)} ${esc(it.cor)}</b> <span class="det-ref">${esc(it.artigo)}</span></div>` : ''}` +
+    fichaHtml([
+      ['Valor', `<b>${esc(detMoeda(it.total))}</b> · ${esc(detMoeda(it.preco))} o par`],
+      ['Pagamento', P && detCond(P.cab) ? esc(detCond(P.cab)) : ''],
+      ['Grade', `${esc(it.grade || '?')}${it.faixa ? ' (' + esc(it.faixa.replace(/[–-]/, ' a ')) + ')' : ''}`],
+    ]) + gradeTabela(tams.map(t => [t, it.tam[t]])) + '</div>';
 }
+const detEbm = gci => { const P = gci && DET.idx && DET.idx.get(String(gci)); return P ? String(P.cab['Enc.EBM'] ?? '').split('.')[0].trim() : ''; };
 // Na lista de pedidos, o que abre ao tocar ganha a grade e o valor do item (quando o pedido tem detalhe).
 function detLinhaPedido(gci, artigo, cor) {
   const P = gci && DET.idx && DET.idx.get(String(gci));
@@ -3422,6 +3547,43 @@ function detLinhaPedido(gci, artigo, cor) {
 /* detalhe_pedido: o raio-x do pedido (valor, grade, pagamento, datas, entrega) por GCI, NF, OC, cliente,
    vendedor ou produto. Uma linha por pedido (cliente, GCI, pares, R$, condição, previsão); ao tocar,
    o cabeçalho e os itens com a grade. Os pedidos sem detalhe entram na conta à parte. */
+/* "Detalha as grades": junta os itens pela grade da CAIXA (35:1 36:2 37:2 38:1) e soma os pares de
+   cada uma. O item guarda o total por tamanho (2 caixas = 35:2 36:4…); a caixa sai do código da grade
+   (1221 = um dígito por tamanho) e, sem código que bata, do maior divisor comum. */
+function caixaDoItem(it) {
+  const tams = Object.keys(it.tam).filter(t => it.tam[t] > 0).sort((x, y) => ordTam(x) - ordTam(y));
+  const q = tams.map(t => it.tam[t]), cod = String(it.grade || '').replace(/\D/g, '');
+  let cx = null;
+  if (cod.length === tams.length) {
+    const d = [...cod].map(Number), k = q[0] / d[0];
+    if (d.every(x => x > 0) && Number.isInteger(k) && q.every((v, i) => v === d[i] * k)) cx = d;
+  }
+  if (!cx) { const mdc = (a, b) => (b ? mdc(b, a % b) : a), g = q.reduce(mdc, 0) || 1; cx = q.map(v => v / g); }
+  return { tams, cx };
+}
+function detPorGrade(linhas, quem, nSem) {
+  const grupos = new Map();
+  for (const x of linhas) for (const it of x.itens) {
+    if (!it.pares) continue;
+    const { tams, cx } = caixaDoItem(it), chave = tams.map((t, i) => `${t}:${cx[i]}`).join(' ');
+    const g = grupos.get(chave) || { chave, pares: [], cod: new Set(), por: cx.reduce((a, b) => a + b, 0), total: 0, itens: [] };
+    if (it.grade) g.cod.add(String(it.grade));
+    g.pares = tams.map((t, i) => [t, cx[i]]);
+    g.total += it.pares;
+    g.itens.push(`${it.desc} ${it.cor} · GCI ${x.k} · ${fmt(it.pares)} pares`);
+    grupos.set(chave, g);
+  }
+  const lista = [...grupos.values()].sort((a, b) => b.total - a.total);
+  if (!lista.length) return { texto: 'Esses pedidos não têm grade por tamanho no detalhe.' };
+  const tot = lista.reduce((n, g) => n + g.total, 0);
+  const cartao = `<div class="grades-res">${lista.map(g => `<div class="gr-bloco">` +
+    `<div class="gr-tit"><b>Grade ${esc([...g.cod].join('/') || '—')}</b> <span class="gr-faixa">${esc(g.pares[0][0])} a ${esc(g.pares[g.pares.length - 1][0])}</span> · <b>${fmt(g.total)} pares</b> <span class="gr-cx">(${fmt(g.total / g.por)} caixa${g.total / g.por === 1 ? '' : 's'} de ${g.por})</span></div>` +
+    gradeTabela(g.pares) +
+    `<details class="gr-itens"><summary>${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'} com esta grade</summary>${g.itens.map(t => `<div>${esc(t)}</div>`).join('')}</details></div>`).join('')}</div>`;
+  return { cartao, texto: `Grades de ${quem}: ${lista.length} grade(s) diferentes, ${fmt(tot)} pares no total.` + (nSem ? ` ${nSem} pedido(s) antigo(s) sem detalhe ficaram fora.` : '') + '\n' +
+    lista.map(g => `Grade ${[...g.cod].join('/') || '?'} (caixa ${g.chave}): ${fmt(g.total)} pares`).join('\n') +
+    '\nAs grades, cada uma com a tabela de tamanhos e o total de pares, JÁ ESTÃO NA TELA logo abaixo. Responda em UMA ou duas frases (quantas grades e o total de pares, a que mais aparece); não liste as grades de novo.' };
+}
 async function agDetalhePedido(a) {
   const D = APP.dic, X = indices();
   let idx;
@@ -3476,13 +3638,14 @@ async function agDetalhePedido(a) {
     detalhe: r => [`Pagamento ${r[4] || '?'} · previsão ${r[5] || '?'}`, `Tabela ${r[6]} · ${r[7]} parcela(s) · prazo médio ${r[8]} dias${r[9] ? ' · campanha ' + r[9] : ''} · EBM ${r[10]}`, `Registro ${r[11]} · desejada ${r[12]}`, r[13] && `Entrega: ${r[13]}`].filter(Boolean).join('\n'),
     detalheHtml: r => { const x = linhas.find(l => l.k === String(r[1])); return x ? x.itens.map(it => detItemHtml(it, null, true)).join('') : ''; } };
   const pdf = [{ nome: linhas.length === 1 ? D.cli[linhas[0].g.cli][1] : (quem.replace(/^cliente:\s*/, '') || 'Pedidos'), status: 'A', gcis: linhas.map(x => x.k), copia: true }];
+  if (a.ver === 'grades') return detPorGrade(linhas, quem || (gciQ ? 'GCI ' + a.gci : p >= 0 ? D.prep[p] : 'o time'), sem.length);
   return { res, pdfCopia: pdf, texto: `Detalhe de ${linhas.length} pedido(s)${quem ? ' de ' + quem : p >= 0 ? ' de ' + D.prep[p] : ''}: ${fmt(totPares)} pares, ${detMoeda(totR)}.` +
     ` Por condição de pagamento: ${[...porCond.entries()].sort((x, y) => y[1] - x[1]).map(([cd, v]) => `${cd} ${detMoeda(v)}`).join('; ')}.` +
     (sem.length ? ` Outros ${sem.length} pedido(s) desse filtro não têm detalhe (são antigos) e ficaram fora da conta.` : '') + '\n' +
     linhas.slice(0, 15).map(x => `GCI ${x.k} · ${D.cli[x.g.cli][1]} · ${fmt(x.pares)} pares · ${detMoeda(x.total)} · pagamento ${detCond(x.c) || '?'} (${x.c['Qtd Parc.'] || '?'} parcela(s), prazo médio ${x.c.Prazo ?? '?'} dias) · tabela ${x.c['Tabela Preço'] || '?'}${x.c['Campanha Comercial'] ? ' · campanha ' + x.c['Campanha Comercial'] : ''} · previsão ${x.c['Prev.fat.'] || '?'} · registro ${x.c['Dt Registro'] || '?'} · EBM ${x.c['Enc.EBM'] || '?'}\n  ` +
       x.itens.map(it => `${it.desc} ${it.cor}: ${it.pares} pares a ${detMoeda(it.preco)} = ${detMoeda(it.total)}; grade ${it.grade || '?'}${it.faixa ? ' (' + it.faixa + ')' : ''}: ${detGradeTxt(it)}`).join('\n  ')).join('\n') +
     (linhas.length > 15 ? `\n(e mais ${linhas.length - 15} na tabela)` : '') +
-    '\nA tabela já apareceu (tocando na linha abre o cabeçalho e os itens com a grade) e o botão da cópia do pedido em PDF também. Responda exatamente o que ele perguntou com esses dados; valores em R$ como estão. Não copie a tabela. Grade: NUNCA escreva no formato "34:3, 35:6"; diga que a grade está aberta logo abaixo (tocando na linha) ou escreva por extenso: "3 pares no 34, 6 no 35…".' };
+    '\nA tabela já apareceu (tocando na linha abre o cabeçalho e os itens com a grade) e o botão da cópia do pedido em PDF também. Responda exatamente o que ele perguntou com esses dados; valores em R$ como estão. Não copie a tabela. Grade: quando precisar mostrar, escreva numa linha própria só os tamanhos no formato "34:3 35:6 36:2" (a tela desenha a tabela com tamanhos em cima e quantidade embaixo); nunca por extenso nem em tabela markdown.' };
 }
 
 /* A cópia do pedido em PDF, no layout do "Pedido" do sistema (Vulcanor), um GCI por página, com a
@@ -3514,6 +3677,15 @@ const detNomePrep = async nome => {
   } catch (e) {}
   return String(nome || '');
 };
+// Miniaturas do detalhe aberto: uma vez só por quadro; sem foto no banco, avisa "Imagem em breve".
+function fotosDoDetalhe(el) {
+  el.querySelectorAll('.det-foto[data-foto-art]:not([data-feito])').forEach(async q => {
+    q.dataset.feito = '1'; q.classList.add('carregando');
+    const f = await detFoto(q.dataset.fotoArt, q.dataset.fotoCor);
+    q.classList.remove('carregando');
+    q.innerHTML = f && f.url ? `<img src="${f.url}" alt="">` : '<span class="det-sem-foto">Imagem em breve</span>';
+  });
+}
 async function detFoto(artigo, cor) {
   try {
     const rows = await catCarregar(), ck = corChave(cor);
@@ -3609,7 +3781,7 @@ async function pdfCopiaPedido(gcis, nomeArq, diz) {
       const caixa = Object.values(it.tam).length && it.grade ? `${it.grade} = ${String(it.grade).split('').reduce((s, d) => s + Number(d), 0)}` : it.grade;
       T(caixa, 91.9, y, { s: 6 }); T(it.faixa.replace(/[–-]/, ' - '), 114.3, y, { s: 6 });
       // A grade aberta: tamanhos em cima e as três linhas (Encomendada, Preço, Saldo), total à direita.
-      const tams = Object.keys(it.tam).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+      const tams = Object.keys(it.tam).sort((a, b) => ordTam(a) - ordTam(b));
       const x0 = 160, dx = tams.length > 12 ? 6.6 : 7.8, xs = tams.map((_, i) => x0 + i * dx);
       tams.forEach((t, i) => T(t, xs[i], y, { s: 6, r: true }));
       const rotX = 140.8, linhaFim = MR;
@@ -3857,11 +4029,21 @@ function mdSimples(t) {
   const linhas = String(t).replace(/[   ]/g, ' ').replace(/‑/g, '-').split('\n');
   const out = [];
   let lista = null, tabela = null;
-  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+  // Dois ou mais "tam:qtd" seguidos (34:3, 35:6 ou 34:3 35:6) são uma grade: vira a tabela.
+  const RUN = new RegExp(`${TAM_RX}\\s*:\\s*\\d+(?:[\\s,;]+${TAM_RX}\\s*:\\s*\\d+)+`, 'g');
+  const inline = s => esc(s).replace(RUN, m => gradeTabela(gradeDoTexto(m))).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+  const ehTam = c => new RegExp(`^${TAM_RX}$`, 'i').test(c) || /^total$/i.test(c);
   const fecha = () => {
     if (lista) { out.push(`<${lista.tag}>${lista.itens.map(i => `<li>${i}</li>`).join('')}</${lista.tag}>`); lista = null; }
     if (tabela) {
       const [cab, ...corpo] = tabela.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l)).map(l => l.replace(/^\s*\||\|\s*$/g, '').split('|').map(c => inline(c.trim())));
+      // Tabela só de tamanhos (+ Total) é uma grade: mesmo desenho da do pedido.
+      const brutos = tabela.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l)).map(l => l.replace(/^\s*\||\|\s*$/g, '').split('|').map(c => c.trim()));
+      if (brutos.length >= 2 && brutos[0].length > 1 && brutos[0].every(ehTam)) {
+        const tams = brutos[0].filter(c => !/^total$/i.test(c));
+        out.push(brutos.slice(1).map(r => gradeTabela(tams.map((t, k) => [t, Number(r[k]) || 0]))).join(''));
+        tabela = null; return;
+      }
       out.push(`<div class="tabela-wrap"><table><thead><tr>${(cab || []).map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${corpo.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
       tabela = null;
     }
@@ -3876,7 +4058,8 @@ function mdSimples(t) {
       continue;
     }
     fecha();
-    out.push(l.trim() ? `<p>${inline(l)}</p>` : '');
+    const h = l.trim() ? inline(l) : '';
+    out.push(!h ? '' : h.includes('<table') ? `<div class="p-grade">${h}</div>` : `<p>${h}</p>`);
   }
   fecha();
   return out.join('');
@@ -3893,7 +4076,7 @@ function agTabelaHtml(res, i) {
   const n = res.rows.length;
   return `<details class="ag-tab"><summary><span class="ver">${n ? `Toque para ver a lista (${fmt(n)} ${n === 1 ? 'linha' : 'linhas'})` : 'Lista vazia'}</span>` +
     `<span class="sobre">${esc(textoPlano(res.entendi.join(' · ')))}</span></summary>` +
-    (n && res.detalhe ? '<div class="dica-det">Toque numa linha para ver o detalhe.</div>' : '') +
+    '' +
     `${n ? tabelaHtml(res, MOSTRAR) : '<div class="digitando">Nenhuma linha.</div>'}` +
     `<div class="acoes">${res.rows.length > MOSTRAR ? `<button class="btn-sec" data-ag="todas" data-i="${i}">Ver todas (${fmt(res.rows.length)})</button>` : ''}` +
     `<button class="btn-sec" data-ag="xlsx" data-i="${i}">Baixar Excel</button><button class="btn-sec" data-ag="pdf" data-i="${i}">${esc(res.rotuloPdf || 'Baixar PDF')}</button></div></details>`;
