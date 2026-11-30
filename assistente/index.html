@@ -237,6 +237,12 @@ a.sug{ text-decoration:none; display:inline-block; }
 .ag-tab summary .ver::after{ content:' ▾'; }
 .ag-tab[open] summary .ver::after{ content:' ▴'; }
 .ag-tab summary .sobre{ display:block; font-size:11.5px; margin-top:2px; }
+.det-item{ margin-top:6px; white-space:normal; }
+.det-item .det-ref{ color:var(--tinta-3); font-size:11.5px; }
+.det-grade{ border-collapse:collapse; margin-top:4px; width:auto; background:#fff; border-radius:6px; overflow:hidden; }
+.det-grade th, .det-grade td{ border:1px solid #dfe8cf; padding:2px 6px; text-align:center; font-size:12px; min-width:24px; white-space:nowrap; }
+.det-grade th{ background:#f4f9ea; font-weight:700; color:var(--tinta-2); }
+.det-grade .tot{ font-weight:800; }
 .ag-tab .dica-det{ font-size:12px; color:var(--tinta-3); margin:0 0 6px; }
 .ag-tab tr.tem-det{ cursor:pointer; }
 .ag-tab[open]{ padding-bottom:10px; }
@@ -1195,7 +1201,7 @@ function tabelaHtml(res, limite) {
     const g = res.pdfLinha ? res.pdfLinha(r) : null;
     const bot = res.pdfLinha ? `<td class="com-pdf">${g ? `<button class="pdf-mini" data-pedido-pdf="${esc(JSON.stringify(g))}" title="Gerar o PDF deste pedido">PDF</button>` : ''}</td>` : '';
     const tds = mostra.map(j => cel(r[j], j)).join('') + bot;
-    return res.detalhe ? `<tr class="tem-det" onclick="if (!event.target.closest('button')) this.nextElementSibling.hidden = !this.nextElementSibling.hidden">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + (res.pdfLinha ? 1 : 0)}">${esc(res.detalhe(r))}</td></tr>` : `<tr>${tds}</tr>`;
+    return res.detalhe ? `<tr class="tem-det" onclick="if (!event.target.closest('button')) this.nextElementSibling.hidden = !this.nextElementSibling.hidden">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + (res.pdfLinha ? 1 : 0)}">${esc(res.detalhe(r))}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
   };
   const corpo = res.rows.slice(0, limite).map(linha).join('');
   const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${fmt(v)}</td>`; }).join('')}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
@@ -1615,6 +1621,7 @@ function agSistema(ctx) {
     '- catalogo_produtos: o CATÁLOGO DE PRODUTOS da Olympikus e da Under Armour em PDF, igual ao do Catálogo Digital. Use para "catálogo oly", "catálogo UA", "catálogo corrida", "catálogo corre", "catálogo vestuário", "catálogo mochila", "catálogo boné feminino 1S27", e também o catálogo do que TEM: "catálogo do estoque", "catálogo do repasse chinelo", "catálogo da produção meias" — sem cliente na frase. args: {"busca": a frase dele inteira}. Aparece um cartão com os botões de PDF por marca e coleção; não liste produtos.',
     '- carta: quanto a CARTA CAMPANHA (o prêmio da meta) paga em R$: hoje, com a carteira e batendo tudo, os gatilhos e o que destrava mais dinheiro. Use para "quanto eu ganho se bater a meta", "quanto minha carta paga", "o que falta pra destravar a carta", "quanto o Jorge ganha". Não é comissão. args: {"vendedor","mes":"AAAA-MM"}.',
     '- link_cliente: gera o LINK PARA O CLIENTE escolher produtos (do catálogo da coleção ou do Showroom), em etapas: pergunta de onde, pergunta o cliente e ele confirma tocando no botão. Use para "gera um link de mochilas", "manda um link de chinelos do estoque para a Degraus". args: {"busca": a frase dele inteira, "cliente": o nome se ele disse}.',
+    '- detalhe_pedido: o RAIO-X do pedido, com o que a base comum não tem: VALOR em R$ (total e preço do par), GRADE por tamanho, CONDIÇÃO DE PAGAMENTO, prazo médio, nº de parcelas, tabela de preço, campanha, datas (registro, desejada, previsão), EBM, endereço de entrega e CNPJ. Por GCI, NF, OC, cliente, vendedor ou produto. Use para "quanto em R$ tem a Talentus em carteira", "qual a condição de pagamento do pedido X", "qual a grade do GCI 7691915", "qual o prazo da Degraus", "valor da carteira do Jorge", "para onde vai a entrega". args: {"gci","nf","oc","cliente","vendedor","produto"}.',
     '- problemas: pedidos com PROBLEMA na carteira: atrasados (previsão de faturamento vencida) e com a previsão adiada. Mostra cliente, GCI, pares e previsão; os produtos abrem ao tocar na linha. Use para "tenho pedido com problema?", "pedidos atrasados", "tem pedido atrasado da Casa Pio?", "algum pedido foi prorrogado?". args: {"cliente","vendedor","tipo":"atrasado|adiado","dias": só os com mais de N dias}.',
     '- rfv: o RFV da Detalhada, QUEM COMPROU EM CADA SEMESTRE: placar (clientes ativos, compraram no 2º, sem compra no 2º) e a lista de uma situação: "sem2" (não comprou no 2º semestre, inclusive quem nunca comprou), "so1" (só no 1º), "so2" (novo, só no 2º), "dois" (nos dois). Também a situação de um cliente ("como a Luar está no RFV"). Dá para recortar por produto, cor, linha ou marca ("quem não comprou chinelo no 2º semestre"). args: {"situacao","cliente","vendedor","produto","cor","linha","marca"}. Para o que OFERECER a quem parou, use reativar.',
     '- reativar: clientes PARADOS para reativar (compraram até junho e, de julho em diante, não têm nota, carteira nem repasse; rede conta como um cliente só), com o que oferecer do Showroom do que eles compravam (repasse primeiro). Use para "quem eu preciso reativar", "clientes parados", "quem parou de comprar", "a Luar parou de comprar?", "o que oferecer pra Luar voltar". args: {"cliente" (opcional, para um só), "vendedor", "dias" (parado há pelo menos N dias), "so_repasse":true}.',
@@ -1850,6 +1857,21 @@ function agPeloAssistente(q) {
   return { res };
 }
 
+/* "Pedido 8009956": um número só, e a IA às vezes o põe no campo errado (OC quando é GCI, em 30/11/2026).
+   Se não achar no campo que ela escolheu, tenta o mesmo número como GCI, NF e OC antes de dizer "não achei". */
+async function comNumeroCerto(a, fn) {
+  const out = await fn(a);
+  const campos = ['gci', 'nf', 'oc'], dado = campos.find(c => a[c] != null && String(a[c]).trim());
+  const naoAchou = o => !o.res && !o.cartao && !(o.pdfCopia && o.pdfCopia.length) && /n[ãa]o achei|nada na detalhada/i.test(String(o.texto || o.erro || ''));
+  if (!dado || a.cliente || !naoAchou(out)) return out;
+  for (const c of campos) {
+    if (c === dado) continue;
+    const b = { ...a, gci: undefined, nf: undefined, oc: undefined, [c]: a[dado] };
+    const o = await fn(b);
+    if (!naoAchou(o)) return o;
+  }
+  return out;
+}
 const FERRAMENTAS = {
   consultar: a => agConsultar(a),
   clientes_sem_pedido: a => {
@@ -1912,7 +1934,7 @@ const FERRAMENTAS = {
   foto_produto: a => agFotoProduto(a),
   repasses_cliente: a => agRepassesCliente(a),
   resumo_repasses: a => agResumoRepasses(a),
-  pedido: async a => { await olharRobo(); return agPedido(a); },
+  pedido: async a => { await olharRobo(); try { await detalhesBase(); } catch (e) {} return comNumeroCerto(a, agPedido); },
   dae: a => agDae(a),
   metas: a => agMetas(a),
   meta_showroom: a => agMetaShowroom(a),
@@ -1920,6 +1942,7 @@ const FERRAMENTAS = {
   reativar: a => agReativar(a),
   rfv: a => agRfv(a),
   problemas: a => agProblemas(a),
+  detalhe_pedido: a => comNumeroCerto(a, agDetalhePedido),
   link_cliente: a => agLinkCliente(a),
   baixar: async a => {
     if (!AG.ultimaTabela) return { erro: 'Ainda não há tabela nesta conversa para baixar.' };
@@ -1929,7 +1952,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -2316,25 +2339,34 @@ function agPedido(a) {
     cols: ['Cliente', 'Produto', 'Cor', 'Pares', sCli && sit === 'carteira' ? 'Prev. fat.' : 'Data', 'Situação', 'Código', 'Referência', 'GCI', 'NF', 'OC', 'Vendedor'], num: [3], data: [],
     rows: rows.map(x => x.slice(0, 12)), totais: null, resumo: '', rotuloPdf: 'PDF da lista',
     oculta: [...(clientes.length === 1 ? [0] : []), ...(soUmaSit ? [5] : []), 6, 7, 8, 9, 10, 11],
-    detalhe: x => [`Ref. ${x[7]}`, `Cód. ${x[6]}`, x[8] && `GCI ${x[8]}`, x[9] && `NF ${x[9]}`, x[10] && `OC ${x[10]}`, `Vendedor ${x[11]}`].filter(Boolean).join(' · ') };
-  // Botão em cada linha: só com a extensão, e só quando a lista tem mais de um pedido.
-  if (comExt && nPedidos > 1) {
-    const porLinha = new Map(rows.map(x => [x.slice(0, 12).join('|'), x]));
-    res.pdfLinha = v => { const x = porLinha.get(v.join('|')); return x && x[8] ? [{ nome: x[12], status: x[13], gcis: [String(x[8])] }] : null; };
+    detalhe: x => [`Ref. ${x[7]}`, `Cód. ${x[6]}`, x[8] && `GCI ${x[8]}`, x[9] && `NF ${x[9]}`, x[10] && `OC ${x[10]}`, `Vendedor ${x[11]}`].filter(Boolean).join(' · '),
+    detalheHtml: x => detLinhaPedido(x[8], x[7], x[2]) };
+  // Pedido com detalhe (a planilha COM GRADE importada na Detalhada) sai como cópia do "Pedido" do
+  // sistema, na hora e em qualquer aparelho; o sem detalhe (2026) segue pelo robô ou pela extensão.
+  const pdf = [];
+  for (const g of gs) {
+    const com = g.gcis.filter(detTemGci), sem = g.gcis.filter(x => !detTemGci(x));
+    if (com.length) pdf.push({ ...g, gcis: com, copia: true });
+    if (sem.length && comExt) pdf.push({ ...g, gcis: sem });
   }
-  const pdf = comExt ? gs : [];
+  // Botão em cada linha, quando a lista tem mais de um pedido.
+  if (pdf.length && nPedidos > 1) {
+    const porLinha = new Map(rows.map(x => [x.slice(0, 12).join('|'), x]));
+    res.pdfLinha = v => { const x = porLinha.get(v.join('|')); if (!x || !x[8]) return null; const cp = detTemGci(x[8]);
+      return cp || comExt ? [{ nome: x[12], status: x[13], gcis: [String(x[8])], ...(cp ? { copia: true } : {}) }] : null; };
+  }
   const quem = sCli ? `${pedido}, ${sit === 'carteira' ? 'em carteira' : sit === 'faturado' ? 'faturado' : 'carteira e faturado'}${multiCod ? ` (${new Set(achadas.map(r => r[C.CLI])).size} lojas: um arquivo por loja no "gerar todos")` : ''}`
     : `${pedido}: ${clientes.length > 1 ? `está em ${clientes.length} clientes (${clientes.join(', ')}): pergunte qual antes de tudo` : `cliente ${clientes[0]}`}`;
   return { res, pdf, texto: `${quem}. ${[sit !== 'faturado' ? `${fmt(emCart)} pares em carteira` : '', sit !== 'carteira' ? `${fmt(faturou)} pares faturados` : ''].filter(Boolean).join(', ')}, em ${fmt(nPedidos)} pedido(s).${prox ? ` Próxima previsão: ${prox[4]}.` : ''}\n` +
     rows.slice(0, LINHAS_IA).map(x => `${x[1]} ${x[2]}: ${fmt(x[3])} pares, ${x[5].toLowerCase()}${x[4] ? (x[5] === 'Carteira' ? ', previsão ' : ' em ') + x[4] : ''}, GCI ${x[8] || '?'}${x[10] ? ', OC ' + x[10] : ''}${x[9] ? ', NF ' + x[9] : ''}`).join('\n') +
     (rows.length > LINHAS_IA ? `\nATENÇÃO: só os ${LINHAS_IA} primeiros de ${rows.length} aparecem acima; a tabela completa está embaixo da resposta.` : '') +
     (pdf.length ? `\nOs botões de PDF já apareceram para o vendedor${nPedidos > 1 ? ': um em cada linha e um para gerar todos' : ''}, e os produtos estão na lista fechada embaixo da resposta. Não copie a lista: diga carteira e faturado separados, nunca somados, e a próxima previsão.`
-      : '\nO PDF do pedido só sai no computador com a extensão do EBM: diga isso, e que no celular ainda não dá. Os dados acima ele já pode usar.') };
+      : '\nO PDF desses pedidos (antigos, sem o detalhe) só sai pelo computador do escritório: diga isso. Os dados acima ele já pode usar.') };
 }
 const pdfHtml = l => {
   if (!l || !l.length) return '';
   const n = new Set(l.flatMap(g => g.gcis)).size;
-  return `<div class="acoes"><button class="sug" data-pedido-pdf="${esc(JSON.stringify(l))}">${n > 1 ? `Gerar todos os pedidos (${n})` : 'Gerar PDF do pedido'}</button></div><div class="dots-rot" data-pdf-status></div>`;
+  return `<div class="acoes"><button class="sug" data-pedido-pdf="${esc(JSON.stringify(l))}">${n > 1 ? `Gerar PDF dos pedidos (${n})` : 'Gerar PDF do pedido'}</button></div><div class="dots-rot" data-pdf-status></div>`;
 };
 /* Gerar vários: o mesmo jeito da Detalhada. Um arquivo por cliente e situação; se o EBM não couber
    todos numa consulta, a extensão diz quantos cabem, o número fica guardado (mesma chave de lá) e
@@ -2383,9 +2415,23 @@ document.addEventListener('click', async ev => {
   if (!b) return;
   const st = b.closest('.bolha').querySelector('[data-pdf-status]');
   const diz = (txt, erro, espera) => { if (st) { if (espera) st.innerHTML = ampulheta(txt); else st.textContent = txt; st.style.color = erro ? 'var(--erro)' : ''; } rolar(); };
-  if (!geraPdf()) { diz('Neste aparelho não há extensão do EBM nem o robô ligado.', true); return; }
+  const pedidos = JSON.parse(b.dataset.pedidoPdf), copias = pedidos.filter(g => g.copia), doEbm = pedidos.filter(g => !g.copia);
   if (_pdfEmCurso) { diz('Já tem um PDF sendo gerado: aguarde.'); return; }
-  const fila = JSON.parse(b.dataset.pedidoPdf).flatMap(g => fatiarPdf(g, limiteGcis()));
+  // A cópia do pedido (com detalhe): sai aqui mesmo, sem robô, um arquivo com uma página por GCI.
+  if (copias.length) {
+    _pdfEmCurso = true; b.disabled = true;
+    try {
+      for (const g of copias) {
+        const arq = await pdfCopiaPedido(g.gcis, g.nome, t => diz(t, false, true));
+        if (st) st.insertAdjacentHTML('afterend', cartaoArquivo({ blob: arq.blob, nome: arq.nome, rotulo: `Pedido · ${g.gcis.length} GCI${g.gcis.length > 1 ? 's' : ''}` }));
+      }
+      diz(doEbm.length ? 'Cópia pronta. Os pedidos antigos, sem detalhe, vão pelo EBM agora…' : (copias.reduce((s, g) => s + g.gcis.length, 0) > 1 ? 'PDF pronto, uma página por pedido.' : 'PDF pronto.'), false, !!doEbm.length);
+    } catch (e) { diz('Não consegui montar o PDF: ' + (e.message || e), true); _pdfEmCurso = false; b.disabled = false; return; }
+    _pdfEmCurso = false; b.disabled = false;
+    if (!doEbm.length) return;
+  }
+  if (!geraPdf()) { diz((copias.length ? 'Os pedidos antigos (sem detalhe) ' : '') + 'só saem pelo computador do escritório, e ele não respondeu agora.', true); return; }
+  const fila = doEbm.flatMap(g => fatiarPdf(g, limiteGcis()));
   // A extensão até a 0.4.0 marcava a lista caixa a caixa e o EBM guardava só a última:
   // o PDF saía com um pedido só, com cara de completo (Mazzule, 03/11/2026).
   if (temExtensaoEbm() && fila.some(g => g.gcis.length > 1) && versaoAntes(document.documentElement.dataset.cmsEbm, EBM_MARCA_TODOS)) {
@@ -3302,6 +3348,306 @@ document.addEventListener('click', async ev => {
   catch (e) { prompt('Copie o link:', b.dataset.copiar); }
 });
 
+/* ── os detalhes do pedido (a planilha "COM GRADE" que a CMS importa na Detalhada) ──
+   A Detalhada guarda a planilha inteira (63 colunas) em data/grade-corre.json e grade-geral.json:
+   preço, grade por tamanho, condição de pagamento, prazo, parcelas, tabela, campanha, datas, endereço
+   de entrega, CNPJ, EBM. A base diária não tem nada disso. Aqui ela vira um índice por GCI: o cabeçalho
+   do pedido e os itens (artigo · cor · grade · faixa, com os pares por tamanho). Pedido sem detalhe
+   (o de 2026) segue com o que a base tem; o robô da Detalhada passa a buscar o detalhe dos novos. */
+const DET = { idx: null, em: 0, carregando: null };
+const DET_CAB = ['Marca', 'Empresa', 'Preposto', 'Ped.Cliente', 'Cliente', 'Razão Social', 'CNPJ', 'Cidade', 'Endereço do Cliente', 'Estado', 'CEP-Logr.',
+  'Endereço de Entrega', 'Enc.EBM', 'Enc.GCI', 'Campanha Comercial', 'Cond. Pag', 'Prazo', 'Qtd Parc.', 'Tabela Preço', 'Desc. Global', 'Aplica Desconto',
+  'Antecipação', 'Dt Registro', 'Dt Desejada', 'Dt Firme', 'Penalização Venc.', 'Embal.Esp.', 'Adquirente', 'Tp.Enc.', 'Prev.fat.'];
+const detVazio = v => v == null || String(v).trim() === '';
+function detBlocos(g) {
+  if (!g) return [];
+  if (Array.isArray(g.blocos)) return g.blocos.filter(b => b && Array.isArray(b.cab) && Array.isArray(b.l));
+  return Array.isArray(g.cab) && Array.isArray(g.l) ? [{ cab: g.cab, l: g.l }] : [];
+}
+async function detalhesBase() {
+  if (DET.idx && Date.now() - DET.em < 10 * 60000) return DET.idx;
+  if (DET.carregando) return DET.carregando;
+  DET.carregando = (async () => {
+    const porGci = new Map();
+    // A CORRE primeiro: se um item aparecer nas duas planilhas, vale a dela (como na Detalhada).
+    for (const fam of ['corre', 'geral']) {
+      let g = null;
+      try { g = await chamarWorker('getGrade', { familia: fam }, 60000); } catch (e) {}
+      if (!detBlocos(g).length) { try { const r = await fetch(`../data/grade-${fam}.json?t=${Date.now()}`, { cache: 'no-store' }); if (r.ok) g = await r.json(); } catch (e) {} }
+      for (const b of detBlocos(g)) {
+        const ix = {}; b.cab.forEach((c, i) => { ix[String(c).trim()] = i; });
+        const tams = b.cab.map((c, i) => [String(c).trim(), i]).filter(([n]) => /^\d{2}$/.test(n) || /^\d{2}\/\d{2}$/.test(n));
+        for (const l of b.l) {
+          const v = c => ix[c] != null ? l[ix[c]] : undefined;
+          const gci = String(v('Enc.GCI') ?? '').trim();
+          if (!gci) continue;
+          let P = porGci.get(gci);
+          if (!P) porGci.set(gci, P = { gci, cab: {}, itens: new Map(), fam });
+          for (const c of DET_CAB) { const x = v(c); if (detVazio(P.cab[c]) && !detVazio(x)) P.cab[c] = x; }
+          const k = [v('Artigo'), v('Cor'), v('grade'), v('Faixa')].map(x => String(x ?? '').trim()).join('|');
+          if (P.fam !== fam && P.itens.has(k)) continue;
+          const it = P.itens.get(k) || { artigo: String(v('Artigo') ?? '').trim(), desc: String(v('descrição') ?? '').trim(), cor: String(v('Cor') ?? '').trim(),
+            grade: String(v('grade') ?? '').trim(), faixa: String(v('Faixa') ?? '').trim(), preco: Number(v('Preço')) || 0, prev: v('Prev.fat.'), tam: {}, pares: 0, total: 0 };
+          for (const [t, i] of tams) { const q = Number(l[i]) || 0; if (q) it.tam[t] = (it.tam[t] || 0) + q; }
+          it.pares += Number(v('Total de pares')) || 0;
+          it.total += Number(v('Total Preço')) || 0;
+          P.itens.set(k, it);
+        }
+      }
+    }
+    DET.idx = porGci; DET.em = Date.now(); DET.carregando = null;
+    return porGci;
+  })().catch(e => { DET.carregando = null; throw e; });
+  return DET.carregando;
+}
+const detTemGci = gci => !!(DET.idx && DET.idx.get(String(gci)));
+const detMoeda = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const detCond = c => !detVazio(c['Cond. Pag']) ? String(c['Cond. Pag']) : !detVazio(c.Prazo) ? `${c.Prazo} dias` : '';
+const detGradeTxt = it => Object.keys(it.tam).sort((x, y) => parseInt(x, 10) - parseInt(y, 10)).map(t => `${t}:${it.tam[t]}`).join(' ');
+// Na lista de pedidos, o que abre ao tocar ganha a grade e o valor do item (quando o pedido tem detalhe).
+function detItemHtml(it, P, comNome) {
+  const tams = Object.keys(it.tam).sort((x, y) => parseInt(x, 10) - parseInt(y, 10));
+  return `<div class="det-item">${comNome ? `<b>${esc(it.desc)} ${esc(it.cor)}</b> <span class="det-ref">${esc(it.artigo)}</span><br>` : ''}` +
+    `<span>Grade ${esc(it.grade || '?')}${it.faixa ? ' (' + esc(it.faixa.replace(/[–-]/, ' a ')) + ')' : ''} · <b>${esc(detMoeda(it.total))}</b> · ${esc(detMoeda(it.preco))} o par${P && detCond(P.cab) ? ' · pagamento ' + esc(detCond(P.cab)) : ''}</span>` +
+    (tams.length ? `<table class="det-grade"><tr>${tams.map(t => `<th>${esc(t)}</th>`).join('')}<th class="tot">Total</th></tr><tr>${tams.map(t => `<td>${it.tam[t]}</td>`).join('')}<td class="tot">${fmt(it.pares)}</td></tr></table>` : '') + '</div>';
+}
+// Na lista de pedidos, o que abre ao tocar ganha a grade e o valor do item (quando o pedido tem detalhe).
+function detLinhaPedido(gci, artigo, cor) {
+  const P = gci && DET.idx && DET.idx.get(String(gci));
+  if (!P) return '';
+  const ck = corChave(cor), its = [...P.itens.values()].filter(it => String(it.artigo) === String(artigo) && corChave(it.cor) === ck);
+  return its.map(it => detItemHtml(it, P, false)).join('');
+}
+
+/* detalhe_pedido: o raio-x do pedido (valor, grade, pagamento, datas, entrega) por GCI, NF, OC, cliente,
+   vendedor ou produto. Uma linha por pedido (cliente, GCI, pares, R$, condição, previsão); ao tocar,
+   o cabeçalho e os itens com a grade. Os pedidos sem detalhe entram na conta à parte. */
+async function agDetalhePedido(a) {
+  const D = APP.dic, X = indices();
+  let idx;
+  try { idx = await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
+  let p = prepAtivo();
+  if (APP.veTudo && a.vendedor && !/^(cms|todos|time|equipe)$/i.test(String(a.vendedor).trim())) {
+    const t = norm(a.vendedor).split(/\s+/)[0], i = D.prep.findIndex(x => norm(x).split(/\s+/)[0] === t || norm(x).includes(t));
+    if (i < 0) return { erro: `Não achei o vendedor "${a.vendedor}".` };
+    p = i;
+  }
+  // Os pedidos (GCI) do filtro, pela base da Detalhada: a trava do vendedor vale aqui.
+  const nf = soNumero(a.nf), gciQ = soNumero(a.gci), oc = norm(a.oc);
+  let sCli = null, quem = '';
+  if (a.cliente) {
+    const meus = X.cli.filter(x => p < 0 || APP.L.some(r => r[C.CLI] === x.i && r[C.PREP] === p));
+    const f = agFiltroPed(meus, String(a.cliente), 'cliente', i => D.cli[i][1]);
+    if (f.erro) return { erro: f.erro };
+    sCli = f.set; quem = f.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '');
+  }
+  const prod = a.produto ? norm(a.produto) : '';
+  const gcis = new Map();   // gci -> { cli, carteira, faturado }
+  for (const r of APP.L) {
+    if (!r[C.GCI] || (p >= 0 && r[C.PREP] !== p) || (sCli && !sCli.has(r[C.CLI]))) continue;
+    if (nf && soNumero(r[C.NF]) !== nf) continue;
+    if (gciQ && soNumero(r[C.GCI]) !== gciQ) continue;
+    if (oc && norm(D.oc[r[C.OC]]) !== oc) continue;
+    if (prod && !norm(D.ref[r[C.REF]][1]).includes(prod) && norm(D.ref[r[C.REF]][0]) !== prod) continue;
+    const k = String(r[C.GCI]);
+    const g = gcis.get(k) || { cli: r[C.CLI], prep: r[C.PREP], cart: 0, fat: 0 };
+    g.cart += r[C.CART] || 0; g.fat += r[C.FAT] || 0;
+    gcis.set(k, g);
+  }
+  if (!gcis.size) return { texto: `Não achei pedido ${quem || (gciQ ? 'GCI ' + a.gci : nf ? 'NF ' + a.nf : oc ? 'OC ' + a.oc : '')}${p >= 0 ? ' na carteira de ' + D.prep[p] : ''}${a.produto ? ' desse produto' : ''}.` };
+  const com = [], sem = [];
+  for (const [k, g] of gcis) (idx.get(k) ? com : sem).push([k, g]);
+  if (!com.length) return { texto: `${gcis.size} pedido(s) encontrados, mas nenhum tem os detalhes (valor, grade, pagamento): são pedidos antigos, de antes de a Detalhada guardar isso. Diga isso ao vendedor; o PDF do EBM continua saindo pelo pedido normal.` };
+  const linhas = com.map(([k, g]) => {
+    const P = idx.get(k), c = P.cab, itens = [...P.itens.values()].filter(it => !prod || norm(it.desc).includes(prod) || norm(it.artigo) === prod);
+    const pares = itens.reduce((s, it) => s + it.pares, 0), total = itens.reduce((s, it) => s + it.total, 0);
+    return { k, g, c, itens, pares, total };
+  }).sort((x, y) => String(x.c['Prev.fat.'] || '').split('/').reverse().join('').localeCompare(String(y.c['Prev.fat.'] || '').split('/').reverse().join('')) || y.total - x.total);
+  const totPares = linhas.reduce((s, x) => s + x.pares, 0), totR = linhas.reduce((s, x) => s + x.total, 0);
+  const porCond = new Map();
+  for (const x of linhas) { const cd = detCond(x.c) || 'sem condição'; porCond.set(cd, (porCond.get(cd) || 0) + x.total); }
+  const res = { entendi: ['<b>Detalhe dos pedidos</b>', esc(quem || (gciQ ? 'GCI ' + a.gci : nf ? 'NF ' + a.nf : oc ? 'OC ' + a.oc : p >= 0 ? D.prep[p] : 'o time')), ...(a.produto ? [esc('produto: ' + a.produto)] : [])],
+    cols: ['Cliente', 'GCI', 'Pares', 'Valor', 'Cond. Pag', 'Prev. fat.', 'Tabela', 'Parcelas', 'Prazo médio', 'Campanha', 'EBM', 'Dt Registro', 'Dt Desejada', 'Endereço de Entrega', 'CNPJ', 'Itens'],
+    curtos: { 'Cond. Pag': 'Pagto.', 'Prev. fat.': 'Prev.' }, num: [2], data: [], totais: null, resumo: '',
+    rows: linhas.map(x => [D.cli[x.g.cli][1], x.k, x.pares, detMoeda(x.total), detCond(x.c), x.c['Prev.fat.'] || '', x.c['Tabela Preço'] || '', x.c['Qtd Parc.'] || '', x.c.Prazo ?? '',
+      x.c['Campanha Comercial'] || '', x.c['Enc.EBM'] || '', x.c['Dt Registro'] || '', x.c['Dt Desejada'] || '', x.c['Endereço de Entrega'] || '', x.c.CNPJ || '',
+      x.itens.map(it => `${it.desc} ${it.cor} (${it.artigo}) · ${it.pares} pares · ${detMoeda(it.preco)} o par · ${detMoeda(it.total)}${it.grade ? ` · grade ${it.grade}${it.faixa ? ' ' + it.faixa : ''}` : ''}\n   ${detGradeTxt(it)}`).join('\n')]),
+    oculta: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    detalhe: r => [`Pagamento ${r[4] || '?'} · previsão ${r[5] || '?'}`, `Tabela ${r[6]} · ${r[7]} parcela(s) · prazo médio ${r[8]} dias${r[9] ? ' · campanha ' + r[9] : ''} · EBM ${r[10]}`, `Registro ${r[11]} · desejada ${r[12]}`, r[13] && `Entrega: ${r[13]}`].filter(Boolean).join('\n'),
+    detalheHtml: r => { const x = linhas.find(l => l.k === String(r[1])); return x ? x.itens.map(it => detItemHtml(it, null, true)).join('') : ''; } };
+  const pdf = [{ nome: linhas.length === 1 ? D.cli[linhas[0].g.cli][1] : (quem.replace(/^cliente:\s*/, '') || 'Pedidos'), status: 'A', gcis: linhas.map(x => x.k), copia: true }];
+  return { res, pdfCopia: pdf, texto: `Detalhe de ${linhas.length} pedido(s)${quem ? ' de ' + quem : p >= 0 ? ' de ' + D.prep[p] : ''}: ${fmt(totPares)} pares, ${detMoeda(totR)}.` +
+    ` Por condição de pagamento: ${[...porCond.entries()].sort((x, y) => y[1] - x[1]).map(([cd, v]) => `${cd} ${detMoeda(v)}`).join('; ')}.` +
+    (sem.length ? ` Outros ${sem.length} pedido(s) desse filtro não têm detalhe (são antigos) e ficaram fora da conta.` : '') + '\n' +
+    linhas.slice(0, 15).map(x => `GCI ${x.k} · ${D.cli[x.g.cli][1]} · ${fmt(x.pares)} pares · ${detMoeda(x.total)} · pagamento ${detCond(x.c) || '?'} (${x.c['Qtd Parc.'] || '?'} parcela(s), prazo médio ${x.c.Prazo ?? '?'} dias) · tabela ${x.c['Tabela Preço'] || '?'}${x.c['Campanha Comercial'] ? ' · campanha ' + x.c['Campanha Comercial'] : ''} · previsão ${x.c['Prev.fat.'] || '?'} · registro ${x.c['Dt Registro'] || '?'} · EBM ${x.c['Enc.EBM'] || '?'}\n  ` +
+      x.itens.map(it => `${it.desc} ${it.cor}: ${it.pares} pares a ${detMoeda(it.preco)} = ${detMoeda(it.total)}; grade ${it.grade || '?'}${it.faixa ? ' (' + it.faixa + ')' : ''}: ${detGradeTxt(it)}`).join('\n  ')).join('\n') +
+    (linhas.length > 15 ? `\n(e mais ${linhas.length - 15} na tabela)` : '') +
+    '\nA tabela já apareceu (tocando na linha abre o cabeçalho e os itens com a grade) e o botão da cópia do pedido em PDF também. Responda exatamente o que ele perguntou com esses dados; valores em R$ como estão. Não copie a tabela. Grade: NUNCA escreva no formato "34:3, 35:6"; diga que a grade está aberta logo abaixo (tocando na linha) ou escreva por extenso: "3 pares no 34, 6 no 35…".' };
+}
+
+/* A cópia do pedido em PDF, no layout do "Pedido" do sistema (Vulcanor), um GCI por página, com a
+   miniatura do nosso banco de fotos. Só para pedido com detalhe; o resto segue pelo robô do EBM. */
+const detNum = n => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* A planilha traz só "28/56/84" e "CO689"; o pedido do sistema mostra "Z30 - PRAZO 28/56/84 D" e
+   "CO689 - CAMPANHA OLY +56DD". Os códigos são os do Catálogo Digital (ORDER_PAYMENT_OPTIONS e as
+   campanhas de lá); CO681/CO689 são os antigos da Olympikus, trocados em 24/11/2026 por CO692/CO693. */
+const COND_Z = { 'A VISTA': 'Z01', '14': 'Z02', '21': 'Z03', '28': 'Z04', '35': 'Z05', '42': 'Z06', '49': 'Z07', '56': 'Z08', '63': 'Z09', '70': 'Z10',
+  '77': 'Z11', '84': 'Z12', '91': 'Z13', '98': 'Z14', '105': 'Z15', '112': 'Z16', '119': 'Z17', '21/49': 'Z18', '28/56': 'Z19', '35/63': 'Z20', '42/70': 'Z21',
+  '49/77': 'Z22', '56/84': 'Z23', '63/91': 'Z24', '70/98': 'Z25', '77/105': 'Z26', '84/112': 'Z27', '91/119': 'Z28', '21/49/77': 'Z29', '28/56/84': 'Z30',
+  '35/63/91': 'Z31', '42/70/98': 'Z32', '49/77/105': 'Z33', '56/84/112': 'Z34', '63/91/119': 'Z35' };
+const CAMPANHA_DESC = { CO681: 'CAMPANHA OLY +28DD', CO689: 'CAMPANHA OLY +56DD', CO692: 'CAMPANHA OLY +28DD', CO693: 'CAMPANHA OLY +56DD',
+  CO684: 'CAMPANHA UA +28DD', CO690: 'CAMPANHA UA +56DD' };
+function detCondSistema(c) {
+  const bruto = String(c['Cond. Pag'] ?? '').trim();
+  const dias = bruto || (Number(c.Prazo) === 0 && String(c['Qtd Parc.']) === '1' ? 'A VISTA' : String(c.Prazo ?? '').trim());
+  if (!dias) return '';
+  const z = COND_Z[dias.replace(/\s+/g, '').toUpperCase().replace('AVISTA', 'A VISTA')];
+  const texto = dias === 'A VISTA' ? 'A VISTA' : `PRAZO ${dias} D`;
+  return z ? `${z} - ${texto}` : texto;
+}
+const detCampanhaSistema = cod => { const k = String(cod || '').trim().toUpperCase().split(/\s+/)[0]; return k ? (CAMPANHA_DESC[k] ? `${k} - ${CAMPANHA_DESC[k]}` : k) : ''; };
+const detNomePrep = async nome => {
+  try {
+    const M = await baseMetas(), mes = (M.meses || []).slice(-1)[0], t = norm(nome).split(/\s+/)[0];
+    const p = ((mes && mes.prepostos) || []).find(x => norm(x.nome).split(/\s+/)[0] === t || (t === 'C' && /^C\s*M\s*S$/.test(norm(x.nome))));
+    if (p) return `${p.codigo} - ${String(p.nome).slice(0, 20).trim()}`;
+  } catch (e) {}
+  return String(nome || '');
+};
+async function detFoto(artigo, cor) {
+  try {
+    const rows = await catCarregar(), ck = corChave(cor);
+    const r = rows.find(x => String(x.codigo) === String(artigo) && corChave(x.cor) === ck);
+    const base = r ? catFotoBase(r) : CATALOGO_URL + 'imagens_olympikus/' + encodeURI(`${artigo}_${cor}`.replace(/[\/\\\s]+/g, '_'));
+    for (const ext of ['jpg', 'jpeg', 'png', 'webp']) {
+      const img = await new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${base}.${ext}`; });
+      if (img && img.naturalWidth) {
+        // Boa resolução: 600 px no lado maior, fundo branco (o PNG do banco tem transparência).
+        const k = Math.min(1, 600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        // A foto do banco vem com muita margem branca: corta até o produto, para a miniatura sair do tamanho da do sistema.
+        const px = cx.getImageData(0, 0, cv.width, cv.height).data;
+        let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+        for (let yy = 0; yy < cv.height; yy++) for (let xx = 0; xx < cv.width; xx++) {
+          const o = (yy * cv.width + xx) * 4;
+          if (px[o] < 240 || px[o + 1] < 240 || px[o + 2] < 240) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+        }
+        let out = cv;
+        if (x1 > x0 && y1 > y0) {
+          const m = 4, cw = Math.min(cv.width, x1 - x0 + 1 + 2 * m), ch = Math.min(cv.height, y1 - y0 + 1 + 2 * m);
+          out = document.createElement('canvas'); out.width = cw; out.height = ch;
+          const oc = out.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, cw, ch);
+          oc.drawImage(cv, Math.max(0, x0 - m), Math.max(0, y0 - m), cw, ch, 0, 0, cw, ch);
+        }
+        return { url: out.toDataURL('image/jpeg', 0.92), w: out.width, h: out.height, seg: r ? r.segmento : '' };
+      }
+    }
+    return { url: null, seg: r ? r.segmento : '' };
+  } catch (e) { return { url: null, seg: '' }; }
+}
+async function pdfCopiaPedido(gcis, nomeArq, diz) {
+  if (!(window.jspdf && window.jspdf.jsPDF)) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const idx = await detalhesBase(), D = APP.dic;
+  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const W = 297, ML = 5.5, MR = 291.5, agora = new Date();
+  const carimbo = `${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR')}`;
+  const T = (txt, x, y, o = {}) => { doc.setFont('helvetica', o.b ? 'bold' : 'normal'); doc.setFontSize(o.s || 7.5); doc.text(String(txt ?? ''), x, y, o.r ? { align: 'right' } : o.c ? { align: 'center' } : undefined); };
+  const L = (x1, y1, x2, y2, w = 0.2) => { doc.setLineWidth(w); doc.line(x1, y1, x2, y2); };
+  const paginas = [];
+  for (let n = 0; n < gcis.length; n++) {
+    const P = idx.get(String(gcis[n]));
+    if (!P) continue;
+    diz && diz(`Montando o pedido ${n + 1} de ${gcis.length}…`);
+    if (paginas.length) doc.addPage();
+    paginas.push(doc.getNumberOfPages());
+    const c = P.cab, v = k => detVazio(c[k]) ? '' : String(c[k]);
+    doc.setTextColor(0, 0, 0); doc.setDrawColor(0, 0, 0);
+    T('VULCANOR', ML, 7, { s: 7.5 }); T(carimbo, MR, 7, { s: 7.5, r: true });
+    T('Pedido', W / 2, 14, { b: true, s: 15, c: true }); L(ML, 16, MR, 16, 0.5);
+    // O cabeçalho: quatro faixas, rótulo em negrito em cima e o valor embaixo.
+    const faixas = [17.1, 25.4, 34.3, 43.0, 52.1];
+    doc.setLineWidth(0.2); doc.rect(ML, faixas[0], MR - ML, faixas[4] - faixas[0]);
+    for (const y of faixas.slice(1, 4)) L(ML, y, MR, y);
+    const prep = await detNomePrep(c.Preposto);
+    const prazoTxt = detCondSistema(c);
+    const linhasCab = [
+      [[5.5, 'Cliente (Código - Razão Social)', `${v('Cliente')} - ${v('Razão Social')}`.slice(0, 36)], [63, 'Endereço do Cliente', v('Endereço do Cliente').slice(0, 40)], [143.5, 'CNPJ', v('CNPJ')],
+        [169, 'Penalização Venc.', v('Penalização Venc.')], [199, 'Empresa', v('Empresa')], [216, 'Tp.Enc.', v('Tp.Enc.')], [233, 'Enc.GCI', v('Enc.GCI')], [252, 'Enc.EBM', v('Enc.EBM')], [270.5, 'Embal.Esp.', v('Embal.Esp.')]],
+      [[5.5, 'Cidade', v('Cidade')], [63, 'Estado', v('Estado')], [79.3, 'CEP-Logr.', v('CEP-Logr.')], [104, 'Endereço de Entrega', v('Endereço de Entrega').slice(0, 40)],
+        [169, 'Campanha Comercial', detCampanhaSistema(v('Campanha Comercial'))], [233, 'Antecipação', v('Antecipação')], [252, 'Dt Desejada', v('Dt Desejada')], [270.5, 'Ped.Cliente', v('Ped.Cliente')]],
+      [[5.5, 'PREPOSTO', prep], [63, 'Tabela Preço', v('Tabela Preço')], [93.7, 'Cond. Pag.', prazoTxt], [129, 'Qtd Parc.', v('Qtd Parc.'), 145.5], [149.7, 'Prazo', v('Prazo'), 156.9],
+        [158.8, 'Prev.', v('Prev.fat.')], [178, 'Desc. Global', v('Desc. Global'), 195.4], [197, 'Dt Registro', v('Dt Registro')], [230, 'Dt Firme', v('Dt Firme')], [252, 'Aplica Desconto', v('Aplica Desconto')]],
+      [[5.5, 'Adquirente', v('Adquirente')]],
+    ];
+    linhasCab.forEach((fx, i) => {
+      const yR = faixas[i] + 2.8, yV = faixas[i] + 6.8;
+      fx.forEach(([x, rot, val, xd], j) => {
+        if (j > 0) L(x - 1, faixas[i], x - 1, faixas[i + 1]);
+        T(rot, x, yR, { b: true, s: 7.5 });
+        if (xd) T(val, xd, yV, { s: 7.5, r: true }); else T(val, x, yV, { s: 7.5 });
+      });
+    });
+    T('Endereço:', 95, faixas[3] + 6.8, { s: 7.5 });
+    L(ML, 53, MR, 53, 0.5);
+    // Os itens.
+    T('Itens do Pedido', ML, 57, { b: true, s: 10.5 });
+    const yh = 59.3;
+    T('Item Família', ML, yh, { b: true, s: 5.6 }); T('Subfamília', 27.9, yh, { b: true, s: 5.6 }); T('Artigo', 40.2, yh, { b: true, s: 5.6 });
+    T('Cor', 79.3, yh, { b: true, s: 5.6 }); T('Grade', 91.9, yh, { b: true, s: 5.6 }); T('Faixa', 114.3, yh, { b: true, s: 5.6 });
+    T('% Desc', 127, yh - 2.2, { b: true, s: 5.6 }); T('Coleção', 126.6, yh, { b: true, s: 5.6 }); T('% Desc', 139.5, yh - 2.2, { b: true, s: 5.6 }); T('Campanha', 138.6, yh, { b: true, s: 5.6 });
+    T('Total', MR, yh, { b: true, s: 5.6, r: true });
+    L(ML, 60.3, MR, 60.3, 0.2);
+    let y = 64, item = 0, totEnc = 0, totPreco = 0;
+    const marca = /UA|UNDER/i.test(v('Marca')) ? 'UNDER ARMOUR' : 'OLYMPIKUS';
+    for (const it of P.itens.values()) {
+      if (y > 178) { doc.addPage(); T('Itens do Pedido (continuação)', ML, 12, { b: true, s: 10.5 }); y = 18; }
+      item++;
+      const foto = await detFoto(it.artigo, it.cor), sub = String(foto.seg || '').toUpperCase().slice(0, 8);
+      T(String(item), ML, y, { s: 6 }); T(marca, 9.1, y, { s: 6 }); T(sub, 27.9, y, { s: 6 }); T(`${it.artigo} / ${it.desc}`.slice(0, 30), 40.2, y, { s: 6 });
+      T(it.cor, 79.3, y, { s: 6 });
+      const caixa = Object.values(it.tam).length && it.grade ? `${it.grade} = ${String(it.grade).split('').reduce((s, d) => s + Number(d), 0)}` : it.grade;
+      T(caixa, 91.9, y, { s: 6 }); T(it.faixa.replace(/[–-]/, ' - '), 114.3, y, { s: 6 });
+      // A grade aberta: tamanhos em cima e as três linhas (Encomendada, Preço, Saldo), total à direita.
+      const tams = Object.keys(it.tam).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+      const x0 = 160, dx = tams.length > 12 ? 6.6 : 7.8, xs = tams.map((_, i) => x0 + i * dx);
+      tams.forEach((t, i) => T(t, xs[i], y, { s: 6, r: true }));
+      const rotX = 140.8, linhaFim = MR;
+      const ys = [y + 3.4, y + 7, y + 10.4];
+      [['Encomendada', t => it.tam[t], it.pares], ['Preço', () => detNum(it.preco), detNum(it.total)], ['Saldo', t => it.tam[t], it.pares]].forEach(([rot, f, tot], i) => {
+        T(rot, rotX, ys[i], { s: 6 });
+        tams.forEach((t, j) => T(f(t), xs[j], ys[i], { s: 6, r: true }));
+        T(typeof tot === 'number' ? fmt(tot).replace(/\./g, ',') : tot, linhaFim, ys[i], { s: 6, r: true });
+        L(rotX - 1, ys[i] + 1.1, linhaFim, ys[i] + 1.1, 0.1);
+      });
+      if (foto.url) { const k = Math.min(18 / foto.w, 8.5 / foto.h); doc.addImage(foto.url, 'JPEG', 76.5 + (18 - foto.w * k) / 2, y + 2 + (8.5 - foto.h * k) / 2, foto.w * k, foto.h * k); }
+      totEnc += it.pares; totPreco += it.total;
+      y += 14.5;
+      L(ML, y - 2.6, MR, y - 2.6, 0.2);
+    }
+    // Observação e totais.
+    T('Observação :', ML, y + 1, { s: 6 });
+    [['Total Encomendada', fmt(totEnc).replace(/\./g, ',')], ['Total Preço', detNum(totPreco)], ['Total Saldo', fmt(totEnc).replace(/\./g, ',')]].forEach(([rot, val], i) => {
+      T(rot, 247.5, y + 1 + i * 3, { s: 6 }); T(val, MR, y + 1 + i * 3, { s: 6, r: true });
+    });
+    // Notas fiscais (o que a base tem desse GCI) e anulações (sem dado: só o cabeçalho, como no sistema).
+    let yn = y + 13;
+    T('Notas Fiscais', ML, yn, { b: true, s: 10.5 }); T('Anulações', 152.4, yn, { b: true, s: 10.5 });
+    T('Núm. Nota Fiscal', ML, yn + 2.7, { b: true, s: 5.6 }); T('Data Emissão', 22.4, yn + 2.7, { b: true, s: 5.6 }); T('Valor da Nota', 41.1, yn + 2.7, { b: true, s: 5.6 });
+    T('Artigo', 152.4, yn + 2.7, { b: true, s: 5.6 }); T('Cor', 166, yn + 2.7, { b: true, s: 5.6 }); T('Data Anulação', 182.8, yn + 2.7, { b: true, s: 5.6 });
+    T('Valor Anulação', 197, yn + 2.7, { b: true, s: 5.6 }); T('Bloqueios', 213.7, yn + 2.7, { b: true, s: 5.6 });
+    L(ML, yn + 3.8, 150, yn + 3.8, 0.4); L(151, yn - 4, 151, yn + 3.8, 0.2); L(152.4, yn + 4.2, MR, yn + 4.2, 0.4);
+    const nfs = new Map();
+    for (const r of APP.L) if (String(r[C.GCI]) === String(P.gci) && r[C.NF] && r[C.FAT] > 0) { const k = String(r[C.NF]); if (!nfs.has(k)) nfs.set(k, r[C.DFAT]); }
+    [...nfs.entries()].forEach(([nfn, d], i) => { T(nfn, ML, yn + 7.5 + i * 3, { s: 6 }); T(d >= 0 ? dataDe(d) : '', 22.4, yn + 7.5 + i * 3, { s: 6 }); });
+  }
+  if (!paginas.length) throw new Error('nenhum desses pedidos tem os detalhes');
+  const total = doc.getNumberOfPages();
+  for (let i = 1; i <= total; i++) { doc.setPage(i); L(ML, 202, MR, 202, 0.2); T('ClienteEncomenda', ML, 205, { s: 6.5 }); T(`Página ${i} de${total}`, MR, 205, { s: 6.5, r: true }); }
+  const limpo = String(nomeArq || 'Pedido').replace(/[\\/:*?"<>|]/g, '').trim();
+  return { blob: doc.output('blob'), nome: `${limpo}.pdf` };
+}
+
 /* meta_showroom: o "Vamos buscar?" da tela de Metas, no chat. A faixa da meta vira o filtro do Showroom
    pelo mesmo de-para da tela (data/faixas.json: artigo → faixa); as famílias sem faixa lá vão pela
    categoria. O que tem repasse vem primeiro: é o que se quer oferecer antes. */
@@ -4090,7 +4436,7 @@ async function agRodar(texto, aoPasso) {
         return { texto: r.texto, tabelas, extras, usadas, modelo: r.modelo, entendi };
       }
       AG.msgs.push({ role: 'assistant', content: JSON.stringify({ ferramenta: r.nome, args: r.args }) });
-      if (r.junto) { await olharRobo(); const j = agPedido(r.junto); if (j.res) { tabelas.push(j.res); extras.push(pdfHtml(j.pdf)); } }
+      if (r.junto) { await olharRobo(); try { await detalhesBase(); } catch (e) {} const j = agPedido(r.junto); if (j.res) { tabelas.push(j.res); extras.push(pdfHtml(j.pdf)); } }
       usadas.push({ nome: r.nome, args: r.args });
       const fn = FERRAMENTAS[r.nome];
       let out;
@@ -4112,6 +4458,7 @@ async function agRodar(texto, aoPasso) {
       if (out.res && out.res.rows) { tabelas.push(out.res); AG.ultimaTabela = out.res; }
       if (out.cartao) extras.push(out.cartao);
       if (out.pdf && out.pdf.length) extras.push(pdfHtml(out.pdf));
+      if (out.pdfCopia && out.pdfCopia.length) extras.push(pdfHtml(out.pdfCopia));
       if (out.opcoes && out.opcoes.length) {
         extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);
       }
