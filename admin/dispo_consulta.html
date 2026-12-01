@@ -684,6 +684,10 @@ async function loadData(){
         .catch(() => null)
     ]);
     const desm    = desmRes.ok ? await desmRes.json() : {};
+    /* Guardado porque desmarcar usa a acao `save`, que reenvia o
+       arquivo INTEIRO: sem a copia do que ja existe, salvar
+       apagaria todos os outros lotes. */
+    _marcas = desm;
     const pedidos = pedidosRes.ok ? await pedidosRes.json() : [];
     /* Lidos ja na abertura para a aba poder dizer quantos sao antes de
        alguem clicar nela. Sao 135 KB e vao em paralelo. */
@@ -1521,6 +1525,135 @@ function chipOrderStatus(s){
   if(cs==='Cancelado') return `<span class="chip" style="background:#fee2e2;color:#b91c1c;font-size:10px">Cancelado</span>`;
   return `<span class="chip chip-pend" style="font-size:10px">Pendente</span>`;
 }
+/* ── MARCAR E DESMARCAR DESMEMBRAMENTO (01/12/2026) ──────────────────────
+   Ate aqui, mudar a situacao de uma linha so dava pela tela
+   dispo_desm.html, que ele nao usa, ou por linha de comando. Agora sai
+   daqui mesmo, com selecao de varias linhas de uma vez.
+
+   As duas direcoes nao sao simetricas no servidor:
+
+   - MARCAR usa `marcarDesmembrado`, que so ACRESCENTA e por isso nao
+     pede token: o pior que se consegue por ela e marcar algo que nao
+     devia, e isso se desfaz.
+   - DESMARCAR usa `save`, que troca o arquivo inteiro e exige o token de
+     admin. O token nao mora nesta tela: vem da DISPO, que e quem abre
+     esta, pela sessao do navegador. Sem ele o botao aparece desligado e
+     diz por que, em vez de falhar na hora do clique. */
+let _marcas = {};
+const _selLinhas = new Map();   // lineKey -> {lote, situacao, cliente}
+
+function _tokenAdmin(){
+  try { return sessionStorage.getItem('cms_tk') || ''; } catch(_){ return ''; }
+}
+
+function _pintarBarraLinhas(){
+  let barra = document.getElementById('barraLinhas');
+  if(!_selLinhas.size){ if(barra) barra.remove(); return; }
+  if(!barra){
+    barra = document.createElement('div');
+    barra.id = 'barraLinhas';
+    barra.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);'
+      + 'bottom:18px;z-index:60;background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);'
+      + 'border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:10px 14px;'
+      + 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:94vw';
+    document.body.appendChild(barra);
+  }
+  const n = _selLinhas.size;
+  const temToken = !!_tokenAdmin();
+  const aMarcar = [..._selLinhas.values()].filter(v => v.situacao === 'a-fazer').length;
+  const aTirar = n - aMarcar;
+  barra.innerHTML = `
+    <strong style="font-size:13px">${n} linha${n>1?'s':''} selecionada${n>1?'s':''}</strong>
+    <button id="btnMarcarDesm" class="btn" ${aMarcar?'':'disabled'}
+      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer">
+      <i class="fa-solid fa-check"></i> Marcar como desmembrado${aMarcar?` (${aMarcar})`:''}</button>
+    <button id="btnTirarDesm" class="btn" ${(aTirar && temToken)?'':'disabled'}
+      title="${temToken?'':'Abra esta tela pelo botão da DISPO: é de lá que vem a permissão para desmarcar'}"
+      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer">
+      <i class="fa-solid fa-rotate-left"></i> Voltar para A desmembrar${aTirar?` (${aTirar})`:''}</button>
+    <button id="btnLimparSel" style="font-size:12px;border:0;background:none;color:var(--muted);cursor:pointer">limpar</button>`;
+  document.getElementById('btnLimparSel').onclick = () => {
+    _selLinhas.clear();
+    document.querySelectorAll('.chk-linha').forEach(c => { c.checked = false; });
+    _pintarBarraLinhas();
+  };
+  document.getElementById('btnMarcarDesm').onclick = () => _confirmarSituacao('marcar');
+  document.getElementById('btnTirarDesm').onclick = () => _confirmarSituacao('tirar');
+}
+
+/* Pergunta em janela propria - nada de confirm() do navegador. */
+function _confirmarSituacao(acao){
+  const alvos = [..._selLinhas.entries()].filter(([, v]) =>
+    acao === 'marcar' ? v.situacao === 'a-fazer' : v.situacao !== 'a-fazer');
+  if(!alvos.length) return;
+  const titulo = acao === 'marcar' ? 'Marcar como desmembrado' : 'Voltar para A desmembrar';
+  const aviso = acao === 'marcar'
+    ? 'Isto diz que as linhas JA foram digitadas no EBM. Elas somem da fila do robô.'
+    : 'Isto devolve as linhas para a fila. Confira antes que elas não estejam digitadas no EBM — '
+      + 'se estiverem, a próxima rodada vai digitar tudo de novo.';
+  const fundo = document.createElement('div');
+  fundo.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.45);'
+    + 'display:flex;align-items:center;justify-content:center;padding:18px';
+  fundo.innerHTML = `
+    <div style="background:var(--card,#fff);border-radius:16px;max-width:460px;width:100%;
+                padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+      <div style="font-size:16px;font-weight:800;margin-bottom:8px">${titulo}</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:12px">
+        ${alvos.length} linha${alvos.length>1?'s':''}. ${aviso}</div>
+      <div style="max-height:150px;overflow:auto;font-size:12px;color:var(--text);
+                  border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:8px;margin-bottom:14px">
+        ${alvos.map(([, v]) => `<div style="padding:2px 0">lote ${v.lote} · ${v.cliente}</div>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button id="mdCancel" style="padding:8px 14px;border-radius:9px;border:1px solid var(--line,#e2e8f0);
+                background:none;cursor:pointer;font-weight:700">Cancelar</button>
+        <button id="mdOk" style="padding:8px 14px;border-radius:9px;border:0;background:var(--brand,#0f766e);
+                color:#fff;cursor:pointer;font-weight:700">${titulo}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(fundo);
+  fundo.querySelector('#mdCancel').onclick = () => fundo.remove();
+  fundo.querySelector('#mdOk').onclick = async () => {
+    fundo.remove();
+    await _gravarSituacao(acao, alvos);
+  };
+}
+
+async function _gravarSituacao(acao, alvos){
+  try{
+    if(acao === 'marcar'){
+      const linhas = alvos.map(([k, v]) => [String(v.lote), k]);
+      const res = await fetch(WORKER_URL, {
+        method:'PATCH', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ action:'marcarDesmembrado', linhas })
+      });
+      if(!res.ok) throw new Error(await res.text().catch(()=>res.status));
+    } else {
+      const tk = _tokenAdmin();
+      if(!tk) throw new Error('sem permissão: abra esta tela pelo botão da DISPO');
+      const copia = JSON.parse(JSON.stringify(_marcas || {}));
+      for(const [k, v] of alvos){
+        const alvo = copia[`lote:${v.lote}`];
+        if(alvo) delete alvo[k];
+      }
+      const res = await fetch(WORKER_URL, {
+        method:'PATCH',
+        headers:{'Content-Type':'application/json','X-Admin-Token':tk},
+        body: JSON.stringify({ action:'save', data: copia })
+      });
+      if(!res.ok) throw new Error(await res.text().catch(()=>res.status));
+      _marcas = copia;
+    }
+    _selLinhas.clear();
+    showToast(acao === 'marcar' ? 'Marcado.' : 'De volta para A desmembrar.', 'success');
+    _pintarBarraLinhas();
+    await loadData();
+  }catch(err){
+    console.error(err);
+    showToast('Não consegui salvar: ' + (err.message || err), 'error');
+  }
+}
+
 function chipDesmSit(s){
   const v = (s||'').toLowerCase();
   /* "a-fazer" e a linha que TEM pedido e ainda nao tem marca nenhuma: ela
@@ -1640,8 +1773,11 @@ function renderTable(){
       <div class="tr-expand-inner">
         <div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Lojas que receberam ou esperam</div>
         <div style="overflow-x:auto"><table class="sub-table">
-          <thead><tr><th>Cliente</th><th>Prazo</th><th>Campanha</th><th style="text-align:right">Qtde</th><th>Status pedido</th><th>Sit. desm.</th></tr></thead>
+          <thead><tr><th style="width:30px"><input type="checkbox" class="chk-todas-linhas" data-lote="${safeHtml(String(p.num))}" title="Selecionar as linhas deste lote" style="cursor:pointer"></th><th>Cliente</th><th>Prazo</th><th>Campanha</th><th style="text-align:right">Qtde</th><th>Status pedido</th><th>Sit. desm.</th></tr></thead>
           <tbody>${p.lojas.map(l=>`<tr>
+            <td><input type="checkbox" class="chk-linha" data-line="${safeHtml(l.lineKey)}"
+              data-lote="${safeHtml(String(p.num))}" data-sit="${safeHtml(l.situacao)}"
+              data-cli="${safeHtml(l.cliente)}" style="cursor:pointer;width:15px;height:15px"></td>
             <td style="font-weight:700;color:var(--text)">${safeHtml(l.cliente)}</td>
             <td style="color:var(--muted);white-space:nowrap;font-size:11px">${safeHtml(l.prazo)}</td>
             <td style="color:var(--muted);font-size:11px">${safeHtml(l.campanha)}</td>
@@ -1654,6 +1790,28 @@ function renderTable(){
 
     tbody.appendChild(trMain);
     tbody.appendChild(trExp);
+
+    /* Selecao das linhas de dentro: e por elas que se marca ou desmarca
+       o desmembramento. A do lote (.chk-produto) continua servindo ao
+       que ja servia - exportar e as outras acoes do topo. */
+    trExp.querySelectorAll('.chk-linha').forEach(chk=>{
+      chk.addEventListener('change', ev=>{
+        const d = ev.target.dataset;
+        if(ev.target.checked){
+          _selLinhas.set(d.line, { lote:d.lote, situacao:d.sit, cliente:d.cli });
+        } else {
+          _selLinhas.delete(d.line);
+        }
+        _pintarBarraLinhas();
+      });
+    });
+    const todas = trExp.querySelector('.chk-todas-linhas');
+    if(todas) todas.addEventListener('change', ev=>{
+      trExp.querySelectorAll('.chk-linha').forEach(c=>{
+        c.checked = ev.target.checked;
+        c.dispatchEvent(new Event('change'));
+      });
+    });
 
     trMain.querySelector('.chk-produto').addEventListener('change', e=>{
       const chave=e.target.dataset.chave;

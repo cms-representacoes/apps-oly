@@ -1791,6 +1791,12 @@ if(localStorage.getItem('admin_dark') === '1' || localStorage.getItem('dispo_dar
 const WORKER_URL = 'https://repasse-worker-cms.marcosrep-cms.workers.dev';
 // Token de autenticação para writes administrativas no Worker
 const ADMIN_TOKEN = '1b489c97-7bc7-466a-a675-f559e1226371d9bea53d-a920-4059-a31c-6bc0b6d8c4c8';
+/* A tela de Desmembramentos (dispo_consulta.html) precisa do token para
+   DESMARCAR uma linha (a acao `save` troca o arquivo inteiro). Ela e
+   aberta por um link daqui, entao o token viaja pela sessao do navegador
+   em vez de ser copiado para mais um arquivo de um repositorio publico. */
+try { sessionStorage.setItem('cms_tk', ADMIN_TOKEN); } catch(_){}
+
 // Wrapper que adiciona automaticamente o X-Admin-Token nas chamadas
 function workerFetch(opts = {}){
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
@@ -7213,6 +7219,11 @@ function openDesmModal(row){
   sessionStorage.setItem('desm_linhas', JSON.stringify(linhas));
   sessionStorage.setItem('desm_key', desmKey(row));
   sessionStorage.setItem('desm_desmembramentos', JSON.stringify(STATE.desmembramentos));
+  /* A tela de desmembramento precisa do token para salvar (a acao
+     `save` troca o lote inteiro). Ele viaja pela sessao do navegador
+     em vez de ser copiado para la: segredo repetido em arquivo e
+     segredo esquecido em arquivo. */
+  sessionStorage.setItem('desm_tk', ADMIN_TOKEN);
   window.location.replace('./dispo_desm.html');
 }
 

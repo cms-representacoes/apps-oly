@@ -200,6 +200,13 @@ if(localStorage.getItem('admin_dark') === '1' || localStorage.getItem('dispo_dar
 
 const WORKER_URL = 'https://repasse-worker-cms.marcosrep-cms.workers.dev';
 
+/* A acao `save` troca o lote inteiro e exige o token de admin. Esta tela
+   nasceu sem ele e o Salvar falhava - descoberto em 01/12/2026, quando
+   foi preciso devolver duas linhas do lote 563 para "Pendente" e nao
+   havia caminho pela tela. O token vem da DISPO, que a abriu, pela
+   sessao do navegador; nao fica escrito aqui. */
+const ADMIN_TOKEN = sessionStorage.getItem('desm_tk') || '';
+
 // ── AUTH GUARD (SSO do Portal — mesmo padrão do index.html) ───────────────────
 function getPortalSession(){
   try{
@@ -383,12 +390,19 @@ async function salvar(){
     selects.forEach(sel => { saved[sel.dataset.lineKey] = sel.value; });
     desmembramentos[desmKey] = saved;
 
+    const cab = { 'Content-Type': 'application/json' };
+    if(ADMIN_TOKEN) cab['X-Admin-Token'] = ADMIN_TOKEN;
     const res = await fetch(WORKER_URL, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH', headers: cab,
       body: JSON.stringify({ action: 'save', data: desmembramentos })
     });
-    if(!res.ok) throw new Error(`Worker PATCH falhou (${res.status})`);
+    /* O Worker explica a recusa no corpo; sem ler, "falhou (401)" e tudo
+       o que sobra para quem esta na tela. */
+    if(!res.ok){
+      let detalhe = '';
+      try { detalhe = (await res.text()).slice(0, 200); } catch(_){}
+      throw new Error(`Worker PATCH falhou (${res.status})${detalhe ? ' - ' + detalhe : ''}`);
+    }
     const result = await res.json();
     if(!result.success) throw new Error(result.error || 'Erro ao salvar');
 
