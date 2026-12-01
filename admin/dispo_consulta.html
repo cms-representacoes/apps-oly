@@ -1543,7 +1543,12 @@ let _marcas = {};
 const _selLinhas = new Map();   // lineKey -> {lote, situacao, cliente}
 
 function _tokenAdmin(){
-  try { return sessionStorage.getItem('cms_tk') || ''; } catch(_){ return ''; }
+  /* sessionStorage morre ao fechar a aba e nao atravessa uma aba aberta
+     direto no endereco. O localStorage faz uma visita a DISPO valer para
+     sempre naquele navegador - que e o que ele espera de uma tela que
+     vive aberta o dia inteiro. */
+  try { return localStorage.getItem('cms_tk')
+             || sessionStorage.getItem('cms_tk') || ''; } catch(_){ return ''; }
 }
 
 function _pintarBarraLinhas(){
@@ -1567,9 +1572,9 @@ function _pintarBarraLinhas(){
     <button id="btnMarcarDesm" class="btn" ${aMarcar?'':'disabled'}
       style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer">
       <i class="fa-solid fa-check"></i> Marcar como desmembrado${aMarcar?` (${aMarcar})`:''}</button>
-    <button id="btnTirarDesm" class="btn" ${(aTirar && temToken)?'':'disabled'}
-      title="${temToken?'':'Abra esta tela pelo botão da DISPO: é de lá que vem a permissão para desmarcar'}"
-      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer">
+    <button id="btnTirarDesm" class="btn"
+      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer${
+        (aTirar && temToken) ? '' : ';opacity:.55'}">
       <i class="fa-solid fa-rotate-left"></i> Voltar para A desmembrar${aTirar?` (${aTirar})`:''}</button>
     <button id="btnLimparSel" style="font-size:12px;border:0;background:none;color:var(--muted);cursor:pointer">limpar</button>`;
   document.getElementById('btnLimparSel').onclick = () => {
@@ -1585,14 +1590,26 @@ function _pintarBarraLinhas(){
 function _confirmarSituacao(acao){
   const alvos = [..._selLinhas.entries()].filter(([, v]) =>
     acao === 'marcar' ? v.situacao === 'a-fazer' : v.situacao !== 'a-fazer');
-  if(!alvos.length) return;
+  /* Um botao que nao faz nada e pior do que um botao que recusa: quem
+     clica fica sem saber se o sistema travou ou se entendeu errado. */
+  if(!alvos.length){
+    showToast(acao === 'marcar'
+      ? 'As linhas selecionadas já estão como desmembradas.'
+      : 'As linhas selecionadas já estão em "A desmembrar".', 'info');
+    return;
+  }
+  if(acao === 'tirar' && !_tokenAdmin()){
+    showToast('Para desmarcar, abra esta tela uma vez pelo botão de '
+      + 'Desmembramentos dentro da DISPO: é de lá que vem a permissão.', 'error');
+    return;
+  }
   const titulo = acao === 'marcar' ? 'Marcar como desmembrado' : 'Voltar para A desmembrar';
   const aviso = acao === 'marcar'
     ? 'Isto diz que as linhas JA foram digitadas no EBM. Elas somem da fila do robô.'
     : 'Isto devolve as linhas para a fila. Confira antes que elas não estejam digitadas no EBM — '
       + 'se estiverem, a próxima rodada vai digitar tudo de novo.';
   const fundo = document.createElement('div');
-  fundo.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.45);'
+  fundo.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);'
     + 'display:flex;align-items:center;justify-content:center;padding:18px';
   fundo.innerHTML = `
     <div style="background:var(--card,#fff);border-radius:16px;max-width:460px;width:100%;
