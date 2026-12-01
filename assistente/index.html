@@ -3567,6 +3567,26 @@ function detBlocos(g) {
   if (Array.isArray(g.blocos)) return g.blocos.filter(b => b && Array.isArray(b.cab) && Array.isArray(b.l));
   return Array.isArray(g.cab) && Array.isArray(g.l) ? [{ cab: g.cab, l: g.l }] : [];
 }
+/* A carteira por item, que a grade não tem. O relatório do EBM imprime o
+   que falta faturar; a grade guarda o que foi encomendado. Num pedido já
+   faturado o EBM mostra Saldo 0, e repetir a encomenda ali seria mentir no
+   papel. Veio da Detalhada em 01/12/2026, que fez isso primeiro. */
+let _detCart = null;
+function detCarteira() {
+  if (_detCart) return _detCart;
+  const cart = new Map();     // gci|artigo|COR -> pares em carteira
+  for (const r of APP.L || []) {
+    const ref = APP.dic.ref[r[C.REF]];
+    if (!ref) continue;
+    const gci = String(r[C.GCI] || '').trim();
+    if (!gci) continue;
+    const k = `${gci}|${ref[0]}|${String(APP.dic.cor[r[C.COR]] || '').toUpperCase()}`;
+    cart.set(k, (cart.get(k) || 0) + (Number(r[C.CART]) || 0));
+  }
+  _detCart = cart;
+  return cart;
+}
+
 async function detalhesBase() {
   if (DET.idx && Date.now() - DET.em < 10 * 60000) return DET.idx;
   if (DET.carregando) return DET.carregando;
@@ -3589,8 +3609,13 @@ async function detalhesBase() {
           for (const c of DET_CAB) { const x = v(c); if (detVazio(P.cab[c]) && !detVazio(x)) P.cab[c] = x; }
           const k = [v('Artigo'), v('Cor'), v('grade'), v('Faixa')].map(x => String(x ?? '').trim()).join('|');
           if (P.fam !== fam && P.itens.has(k)) continue;
-          const it = P.itens.get(k) || { artigo: String(v('Artigo') ?? '').trim(), desc: String(v('descrição') ?? '').trim(), cor: String(v('Cor') ?? '').trim(),
-            grade: String(v('grade') ?? '').trim(), faixa: String(v('Faixa') ?? '').trim(), preco: Number(v('Preço')) || 0, prev: v('Prev.fat.'), tam: {}, pares: 0, total: 0 };
+          const _cor = String(v('Cor') ?? '').trim();
+          const _art = String(v('Artigo') ?? '').trim();
+          const it = P.itens.get(k) || { artigo: _art, desc: String(v('descrição') ?? '').trim(), cor: _cor,
+            grade: String(v('grade') ?? '').trim(), faixa: String(v('Faixa') ?? '').trim(), preco: Number(v('Preço')) || 0, prev: v('Prev.fat.'), tam: {}, pares: 0, total: 0,
+            // null = a base não conhece o item (pedido que já saiu da Detalhada)
+            saldo: detCarteira().has(`${gci}|${_art}|${_cor.toUpperCase()}`)
+              ? detCarteira().get(`${gci}|${_art}|${_cor.toUpperCase()}`) : null };
           for (const [t, i] of tams) { const q = Number(l[i]) || 0; if (q) it.tam[t] = (it.tam[t] || 0) + q; }
           it.pares += Number(v('Total de pares')) || 0;
           it.total += Number(v('Total Preço')) || 0;
@@ -4186,7 +4211,7 @@ async function pdfCopiaPedido(gcis, nomeArq, diz) {
     T('% Desc', 127, yh - 2.2, { b: true, s: 5.6 }); T('Coleção', 126.6, yh, { b: true, s: 5.6 }); T('% Desc', 139.5, yh - 2.2, { b: true, s: 5.6 }); T('Campanha', 138.6, yh, { b: true, s: 5.6 });
     T('Total', MR, yh, { b: true, s: 5.6, r: true });
     L(ML, 60.3, MR, 60.3, 0.2);
-    let y = 64, item = 0, totEnc = 0, totPreco = 0;
+    let y = 64, item = 0, totEnc = 0, totPreco = 0, totSaldo = 0;
     const marca = /UA|UNDER/i.test(v('Marca')) ? 'UNDER ARMOUR' : 'OLYMPIKUS';
     for (const it of P.itens.values()) {
       if (y > 178) { doc.addPage(); T('Itens do Pedido (continuação)', ML, 12, { b: true, s: 10.5 }); y = 18; }
@@ -4202,7 +4227,16 @@ async function pdfCopiaPedido(gcis, nomeArq, diz) {
       tams.forEach((t, i) => T(t, xs[i], y, { s: 6, r: true }));
       const rotX = 140.8, linhaFim = MR;
       const ys = [y + 3.4, y + 7, y + 10.4];
-      [['Encomendada', t => it.tam[t], it.pares], ['Preço', () => detNum(it.preco), detNum(it.total)], ['Saldo', t => it.tam[t], it.pares]].forEach(([rot, f, tot], i) => {
+      /* O saldo: igual à encomenda enquanto nada foi faturado, zerado
+         quando tudo saiu. Faturamento PARCIAL a base só sabe no total, não
+         por tamanho - então o total vai certo e os tamanhos ficam em
+         branco. Melhor um espaço vazio do que um número inventado. */
+      const temSaldo = it.saldo != null;
+      const saldoTot = temSaldo ? it.saldo : it.pares;
+      const saldoCheio = !temSaldo || it.saldo >= it.pares;
+      const saldoZero = temSaldo && it.saldo <= 0;
+      const porTamanho = t => (saldoCheio ? it.tam[t] : saldoZero ? 0 : '');
+      [['Encomendada', t => it.tam[t], it.pares], ['Preço', () => detNum(it.preco), detNum(it.total)], ['Saldo', porTamanho, saldoTot]].forEach(([rot, f, tot], i) => {
         T(rot, rotX, ys[i], { s: 6 });
         tams.forEach((t, j) => T(f(t), xs[j], ys[i], { s: 6, r: true }));
         T(typeof tot === 'number' ? fmt(tot).replace(/\./g, ',') : tot, linhaFim, ys[i], { s: 6, r: true });
@@ -4210,12 +4244,13 @@ async function pdfCopiaPedido(gcis, nomeArq, diz) {
       });
       if (foto.url) { const k = Math.min(18 / foto.w, 8.5 / foto.h); doc.addImage(foto.url, 'JPEG', 76.5 + (18 - foto.w * k) / 2, y + 2 + (8.5 - foto.h * k) / 2, foto.w * k, foto.h * k); }
       totEnc += it.pares; totPreco += it.total;
+      totSaldo += (it.saldo != null ? it.saldo : it.pares);
       y += 14.5;
       L(ML, y - 2.6, MR, y - 2.6, 0.2);
     }
     // Observação e totais.
     T('Observação :', ML, y + 1, { s: 6 });
-    [['Total Encomendada', fmt(totEnc).replace(/\./g, ',')], ['Total Preço', detNum(totPreco)], ['Total Saldo', fmt(totEnc).replace(/\./g, ',')]].forEach(([rot, val], i) => {
+    [['Total Encomendada', fmt(totEnc).replace(/\./g, ',')], ['Total Preço', detNum(totPreco)], ['Total Saldo', fmt(totSaldo).replace(/\./g, ',')]].forEach(([rot, val], i) => {
       T(rot, 247.5, y + 1 + i * 3, { s: 6 }); T(val, MR, y + 1 + i * 3, { s: 6, r: true });
     });
     // Notas fiscais (o que a base tem desse GCI) e anulações (sem dado: só o cabeçalho, como no sistema).
@@ -5287,6 +5322,10 @@ async function iniciar() {
   carregando.closest('.msg').remove();
   if (!base) { addMsg('ia', '<span class="aviso">Não foi possível carregar a base. Tente abrir de novo em instantes.</span>'); return; }
   APP.base = base; APP.dic = base.dic; APP.L = base.l;
+  // A carteira por item é montada DESTA base: trocou a base, ela cai.
+  // Montada antes dela chegar, ficaria vazia e o saldo do PDF voltaria a
+  // ser a encomenda sem ninguém notar.
+  _detCart = null;
   APP.catPronto = carregarCatalogo().catch(() => {}).then(olharRobo);
 
   if (APP.veTudo) {
