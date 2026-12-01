@@ -214,6 +214,32 @@
     .table-wrap tbody td{ text-align:center !important; vertical-align:middle !important; }
     .table-wrap tbody td .btn-group{ justify-content:center; }
 
+    /* GCI e EBM na mesma celula ------------------------------------
+       O Chris pediu o EBM a vista (01/12/2026). Ele cabe embaixo do GCI
+       sem crescer a linha, mas dois numeros empilhados de 7 e 8 digitos
+       nao dizem qual e qual - por isso cada um leva sua etiqueta, com
+       largura fixa para os numeros alinharem entre si. A celula e
+       inline-flex porque o td desta tabela centraliza tudo: assim o
+       bloco fica centrado e o conteudo dele, alinhado a esquerda. */
+    /* Nome do produto em cima, selos embaixo. Inline-flex pelo mesmo
+       motivo da celula de IDs: o td centraliza, e assim o bloco fica
+       centrado com o conteudo alinhado a esquerda. */
+    .cel-prod{ display:inline-flex; flex-direction:column; gap:0;
+      align-items:center; text-align:center; line-height:1.25; }
+    .cel-prod .prod-selos{ display:flex; gap:4px; flex-wrap:wrap; }
+    /* Os selos nasceram para ficar ao lado do nome e trazem margem a
+       esquerda; embaixo, ela desalinharia do nome. */
+    .cel-prod .prod-selos > *{ margin-left:0; }
+    .cel-ids{ display:inline-flex; flex-direction:column; gap:1px; text-align:left; }
+    .cel-ids .id-par{ display:flex; align-items:baseline; gap:5px; }
+    .cel-ids .id-tag{ flex:0 0 22px; font-size:9px; font-weight:800;
+      letter-spacing:.06em; color:#94a3b8; }
+    .cel-ids .id-num{ font-size:12px; font-weight:800;
+      font-variant-numeric:tabular-nums; color:var(--brand); }
+    .cel-ids .id-ebm{ font-size:11.5px; font-weight:700; color:#64748b; }
+    .dark .cel-ids .id-tag{ color:#64748b; }
+    .dark .cel-ids .id-ebm{ color:#94a3b8; }
+
     /* funil do mês no cabeçalho da coluna Prev. Fat */
     .th-filtro{
       margin-left:6px; border:none; background:transparent; cursor:pointer;
@@ -1364,11 +1390,11 @@
               <span class="k"><span class="l">Real</span><span class="v real" id="kpiSaldoReal">—</span></span>
             </div>
             <div class="hdr-busca flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2"
-              title="Buscar por Nº, GCI, código, produto ou cor">
+              title="Buscar por Nº, GCI, EBM, código, produto ou cor">
               <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
               <input id="dispoSearch"
                 class="focus-ring w-full bg-transparent text-sm outline-none"
-                placeholder="Buscar Nº, GCI, produto ou cor" />
+                placeholder="Buscar Nº, GCI, EBM, produto ou cor" />
               <button id="btnClearSearchDispo" class="focus-ring hidden text-slate-400 hover:text-slate-600" title="Limpar a busca (Esc)">
                 <i class="fa-solid fa-xmark text-xs"></i>
               </button>
@@ -2145,9 +2171,10 @@ function seloDesmembrado(row){
      com linha esperando, e de linhas. A unidade vai escrita no selo - "3/9"
      sozinho nao diz se sao linhas ou pares. */
   const porPar = sobra > 0 && feitos > 0;
-  const rotulo = porPar
-    ? `parcial ${formatInt(feitos)}/${formatInt(feitos + sobra)} pares`
-    : `parcial ${c.prontas}/${c.total} linhas`;
+  /* O selo diz so "parcial" desde 01/12/2026: a contagem dentro dele
+     esticava a coluna Produto. O numero nao se perdeu - esta na dica,
+     que ja existia e agora e a unica a carrega-lo. */
+  const rotulo = 'parcial';
   const dica = porPar
     ? `${formatInt(feitos)} dos ${formatInt(feitos + sobra)} pares ja foram para o EBM; `
       + `sobram ${formatInt(sobra)} para distribuir`
@@ -2297,9 +2324,25 @@ async function loadDispo(){
 /* O texto que a busca varre. Era remontado e passado para minúsculas a cada
    tecla, para cada uma das 955 linhas. Agora fica guardado na linha, feito
    uma vez em computeAllRows. */
+/* A celula que mostra os dois numeros do lote, um sobre o outro.
+   O EBM so entra quando existe: hoje os 1.008 lotes tem, mas um
+   importado torto nao deve exibir etiqueta sobre o vazio. */
+function celulaIds(row){
+  const gci = safeHtml(row.gci || row.codigo || '—');
+  const ebm = String(row.ebm || '').trim();
+  return '<div class="cel-ids">'
+    + '<div class="id-par"><span class="id-tag">GCI</span>'
+    + '<span class="id-num">' + gci + '</span></div>'
+    + (ebm
+        ? '<div class="id-par"><span class="id-tag">EBM</span>'
+          + '<span class="id-num id-ebm">' + safeHtml(ebm) + '</span></div>'
+        : '')
+    + '</div>';
+}
+
 function textoDaLinha(row){
   if(row._txt != null) return row._txt;
-  return `${row.num} ${row.gci} ${row.codigo} ${row.produto} ${row.cor} ${row.origem || ''} ${row.origemNome || ''}`.toLowerCase();
+  return `${row.num} ${row.gci} ${row.ebm || ''} ${row.codigo} ${row.produto} ${row.cor} ${row.origem || ''} ${row.origemNome || ''}`.toLowerCase();
 }
 
 // Mês da Prev. Fat. no formato AAAA-MM, para filtrar e agrupar.
@@ -5177,14 +5220,189 @@ function gradeDaCaixa(item){
   return { grade:g, porCaixa: porCaixa || Object.values(g).reduce((a, b) => a + b, 0) };
 }
 
+/* ── ATALHO PELA GRADE DA DETALHADA ───────────────────────────────────────
+   Até 01/12/2026, criar um lote a partir de uma oferta queria dizer abrir o
+   EBM pela extensão, esperar o relatório e ler a planilha — perto de um
+   minuto, com a janela do EBM trabalhando minimizada. Desde que o robô da
+   Detalhada publica a grade todo dia (CMS_GRADE_EBM.py, Etapa 6), tudo o que
+   aquela planilha trazia já está no grade-geral.json: artigo, cor, faixa, os
+   dígitos da caixa e até o cabeçalho da encomenda (cliente, EBM, prev. fat.,
+   condição de pagamento).
+
+   O caminho do EBM continua inteiro, como rede: ele é quem responde quando a
+   grade não tem o item. Isso acontece em três casos, e todos caem para lá
+   sozinhos:
+     · encomenda fora do corte da grade (hoje, anterior a 2027);
+     · item com DUAS faixas na mesma encomenda - aí não há uma caixa só, e
+       adivinhar qual vale seria pior que esperar o EBM;
+     · oferta com mais de um artigo - os pares ofertados vêm somados e não
+       dá para repartir entre eles sem o saldo de cada um.
+
+   O que a grade NÃO tem é o saldo: ela guarda o que foi encomendado. O saldo
+   vem da própria oferta (`o.pares`), que é o número que o diretor mandou. */
+
+let _gradePub = null;        // { corre, geral } como o Worker devolve
+let _gradeIdxPub = null;     // Map 'gci|artigo|COR' -> { cab, linhas:[] }
+
+function blocosDaGrade(g){
+  if(!g) return [];
+  if(Array.isArray(g.blocos)) return g.blocos;          // grade-geral
+  if(g.cab && Array.isArray(g.l)) return [g];           // grade-corre
+  return [];
+}
+
+async function carregarGradePublicada(){
+  if(_gradePub) return _gradePub;
+  const pega = async (action, extra) => {
+    const r = await workerFetch({ method:'PATCH', headers:{'Content-Type':'application/json'},
+                                  body: JSON.stringify({ action, ...(extra || {}) }) });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  };
+  /* A CORRE responde pelas ações antigas e a GERAL pelas novas - mesma
+     divisão que a Detalhada faz (ver acoesDaFamilia lá). Uma falhar não
+     impede a outra: o item pode estar na que veio. */
+  const [corre, geral] = await Promise.all([
+    pega('getGradeCorre').catch(() => null),
+    pega('getGrade', { familia:'geral' }).catch(() => null),
+  ]);
+  if(!corre && !geral) throw new Error('Não consegui ler a grade publicada.');
+  _gradePub = { corre, geral };
+  _gradeIdxPub = null;
+  return _gradePub;
+}
+
+function indiceGradePub(){
+  if(_gradeIdxPub) return _gradeIdxPub;
+  const idx = new Map();
+  for(const g of [_gradePub && _gradePub.corre, _gradePub && _gradePub.geral]){
+    for(const b of blocosDaGrade(g)){
+      const cab = b.cab || [];
+      const iGci = cab.indexOf('Enc.GCI');
+      const iArt = cab.indexOf('Artigo');
+      const iCor = cab.indexOf('Cor');
+      if(iGci < 0 || iArt < 0 || iCor < 0) continue;
+      for(const l of (b.l || [])){
+        const chave = [l[iGci], l[iArt], String(l[iCor] == null ? '' : l[iCor]).toUpperCase()]
+          .map(x => String(x == null ? '' : x).trim()).join('|');
+        if(chave.startsWith('|')) continue;
+        if(!idx.has(chave)) idx.set(chave, { cab, linhas:[] });
+        idx.get(chave).linhas.push(l);
+      }
+    }
+  }
+  _gradeIdxPub = idx;
+  return idx;
+}
+
+/* "37-42" vira ['37'...'42']. Faixa pareada ("33/34") precisa da escala de
+   pareados, que mora na Detalhada e não aqui: nesse caso devolve vazio e o
+   item vai para o EBM. */
+function tamanhosDaFaixa(faixa){
+  const f = String(faixa == null ? '' : faixa).trim();
+  if(!f || f.includes('/')) return [];
+  const m = /^(\d+)\D+(\d+)$/.exec(f);
+  if(!m) return [];
+  const ini = Number(m[1]), fim = Number(m[2]);
+  if(!(fim >= ini) || fim - ini > 30) return [];
+  const out = [];
+  for(let t = ini; t <= fim; t++) out.push(String(t));
+  return out;
+}
+
+/** A encomenda montada a partir da grade publicada, no mesmo formato que
+ *  `lerEncomendaEbm` devolve. Null quando a grade não serve. */
+function encomendaDaGradePub(gci, ref, cor, paresOfertados){
+  const idx = indiceGradePub();
+  const chave = [String(gci || '').trim(), String(ref || '').trim(),
+                 String(cor || '').trim().toUpperCase()].join('|');
+  const reg = idx.get(chave);
+  if(!reg) return null;
+  if(reg.linhas.length !== 1) return null;        // duas faixas: o EBM decide
+
+  const cab = reg.cab, l = reg.linhas[0];
+  const v = (nome) => { const i = cab.indexOf(nome);
+                        return i < 0 ? '' : String(l[i] == null ? '' : l[i]).trim(); };
+
+  const faixa = v('Faixa');
+  const tamanhos = tamanhosDaFaixa(faixa);
+  const digitos = v('grade');
+  if(!tamanhos.length || !/^\d+$/.test(digitos)) return null;
+  const usados = digitos.slice(0, tamanhos.length);
+  // Dígito diferente de zero sobrando quer dizer que a faixa e a grade não
+  // são da mesma linha - mesma conferência que a Detalhada faz.
+  if(digitos.length > usados.length && /[^0]/.test(digitos.slice(usados.length))) return null;
+  const porCaixa = usados.split('').reduce((s, d) => s + Number(d), 0);
+  if(!porCaixa) return null;
+
+  const encomendada = {};
+  let soma = 0;
+  for(const t of tamanhos){
+    const i = cab.indexOf(t);
+    const q = i < 0 ? 0 : Number(l[i]) || 0;
+    encomendada[t] = q;
+    soma += q;
+  }
+  const totalEnc = Number(v('Total de pares')) || soma;
+
+  const item = {
+    n: '', familia: '',
+    artigo: v('Artigo'), descricao: v('descrição'), cor: v('Cor'),
+    grade: usados + ' = ' + porCaixa, faixa,
+    tamanhos, encomendada, saldo: {},
+    totalEncomendada: totalEnc,
+    // A grade não sabe o que já foi faturado; quem sabe é a oferta.
+    totalSaldo: Number(paresOfertados || 0),
+  };
+
+  return {
+    gci: v('Enc.GCI') || String(gci || ''), ebm: v('Enc.EBM'), tipo: v('Tp.Enc.'),
+    empresa: v('Empresa'),
+    cliente: { codigo: v('Cliente'), nome: v('Razão Social') || v('Razão') },
+    preposto: { codigo:'', nome: v('Preposto') },
+    campanha: v('Campanha Comercial'), condPag: v('Cond. Pag'),
+    prazo: v('Prazo'), prevFat: v('Prev.fat.'), tabela: v('Tabela Preço'),
+    itens: [item],
+    daGrade: true,
+  };
+}
+
+/** Tenta montar o lote sem o EBM. True quando conseguiu. */
+async function tentarPelaGrade(o){
+  if(Number(o.itens || 1) > 1) return false;   // pares vêm somados
+  pintarLote(`<div style="padding:26px;text-align:center">
+    <i class="fa-solid fa-table-cells" style="color:#0d9488;font-size:22px"></i>
+    <div style="font-weight:800;margin-top:10px;color:var(--text);font-size:13.5px">Lendo a grade da Detalhada…</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:5px">Sem abrir o EBM</div></div>`);
+  await carregarGradePublicada();
+  const e = encomendaDaGradePub(o.gci, o.ref, o.cor, o.pares);
+  if(!e) return false;
+  const L = _loteEmCurso;
+  if(!L) return false;
+  L.encomenda = e;
+  L.escolhidos = new Set([0]);
+  renderLote();
+  return true;
+}
+
 let _loteEmCurso = null;   // { oferta, encomenda, escolhidos:Set }
 
-async function criarLoteDaOferta(i){
+async function criarLoteDaOferta(i, forcarEbm){
   const o = _ofertas[i];
   if(!o) return;
   if(_buscaEbm){ showToast('Já estou buscando uma encomenda; espere terminar.', 'info'); return; }
-  _loteEmCurso = { oferta:o, encomenda:null, escolhidos:new Set() };
+  _loteEmCurso = { oferta:o, encomenda:null, escolhidos:new Set(), indice:i };
   abrirLoteModal();
+
+  /* Primeiro a grade que o robo publica todo dia; o EBM so se ela nao
+     tiver o item. Falha aqui nao interrompe nada: cai para o EBM, que
+     e o caminho que sempre funcionou. */
+  try{
+    if(!forcarEbm && await tentarPelaGrade(o)) return;
+  }catch(err){
+    console.warn('Grade publicada nao serviu; indo pelo EBM.', err);
+  }
+
   comecarPassos();
   try{
     const r = await buscarEncomendaNoEbm(o.gci, o.origemNome);
@@ -5320,13 +5538,28 @@ function renderLote(){
     </label>`;
   }).join('');
 
+  /* Veio da grade: a tela mostra o artigo ofertado e mais nada. Quem
+     precisar dos outros artigos da mesma encomenda - ou do saldo real de
+     cada um - pede o EBM aqui, e o fluxo volta a ser o de antes. */
+  const convite = e.daGrade
+    ? `<div style="margin-top:12px;border:1px dashed var(--line);border-radius:14px;padding:11px 13px;
+         display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+         <span style="font-size:11.5px;color:var(--muted);font-weight:600;flex:1;min-width:180px">
+           Lido da grade da Detalhada, sem abrir o EBM. Os outros artigos desta encomenda nao estao aqui.</span>
+         <button onclick="criarLoteDaOferta(${Number(L.indice)}, true)"
+           style="border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;
+                  padding:8px 15px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap">
+           Ver a encomenda inteira</button>
+       </div>`
+    : '';
+
   const n = L.escolhidos.size;
   const pares = [...L.escolhidos].reduce((t, k) => t + e.itens[k].totalSaldo, 0);
   const aviso = (n === 1 && pares !== o.pares)
     ? `<div style="font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 11px;margin-bottom:10px">
          A Detalhada ofertou ${formatInt(o.pares)} pares e o EBM mostra ${formatInt(pares)} de saldo. O lote nasce com o saldo.</div>` : '';
 
-  pintarLote(cab + `<div style="display:flex;flex-direction:column;gap:9px">${linhas}</div>` +
+  pintarLote(cab + `<div style="display:flex;flex-direction:column;gap:9px">${linhas}</div>` + convite +
     `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:13px">${aviso}
       <div style="display:flex;align-items:center;gap:10px">
         <span style="font-size:12.5px;font-weight:700;color:var(--muted)">
@@ -6606,7 +6839,7 @@ function computeAllRows(){
     return { ...row, pendente, aprovado, saldoReal, situacao,
              // a origem entra na busca: procurar por "AZTECA" tem de
              // trazer os lotes que vieram de lá, pelo nome ou pelo código
-             _txt: `${row.num} ${row.gci} ${row.codigo} ${row.produto} ${row.cor} ${row.origem || ''} ${row.origemNome || ''}`.toLowerCase() };
+             _txt: `${row.num} ${row.gci} ${row.ebm || ''} ${row.codigo} ${row.produto} ${row.cor} ${row.origem || ''} ${row.origemNome || ''}`.toLowerCase() };
   });
 
   /* ── a antecipação, por índice em vez de varredura ──────────────────
@@ -6782,6 +7015,11 @@ function renderDispo(){
     const desmBadge = isTotal
       ? '<span class="badge-total ml-1">Total</span>'
       : isParcial ? '<span class="badge-parcial ml-1">Parcial</span>' : '';
+    /* Os selos descem para baixo do nome (01/12/2026): o nome ganha a
+       linha inteira e um produto de nome comprido para de empurrar o
+       selo. Nao custa altura - a linha ja tem duas por causa do
+       GCI/EBM empilhados na coluna ao lado. */
+    const selosProduto = desmBadge + seloDesmembrado(row);
 
     /* De onde o lote veio: o cliente que abriu mão da encomenda. Nos
        repasses do Chris isso vinha só na planilha dele e se perdia na
@@ -6806,11 +7044,15 @@ function renderDispo(){
       <tr class="${rowClass}${cancPares ? (Number(row.saldo||0) <= 0 ? ' linha-cancelada' : ' linha-canc-parcial') : ''}">
         <td class="td-chk" style="text-align:center"><input type="checkbox" class="dispo-chk" data-num="${safeHtml(String(row.num||''))}" ${_dispoSelecionados.has(String(row.num||'')) ? 'checked' : ''}></td>
         <td class="tabular-nums font-semibold text-slate-400 text-[11px]">${safeHtml(row.num||'—')}</td>
-        <td class="font-extrabold tabular-nums text-[var(--brand)] text-xs">${safeHtml(row.gci||row.codigo||'—')}</td>
+        <td>${celulaIds(row)}</td>
         <td>
-          <span class="font-extrabold text-slate-800">${safeHtml(row.produto)}</span>
-          <span class="text-xs text-slate-400 font-semibold ml-1">${safeHtml(row.codigo||'')}</span>
-          ${desmBadge}${seloDesmembrado(row)}
+          ${/* A referencia saiu daqui em 01/12/2026 - ele achou que polui a
+                coluna. Continua na BUSCA (ver textoDaLinha) e no menu da
+                linha, so nao e mais impressa ao lado do nome. */ ''}
+          <div class="cel-prod">
+            <span class="font-extrabold text-slate-800">${safeHtml(row.produto)}</span>
+            ${selosProduto ? `<div class="prod-selos">${selosProduto}</div>` : ''}
+          </div>
         </td>
         <td class="text-slate-500 font-semibold">${safeHtml(row.cor)}</td>
         <td class="col-origem" title="${safeHtml(tituloOrigem)}">${origemCel}</td>
