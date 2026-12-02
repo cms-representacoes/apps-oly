@@ -1567,15 +1567,25 @@ function _pintarBarraLinhas(){
   const temToken = !!_tokenAdmin();
   const aMarcar = [..._selLinhas.values()].filter(v => v.situacao === 'a-fazer').length;
   const aTirar = n - aMarcar;
+  /* O numero vai SEMPRE nos dois botoes, inclusive zero: foi preciso
+     clicar para descobrir que nao havia o que desmarcar, e isso parecia
+     a tela travada. O estado tem de estar na barra, nao no clique. */
+  const aviso = !aTirar && aMarcar
+    ? 'as selecionadas ainda não foram desmembradas'
+    : (!aMarcar && aTirar ? 'as selecionadas já estão desmembradas'
+       : (aTirar && !temToken
+          ? 'para desmarcar, abra esta tela pelo botão da DISPO' : ''));
   barra.innerHTML = `
     <strong style="font-size:13px">${n} linha${n>1?'s':''} selecionada${n>1?'s':''}</strong>
-    <button id="btnMarcarDesm" class="btn" ${aMarcar?'':'disabled'}
-      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer">
-      <i class="fa-solid fa-check"></i> Marcar como desmembrado${aMarcar?` (${aMarcar})`:''}</button>
+    <button id="btnMarcarDesm" class="btn"
+      style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer${
+        aMarcar ? '' : ';opacity:.55'}">
+      <i class="fa-solid fa-check"></i> Marcar como desmembrado (${aMarcar})</button>
     <button id="btnTirarDesm" class="btn"
       style="font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer${
         (aTirar && temToken) ? '' : ';opacity:.55'}">
-      <i class="fa-solid fa-rotate-left"></i> Voltar para A desmembrar${aTirar?` (${aTirar})`:''}</button>
+      <i class="fa-solid fa-rotate-left"></i> Voltar para A desmembrar (${aTirar})</button>
+    ${aviso ? `<span style="font-size:11.5px;color:var(--muted)">${aviso}</span>` : ''}
     <button id="btnLimparSel" style="font-size:12px;border:0;background:none;color:var(--muted);cursor:pointer">limpar</button>`;
   document.getElementById('btnLimparSel').onclick = () => {
     _selLinhas.clear();
