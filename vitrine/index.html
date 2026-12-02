@@ -4359,10 +4359,27 @@ const SVG_CORACAO = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"
    ler ao lado de Nov e Dez. Faturar agora é faturar neste mês, então o
    estoque passa a contar no mês corrente e o filtro fica só com meses. */
 const MES_PRONTA = mesDaData(`01/${String(new Date().getMonth() + 1).padStart(2, '0')}/2026`);
-// O rótulo é a chave do filtro: mesma tabela com MKP diferente é campanha
-// diferente na prática, porque muda o custo.
-const rotuloCampanha = c =>
-  String(c.codigoTabela || '') + (c.mkp ? ' · MKP ' + c.mkp : '');
+/* O rótulo é a chave do filtro, e a chave é só a tabela. Até 02/12/2026 era
+   "tabela · MKP", e a ação do 1º TRI/27 (E4879, um MKP por artigo) virava
+   oito linhas iguais no filtro: para pegar a tabela inteira o vendedor tinha
+   de marcar uma por uma. O MKP de cada produto continua no card; no filtro
+   ele aparece como faixa, ao lado da tabela (mkpDaTabela). */
+const rotuloCampanha = c => String(c.codigoTabela || '').trim().toUpperCase();
+// "2.8" quando a tabela tem um MKP só; "2.5–2.8" quando varia. Conta os
+// produtos da marca que está na tela, que são os que o filtro oferece.
+function mkpDaTabela(tab){
+  const ms = new Set();
+  for(const o of STATE.produtos){
+    if(!daMarca(o)) continue;
+    for(const c of o.campanhas){
+      const n = Number(String(c.mkp ?? '').replace(',', '.'));
+      if(rotuloCampanha(c) === tab && Number.isFinite(n) && n > 0) ms.add(n);
+    }
+  }
+  if(!ms.size) return '';
+  const l = [...ms].sort((a, b) => a - b);
+  return l.length === 1 ? String(l[0]) : `${l[0]}–${l[l.length - 1]}`;
+}
 // Nenhuma das 1.155 linhas de produção traz grade — só o total do mês. Os
 // tamanhos saem do próprio produto quando ele também tem estoque (595 casos);
 // nos demais, do conjunto que a categoria usa na base.
@@ -4854,7 +4871,7 @@ function pintarPainel(){
       const on = STATE.sel[g.id].has(v) ? ' on' : '';
       const attr = `data-g="${esc(g.id)}" data-v="${esc(v)}" aria-pressed="${!!on}"`;
       if(g.id === 'camp'){
-        const [tab, mkp] = v.split(' · MKP ');
+        const [tab, mkp] = [v, mkpDaTabela(v)];
         return `<button class="${on.trim()}" ${attr}>
           <span>${esc(tab)}<span class="q"> · ${nf(q)} produtos</span></span>
           ${mkp ? `<span class="mkp">MKP ${esc(mkp)}</span>` : ''}</button>`;
@@ -4889,7 +4906,7 @@ function pintarPainel(){
 function secaoLista(g, itens){
   const sel = STATE.sel[g.id];
   const marcadas = itens.filter(([v]) => sel.has(v))
-    .map(([v]) => g.id === 'camp' ? String(v).split(' · MKP ')[0] : rotuloOpcao(g.id, v));
+    .map(([v]) => rotuloOpcao(g.id, v));
   const resumo = !marcadas.length || marcadas.length === itens.length
                ? `Todas (${nf(itens.length)})`
                : marcadas.length === 1 ? marcadas[0]
@@ -4900,7 +4917,7 @@ function secaoLista(g, itens){
     const on = sel.has(v);
     // Campanha vem como "TABELA · MKP 2,8": o MKP é o que o vendedor compara,
     // e ele fica à direita, no lugar da contagem.
-    const [tab, mkp] = g.id === 'camp' ? String(v).split(' · MKP ') : [null, null];
+    const [tab, mkp] = g.id === 'camp' ? [v, mkpDaTabela(v)] : [null, null];
     return `<button class="dd-op${on ? ' on' : ''}" data-g="${esc(g.id)}" data-v="${esc(v)}"
         role="option" aria-selected="${on}">
       <span class="dd-cx" aria-hidden="true"></span>
