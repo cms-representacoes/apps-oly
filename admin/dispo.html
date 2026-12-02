@@ -1978,11 +1978,25 @@ function desmLineKey(order, item){
 /* Aquele destino ja foi digitado no EBM? Vem da coluna STATUS, que o
    Chris marca - e que em 19/11/2026 recebeu de uma vez as 1.427 linhas
    DESMEMBRADO da planilha dele. "Finalizado" era o nome antigo. */
-function linhaJaDesmembrada(num, order, item){
+function situacaoDaLinhaDesm(num, order, item){
   const marcas = (STATE.desmembramentos || {})[`lote:${String(num)}`];
-  if(!marcas) return false;
-  const v = String(marcas[desmLineKey(order, item)] || '').toLowerCase();
+  if(!marcas) return '';
+  return String(marcas[desmLineKey(order, item)] || '').toLowerCase();
+}
+function linhaJaDesmembrada(num, order, item){
+  const v = situacaoDaLinhaDesm(num, order, item);
   return v === 'desmembrado' || v === 'finalizado';
+}
+/* Cliente com problema sai da fila sem ser apagado (02/12/2026): a linha
+   fica guardada com o motivo e volta com um clique. Para o robo, ela
+   simplesmente nao existe - nao entra na planilha. Note que ela tambem
+   NAO conta como desmembrada: o servico continua por fazer. */
+function linhaForaDaFila(num, order, item){
+  return situacaoDaLinhaDesm(num, order, item).startsWith('fora da fila');
+}
+function linhaSaiDaPlanilha(num, order, item){
+  return linhaJaDesmembrada(num, order, item)
+      || linhaForaDaFila(num, order, item);
 }
 
 /* Quantas linhas cada lote tem e quantas ja foram - contadas no mesmo
@@ -2898,9 +2912,18 @@ function montarPacoteDesm(nums, incluirIrmaos){
       /* Ja digitado no EBM: nao vai de novo. O saldo do lote (P.fica)
          continua contando com ele - o par saiu do lote de qualquer
          forma -, mas o destino nao entra na carga. */
-      if(linhaJaDesmembrada(row.num, order, item)){
-        P.jaFeitos = (P.jaFeitos || 0) + 1;
-        P.paresFeitos = (P.paresFeitos || 0) + getItemUnits(item);
+      if(linhaSaiDaPlanilha(row.num, order, item)){
+        /* Os dois saem da carga, mas por motivos opostos: um ja foi
+           feito, o outro nao vai ser. Somar no mesmo balde fazia o aviso
+           chamar de "ja desmembrado" quem esta parado por problema de
+           cliente - e mandar o usuario desmarcar algo que nao existe. */
+        if(linhaForaDaFila(row.num, order, item)){
+          P.foraFila = (P.foraFila || 0) + 1;
+          P.paresFora = (P.paresFora || 0) + getItemUnits(item);
+        } else {
+          P.jaFeitos = (P.jaFeitos || 0) + 1;
+          P.paresFeitos = (P.paresFeitos || 0) + getItemUnits(item);
+        }
         continue;
       }
       const cod = String(order.clienteCodigo || '').trim();
@@ -2964,6 +2987,13 @@ function montarPacoteDesm(nums, incluirIrmaos){
     `${jaFeitos} destino(s) já desmembrado(s) (${formatInt(paresFeitos)} pares) `
     + 'ficaram de fora desta carga. Eles estão marcados como Desmembrado no '
     + 'Controle de Desmembramento — desmarque lá se algum precisar ir de novo.' });
+  const foraFila = lista.reduce((s, P) => s + (P.foraFila || 0), 0);
+  const paresFora = lista.reduce((s, P) => s + (P.paresFora || 0), 0);
+  if(foraFila) avisos.push({ t:'alerta', txt:
+    `${foraFila} destino(s) FORA DA FILA (${formatInt(paresFora)} pares) `
+    + 'ficaram de fora: são clientes com problema, tirados da fila de '
+    + 'propósito. Continuam por fazer — em Desmembramentos, aba Por cliente, '
+    + 'é só devolver à fila quando o problema for resolvido.' });
   const totais = {
     pedidos: lista.length,
     lotes: lista.reduce((s, P) => s + P.lotes.length, 0),
@@ -8108,11 +8138,30 @@ function pedidosDoLote(num){
         cliente: order.clienteNome || '—',
         clienteCod: order.clienteCodigo || '',
         status: st,
+        /* A situacao do desmembramento, para o card nao dizer so
+           "Aprovado" numa linha que esta parada por problema de cliente
+           (foi o que confundiu em 02/12/2026, com o 92328). */
+        desm: situacaoDaLinhaDesm(num, order, item),
         pares: getItemUnits(item)
       });
     }
   }
   return saida.sort((a, b) => b.pares - a.pares);
+}
+
+/* O selo da situacao do desmembramento, ao lado do status do pedido.
+   So aparece quando ha o que dizer: pedido aprovado e ainda na fila nao
+   ganha selo nenhum, senao a lista vira um muro de etiquetas. */
+function _miSeloDesm(sit){
+  const v = String(sit || '').toLowerCase();
+  if(v.startsWith('fora da fila')){
+    const motivo = String(sit).split(/\s*[-–]\s*/).slice(1).join(' - ').trim();
+    return `<span class="mi-st" style="background:#E2E8F0;color:#475569"${
+      motivo ? ` title="${safeHtml(motivo)}"` : ''}>Fora da fila</span>`;
+  }
+  if(v === 'desmembrado' || v === 'finalizado')
+    return `<span class="mi-st a">Desmembrado</span>`;
+  return '';
 }
 
 function _miClasseStatus(st){
@@ -8236,6 +8285,7 @@ function abrirInfoLote(num){
             <div class="cli">${safeHtml(p.cliente)}${p.clienteCod ? ' · ' + safeHtml(String(p.clienteCod)) : ''}</div>
           </div>
           <span class="mi-st ${_miClasseStatus(p.status)}">${safeHtml(p.status)}</span>
+          ${_miSeloDesm(p.desm)}
           <span class="pares">${formatInt(p.pares)} pares</span>
         </div>`).join('')}</div>`
         : `<div class="mi-vazio">Ninguém pediu deste lote ainda — os ${formatInt(saldo)} pares estão inteiros.</div>`}

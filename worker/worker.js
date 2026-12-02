@@ -1488,6 +1488,13 @@ export default {
             const ja = String(atual[chave] || "").toLowerCase();
             // já marcada: não mexe (e não conta como nova)
             if (ja === "desmembrado" || ja === "finalizado") continue;
+            /* FORA DA FILA tem a última palavra (02/12/2026). Alguém tirou
+               aquele cliente da fila de propósito, por problema de cadastro;
+               se uma planilha gerada ANTES disso chegar ao robô, ele digita
+               e manda marcar — e a marca de "fora da fila" sumiria sem aviso,
+               dando o serviço por feito. Quem decide é quem parou, não a
+               planilha velha. */
+            if (ja.startsWith("fora da fila")) continue;
             atual[chave] = "Desmembrado";
             desm[k] = atual;
             novas++;
