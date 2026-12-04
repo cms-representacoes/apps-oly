@@ -27,6 +27,8 @@
 
   const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const CHAVE_LOCAL = 'cms.semcompra.local';
+  // respostas que saíram do aparelho e o servidor ainda não confirmou
+  const CHAVE_FILA = 'cms.semcompra.fila';
   const S = {
     o:null, local:false, lote:null, resp:[], previa:false, ativo:false, alertou:null,
     vend:'', motivo:'', filtro:'pend', busca:'', atual:null, escolha:null, salvando:false,
@@ -71,6 +73,57 @@
     try{ const v = JSON.parse(localStorage.getItem(CHAVE_LOCAL) || '[]'); return Array.isArray(v) ? v : []; }
     catch(_){ return []; }
   }
+  /* ── fila de envio ──────────────────────────────────────────────
+     Gravar no GitHub leva uns 5 s. A tela não espera: a resposta entra na
+     lista na hora (com o círculo girando) e vai para o servidor por trás.
+     Até ele confirmar, fica guardada no aparelho — se a internet cair ou
+     o vendedor fechar o app, ela é reenviada na próxima abertura. */
+  function filaLer(){
+    try{ const v = JSON.parse(localStorage.getItem(CHAVE_FILA) || '[]'); return Array.isArray(v) ? v : []; }
+    catch(_){ return []; }
+  }
+  function filaGravar(f){ try{ localStorage.setItem(CHAVE_FILA, JSON.stringify(f)); }catch(_){} }
+  const quemSou = () => String((S.o && S.o.sessao && S.o.sessao.nome) || '').trim();
+  const minhaFila = () => filaLer().filter(x => x && x.prov && x.corpo &&
+    x.corpo.respondido_por === quemSou() && (!S.lote || x.corpo.lote_id === S.lote.id));
+  const _enviando = new Set(), _semRede = new Set();
+
+  async function enviar(id){
+    if(_enviando.has(id)) return;
+    const item = filaLer().find(x => x.prov && x.prov.id_origem === id);
+    if(!item) return;
+    _enviando.add(id);
+    const tirarDaFila = () => filaGravar(filaLer().filter(x => !(x.prov && x.prov.id_origem === id)));
+    const trocar = nova => {
+      const i = S.resp.findIndex(r => r.id_origem === id);
+      if(i < 0) return;
+      if(nova) S.resp[i] = nova; else S.resp.splice(i, 1);
+    };
+    try{
+      const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
+        headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(item.corpo) }), 25000);
+      let j = null; try{ j = await r.json(); }catch(_){}
+      if(r.ok && j && j.success && j.resposta){
+        tirarDaFila(); trocar(j.resposta); _semRede.delete(id);
+      }else if(r.status === 400){
+        // o servidor recusou (lote fechou, cliente saiu…): não adianta insistir
+        tirarDaFila(); trocar(null); _semRede.delete(id);
+        toast('Não deu para salvar ' + esc(item.prov.f || 'o cliente') + ': ' + esc((j && j.error) || 'recusado') + '.');
+      }else throw new Error('HTTP ' + r.status);
+    }catch(_){
+      // sem rede ou servidor instável: tenta de novo daqui a pouco
+      _semRede.add(id);
+      setTimeout(() => enviar(id), 15000);
+    }finally{
+      _enviando.delete(id);
+      if(S.ativo) pintarTudo();
+    }
+  }
+  function reenviarFila(){
+    if(S.local || !S.ativo) return;
+    for(const x of minhaFila()) enviar(x.prov.id_origem);
+  }
+
   async function carregar(){
     let lote = null, resp = [];
     if(!S.local){
@@ -89,6 +142,11 @@
       try{ resp = await arquivo('respostas.json'); }catch(_){ resp = []; }
     }
     if(S.local) resp = (resp || []).concat(respostasLocais());
+    else{
+      // o que ainda está a caminho continua aparecendo, com o círculo girando
+      const ja = new Set((resp || []).map(r => r.id_origem));
+      resp = (resp || []).concat(minhaFila().map(x => x.prov).filter(p => !ja.has(p.id_origem)));
+    }
     S.repassados = lote ? await repassados(lote) : new Set();
     S.lote = lote && Array.isArray(lote.clientes) ? lote : null;
     S.resp = (resp || []).filter(r => S.lote && r.lote_id === S.lote.id);
@@ -498,7 +556,12 @@
       const r = ultimaDe(c);
       const n = r ? historico(c).length : 0;
       const st = r
-        ? `<span class="feito"><span aria-hidden="true">✓ </span>Respondido</span><span class="mot" data-m="${esc(r.motivo)}">${esc(motivo(r.motivo).rotulo)}</span>${r.observacao ? `<span class="obs" title="${esc(r.observacao)}">${esc(r.observacao)}</span>` : ''}${n > 1 ? `<span class="nh">${n} respostas</span>` : ''}`
+        ? (String(r.id_origem).startsWith('prov-')
+            ? (_semRede.has(r.id_origem)
+                ? '<span class="feito env erro">Sem conexão · tentando de novo</span>'
+                : '<span class="feito env"><i class="giro" aria-hidden="true"></i>Salvando…</span>')
+            : `<span class="feito"><span aria-hidden="true">✓ </span>Respondido</span>`)
+          + `<span class="mot" data-m="${esc(r.motivo)}">${esc(motivo(r.motivo).rotulo)}</span>${r.observacao ? `<span class="obs" title="${esc(r.observacao)}">${esc(r.observacao)}</span>` : ''}${n > 1 ? `<span class="nh">${n} respostas</span>` : ''}`
         : S.o.souCms ? '<span class="agu">Aguardando</span>' : '<span class="pend">Responder →</span>';
       return linhaCliente(c, r, st);
     }).join('');
@@ -599,53 +662,39 @@
   }
 
   /* ── salvar ─────────────────────────────────────────────────────── */
-  async function salvar(){
+  function salvar(){
     const c = S.atual;
-    if(!c || S.salvando || $('scpSalvar').disabled) return;
+    if(!c || $('scpSalvar').disabled) return;
     const corpo = {
       action:'responderSemCompra', lote_id:S.lote.id, lider_cod:c.l, marca:c.m,
-      motivo:S.escolha, observacao:$('scpObs').value.trim(),
-      respondido_por: String((S.o.sessao && S.o.sessao.nome) || '').trim(),
+      motivo:S.escolha, observacao:$('scpObs').value.trim(), respondido_por: quemSou(),
     };
-    S.salvando = true;
-    const bt = $('scpSalvar');
-    bt.disabled = true; bt.textContent = 'Salvando…';
-    $('scpAviso').className = 'scp-aviso'; $('scpAviso').textContent = '';
-    try{
-      let linha;
-      if(S.local){
-        linha = { id_origem: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
-          lote_id:corpo.lote_id, vendedor_cod:c.v, respondido_por:corpo.respondido_por || 'teste',
-          lider_cod:c.l, porta_cod:null, marca:c.m, motivo:corpo.motivo,
-          observacao:corpo.observacao || null, respondido_em:new Date().toISOString() };
-        const l = respostasLocais(); l.push(linha);
-        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(l));
-      }else{
-        if(!corpo.respondido_por) throw new Error('Sua sessão expirou. Entre no Portal de novo para responder.');
-        const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
-          headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(corpo) }), 25000);
-        let j = null; try{ j = await r.json(); }catch(_){}
-        if(!r.ok || !j || !j.success) throw new Error((j && j.error) || 'O servidor não confirmou (' + r.status + ').');
-        linha = j.resposta;
-      }
-      S.resp.push(linha);
-      S.agora.add(chave(c.l, c.m));
-      S.salvando = false;
-      bt.textContent = 'Salvar';
-      fecharFolha();
-      pintarTudo();
-      const falta = meus().filter(x => !ultimaDe(x)).length;
-      toast(falta ? `Salvo. Faltam <b>${nf(falta)}</b>.` : '<b>Pronto!</b> Todos respondidos. Obrigado.');
-    }catch(e){
-      S.salvando = false;
-      bt.textContent = 'Salvar';
-      const txt = /Failed to fetch|NetworkError|demorou/i.test(String(e && e.message))
-        ? 'Sem conexão com o servidor agora. Sua escolha continua aqui: tente salvar de novo.'
-        : 'Não deu para salvar: ' + (e && e.message ? e.message : e);
-      conferirFolha();
-      $('scpAviso').textContent = txt;
+    if(!S.local && !corpo.respondido_por){
+      $('scpAviso').textContent = 'Sua sessão expirou. Entre no Portal de novo para responder.';
       $('scpAviso').className = 'scp-aviso erro';
+      return;
     }
+    const linha = {
+      id_origem: (S.local ? '' : 'prov-') + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+      lote_id:corpo.lote_id, vendedor_cod:c.v, respondido_por:corpo.respondido_por || 'teste',
+      lider_cod:c.l, porta_cod:null, marca:c.m, motivo:corpo.motivo,
+      observacao:corpo.observacao || null, respondido_em:new Date().toISOString(),
+    };
+    if(S.local){
+      const l = respostasLocais(); l.push(linha);
+      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(l));
+    }else{
+      linha.f = c.f;  // só para a mensagem, se o servidor recusar
+      const f = filaLer(); f.push({ corpo, prov:linha }); filaGravar(f);
+    }
+    // a tela não espera o servidor: fecha, pinta e segue
+    S.resp.push(linha);
+    S.agora.add(chave(c.l, c.m));
+    fecharFolha();
+    pintarTudo();
+    const falta = meus().filter(x => !ultimaDe(x)).length;
+    toast(falta ? `Anotado. Faltam <b>${nf(falta)}</b>.` : '<b>Pronto!</b> Todos respondidos. Obrigado.');
+    if(!S.local) enviar(linha.id_origem);
   }
 
   /* ── alerta de entrada ─────────────────────────────────────────── */
@@ -694,7 +743,7 @@
       _montado = true;
       const h = location.hostname;
       S.local = (h === 'localhost' || h === '127.0.0.1' || h === '') &&
-                !/[?&]semcompra=worker/.test(location.search);
+                !/[?&]semcompra=worker\b/.test(location.search);
       montarDom();
       if(S.o.fab) S.o.fab.addEventListener('click', e => { e.preventDefault(); abrirLista(); releituraCms(); });
       // o app volta do segundo plano sem recarregar: relê as respostas
@@ -706,12 +755,14 @@
         await carregar();
         pintarTudo();
       });
+      window.addEventListener('online', reenviarFila);
       _carregou = carregar();
     }
     await _carregou;
     if(!S.ativo) return;
     pintarTudo();
     quandoAberturaSair(talvezAlertar);
+    reenviarFila();  // o que ficou pendente da última vez
   }
   /* CMS e DEV: cada vez que abrem a tela, as respostas são lidas de novo.
      A tela abre na hora com o que já tem e se repinta quando a leitura chega. */
