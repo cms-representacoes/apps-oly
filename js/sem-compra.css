@@ -1,0 +1,385 @@
+/* ═══ CLIENTES SEM COMPRA ═══════════════════════════════════════════════
+   O vendedor diz por que cada cliente do código dele não comprou no
+   semestre. Mora no Portal, com o visual do Showroom (claro, azul da
+   marca). Prefixo scp- para não esbarrar em nada da página. O botão que abre
+   é do próprio Portal (fila de botões de baixo). */
+
+/* As cores do Showroom (visual claro), trazidas para cá: o Portal não tem
+   essas variáveis. Valem só dentro das camadas desta tela. */
+.scp-bg, .scp-folha-bg, .scp-alerta-bg, .scp-toast{
+  --papel:#E8EBF1; --carta:#FFFFFF; --tinta:#0F172A; --texto:#1E293B;
+  --fraco:#6B7280; --tenue:#94A3B8; --linha:#E5E7EB; --linha-forte:#D6DAE1;
+  --suave:#EEF0F5; --marca:#2c39e2; --marca-claro:#5B69E8; --marca-escuro:#1B27B0;
+  --sobre-marca:#FFFFFF; --marca-tinta:#2c39e2;
+  --sombra:0 1px 2px rgba(15,23,42,.04), 0 10px 28px -16px rgba(15,23,42,.18);
+  font-family:Inter,"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  font-size:15px; line-height:1.5; color:var(--texto); text-align:left;
+  -webkit-font-smoothing:antialiased; }
+.scp-bg *, .scp-folha-bg *, .scp-alerta-bg *{ box-sizing:border-box; }
+
+html.scp-trava, html.scp-trava body{ overflow:hidden; }
+
+/* ── a gaveta com a lista ── */
+.scp-bg{ position:fixed; inset:0; z-index:200; background:rgba(16,18,20,.5);
+  backdrop-filter:blur(2px); display:flex; justify-content:flex-end; }
+.scp-bg[hidden]{ display:none; }
+.scp-gav{ background:var(--papel); width:min(600px,100%); height:100%; display:flex;
+  flex-direction:column; box-shadow:-18px 0 40px rgba(0,0,0,.18); }
+.scp-topo{ background:var(--carta); padding:14px 16px 12px; border-bottom:1px solid var(--linha);
+  padding-top:calc(14px + env(safe-area-inset-top,0px)); }
+.scp-l1{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px; }
+.scp-l1 .t{ flex:1; min-width:0; }
+.scp-l1 .t .scp-prazo{ margin-top:6px; }
+.scp-l1 h2{ margin:0; font-size:19px; line-height:1.2; color:var(--tinta);
+  font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif; font-weight:800; }
+.scp-l1 p{ margin:3px 0 0; font-size:13px; color:var(--fraco); line-height:1.4; }
+.scp-x{ width:44px; height:44px; flex:none; border-radius:999px; border:1px solid var(--linha-forte);
+  background:var(--carta); color:var(--texto); cursor:pointer; display:grid; place-items:center;
+  font-size:16px; margin:-4px -4px 0 0; }
+.scp-x:hover{ background:var(--suave); }
+.scp-prazo{ display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:5px 11px;
+  border-radius:999px; font-size:13px; font-weight:800; color:var(--sobre-marca);
+  background:linear-gradient(135deg,var(--marca-claro),var(--marca-escuro)); }
+.scp-prazo.venc{ background:#B42318; color:#fff; }
+.scp-prazo.previa{ background:var(--suave); color:var(--texto); border:1px dashed var(--linha-forte); }
+.scp-prog{ margin-top:12px; height:8px; border-radius:99px; background:var(--suave); overflow:hidden; }
+.scp-prog i{ display:block; height:100%; width:0; border-radius:99px;
+  background:linear-gradient(90deg,var(--marca-claro),var(--marca)); transition:width .3s; }
+.scp-prog-t{ display:flex; justify-content:space-between; gap:8px; margin-top:6px;
+  font-size:12.5px; color:var(--fraco); font-variant-numeric:tabular-nums; }
+.scp-prog-t b{ color:var(--tinta); }
+
+/* busca e filtros moram no topo: no celular, numa faixa abaixo do título;
+   no computador, ao lado dele (ver o bloco "tela inteira") */
+.scp-f{ display:flex; flex-wrap:wrap; gap:8px; order:3; flex:1 1 100%; min-width:0; max-width:100%; box-sizing:border-box; }
+.scp-f *{ box-sizing:border-box; }
+.scp-f input, .scp-f select{ font:inherit; font-size:15px; min-height:44px; border-radius:12px;
+  border:1px solid var(--linha-forte); background:var(--carta); color:var(--texto); padding:0 12px; }
+.scp-f input{ flex:1 1 220px; min-width:0; }
+.scp-f select{ flex:1 1 180px; }
+.scp-pilulas{ display:flex; gap:6px; flex:1 1 100%; min-width:0; max-width:100%; overflow-x:auto; scrollbar-width:none; }
+.scp-pilulas::-webkit-scrollbar{ display:none; }
+.scp-pilulas button{ flex:1 1 auto; white-space:nowrap; font-size:13px; min-height:40px; padding:0 10px; border-radius:999px; cursor:pointer;
+  border:1px solid var(--linha-forte); background:var(--carta); color:var(--texto);
+  font-size:13.5px; font-weight:700; white-space:nowrap; }
+.scp-pilulas button .q{ font-weight:600; color:var(--fraco); margin-left:4px; font-variant-numeric:tabular-nums; }
+.scp-pilulas button[aria-pressed="true"]{ border-color:transparent; color:var(--sobre-marca);
+  background:linear-gradient(135deg,var(--marca-claro),var(--marca-escuro)); }
+.scp-pilulas button[aria-pressed="true"] .q{ color:inherit; opacity:.85; }
+
+.scp-lista{ flex:1; overflow-y:auto; padding:6px 16px calc(24px + env(safe-area-inset-bottom,0px));
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.scp-vazio{ text-align:center; color:var(--fraco); padding:44px 12px; font-size:14px; }
+.scp-vazio b{ display:block; color:var(--tinta); font-size:16px; margin-bottom:4px; }
+
+/* ── cartão do cliente ── */
+.scp-card{ display:block; width:100%; text-align:left; cursor:pointer; font:inherit; color:var(--texto);
+  background:var(--carta); border:1px solid var(--linha); border-radius:16px; padding:13px 14px 12px;
+  margin:10px 0; box-shadow:var(--sombra); }
+.scp-card:hover{ border-color:var(--linha-forte); }
+.scp-card:focus-visible{ outline:3px solid var(--marca-tinta); outline-offset:2px; }
+.scp-c1{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.scp-fant{ font-weight:800; font-size:16px; color:var(--tinta); line-height:1.25; }
+.scp-razao{ font-size:12px; color:var(--fraco); margin-top:2px; overflow-wrap:anywhere; }
+.scp-tags{ display:flex; gap:5px; flex:none; align-items:center; }
+.scp-marca{ font-size:11px; font-weight:800; padding:3px 8px; border-radius:7px; letter-spacing:.3px;
+  background:#E6E8FC; color:#2c39e2; }
+.scp-marca.ua{ background:#FDE7E8; color:#B3141A; }
+.scp-vend{ font-size:11px; font-weight:700; padding:3px 8px; border-radius:7px;
+  background:var(--suave); color:var(--texto); }
+.scp-linha{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px;
+  font-size:13px; color:var(--texto); }
+.scp-faixa{ font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:7px; white-space:nowrap;
+  background:color-mix(in srgb,var(--marca) 14%,var(--carta)); color:var(--marca-tinta); }
+.scp-faixa.f12{ background:var(--tinta); color:#fff; }
+.scp-inativo{ font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:7px;
+  background:#FEE4E2; color:#B42318; white-space:nowrap; }
+.scp-ult b{ color:var(--tinta); }
+.scp-sems{ display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-top:9px; }
+.scp-sem{ background:var(--suave); border-radius:9px; padding:4px 0 5px; text-align:center; line-height:1.15; }
+.scp-sem small{ display:block; font-size:10.5px; color:var(--fraco); font-weight:600; }
+.scp-sem b{ font-size:14px; color:var(--tinta); font-variant-numeric:tabular-nums; }
+.scp-sem.atual{ background:var(--carta); border:1.5px dashed var(--marca-tinta); }
+.scp-sem.atual small, .scp-sem.atual b{ color:var(--marca-tinta); }
+.scp-st{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; min-height:24px; }
+.scp-st .pend{ color:var(--marca-tinta); font-weight:800; }
+.scp-st .feito{ flex:none; font-weight:800; color:#0E7A4F; }
+.scp-st .obs{ flex:1; min-width:0; color:var(--fraco); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scp-st .nh{ flex:none; font-size:11.5px; color:var(--fraco); }
+
+/* ── folha de resposta ── sobe de baixo no celular; no computador, no meio */
+.scp-folha-bg{ position:fixed; inset:0; z-index:210; background:rgba(16,18,20,.55);
+  display:flex; align-items:flex-end; justify-content:center; }
+.scp-folha-bg[hidden]{ display:none; }
+.scp-folha{ background:var(--carta); color:var(--texto); width:100%; max-width:560px;
+  max-height:94vh; max-height:94dvh; overflow-y:auto; overscroll-behavior:contain;
+  border-radius:22px 22px 0 0; padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));
+  box-shadow:0 -10px 40px rgba(0,0,0,.25); animation:scp-sobe .22s ease; }
+@keyframes scp-sobe{ from{ transform:translateY(40px); opacity:.4 } to{ transform:none; opacity:1 } }
+@media(min-width:700px){
+  .scp-folha-bg{ align-items:center; padding:24px; }
+  .scp-folha{ border-radius:22px; max-height:90vh; }
+  .scp-alca{ display:none; }
+}
+@media (prefers-reduced-motion:reduce){ .scp-folha{ animation:none; } }
+.scp-alca{ width:44px; height:5px; border-radius:5px; background:var(--linha-forte); margin:2px auto 12px; }
+.scp-folha h3{ margin:0; font-size:18px; color:var(--tinta); line-height:1.25; }
+.scp-pergunta{ font-weight:800; color:var(--tinta); margin:16px 0 8px; font-size:15px; }
+.scp-ops{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.scp-op{ min-height:58px; border:1.5px solid var(--linha-forte); border-radius:14px; background:var(--carta);
+  color:var(--tinta); padding:9px 11px; text-align:left; font:inherit; font-weight:800; font-size:14.5px;
+  line-height:1.2; cursor:pointer; }
+.scp-op small{ display:block; font-weight:500; font-size:12px; color:var(--fraco); margin-top:3px; }
+.scp-op:hover{ border-color:var(--marca); }
+.scp-op[aria-pressed="true"]{ border-color:transparent; color:var(--sobre-marca);
+  background:linear-gradient(135deg,var(--marca-claro),var(--marca-escuro)); }
+.scp-op[aria-pressed="true"] small{ color:inherit; opacity:.88; }
+.scp-op[data-k="outro"]{ grid-column:1 / -1; }
+.scp-obs-r{ display:block; font-size:14px; font-weight:700; color:var(--tinta); margin:14px 0 6px; }
+.scp-obs-r span{ font-weight:500; color:var(--fraco); }
+.scp-folha textarea{ width:100%; min-height:84px; resize:vertical; font:inherit; font-size:16px;
+  border:1.5px solid var(--linha-forte); border-radius:12px; padding:10px 12px;
+  background:var(--carta); color:var(--texto); }
+.scp-folha textarea:focus{ outline:none; border-color:var(--marca); box-shadow:0 0 0 3px color-mix(in srgb,var(--marca) 25%,transparent); }
+.scp-aviso{ font-size:13px; margin-top:6px; min-height:18px; color:var(--fraco); }
+.scp-aviso.erro{ color:#B42318; font-weight:700; }
+.scp-acoes{ display:flex; gap:8px; margin-top:12px; }
+.scp-bt{ flex:1; min-height:50px; border-radius:14px; font:inherit; font-weight:800; font-size:15.5px; cursor:pointer; }
+.scp-bt.sec{ background:var(--carta); color:var(--tinta); border:1.5px solid var(--linha-forte); }
+.scp-bt.sec:hover{ background:var(--suave); }
+.scp-bt.pri{ border:0; color:var(--sobre-marca);
+  background:linear-gradient(135deg,var(--marca-claro),var(--marca) 55%,var(--marca-escuro));
+  box-shadow:0 8px 20px -8px color-mix(in srgb,var(--marca) 70%,transparent); }
+.scp-bt.pri:disabled{ background:var(--suave); color:var(--tenue); box-shadow:none; cursor:not-allowed; }
+.scp-hist{ margin-top:18px; border-top:1px solid var(--linha); padding-top:12px; }
+.scp-hist h4{ margin:0 0 6px; font-size:14px; color:var(--tinta); }
+.scp-hist ol{ list-style:none; margin:0; padding:0; }
+.scp-hist li{ font-size:13px; padding:8px 0; border-bottom:1px solid var(--linha); color:var(--texto); }
+.scp-hist li:last-child{ border-bottom:0; }
+.scp-hist li b{ color:var(--tinta); }
+.scp-hist .q{ color:var(--fraco); font-size:12px; }
+.scp-hist .vale{ font-size:11px; font-weight:800; color:#0E6B47; background:#DEEFE7; border-radius:6px; padding:1px 6px; margin-left:4px; }
+
+/* ── alerta de entrada ── */
+.scp-alerta-bg{ position:fixed; inset:0; z-index:220; background:rgba(16,18,20,.62);
+  display:flex; align-items:center; justify-content:center; padding:18px; }
+.scp-alerta-bg[hidden]{ display:none; }
+.scp-alerta{ background:var(--carta); color:var(--texto); border-radius:22px; width:100%; max-width:420px;
+  padding:24px 20px 18px; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,.35); animation:scp-sobe .22s ease; }
+.scp-alerta .num{ font-size:54px; font-weight:900; line-height:1; color:var(--marca-tinta);
+  font-variant-numeric:tabular-nums; font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif; }
+.scp-alerta h3{ margin:8px 0 10px; font-size:19px; color:var(--tinta); }
+.scp-alerta p{ margin:12px 0 16px; font-size:14.5px; color:var(--texto); line-height:1.45; }
+.scp-alerta .scp-prazo{ margin-top:0; font-size:14px; }
+.scp-alerta .scp-bt{ width:100%; display:block; margin-top:8px; flex:none; }
+
+/* ── aviso rápido ── */
+.scp-toast{ position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom,0px)); z-index:230;
+  transform:translateX(-50%) translateY(140px); background:var(--tinta); color:#fff; padding:12px 18px;
+  border-radius:14px; font-size:14.5px; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:90vw;
+  transition:transform .25s ease; pointer-events:none; }
+.scp-toast.on{ transform:translateX(-50%); }
+.scp-toast b{ color:var(--marca-claro); }
+@media (prefers-reduced-motion:reduce){ .scp-toast{ transition:none; } }
+
+/* ── Clientes x Resultados (só CMS e DEV) ── */
+.scp-pilulas[hidden], .scp-f input[hidden]{ display:none; }
+.scp-chip-mot{ flex:1 1 100%; min-height:40px; border-radius:999px; cursor:pointer; text-align:left; padding:0 14px;
+  border:1px solid color-mix(in srgb,var(--marca) 40%,transparent); background:color-mix(in srgb,var(--marca) 10%,var(--carta));
+  color:var(--tinta); font:inherit; font-size:13.5px; }
+.scp-chip-mot[hidden]{ display:none; }
+.scp-chip-mot span{ color:var(--fraco); margin-left:4px; }
+
+.scp-bloco{ background:var(--carta); border:1px solid var(--linha); border-radius:16px; padding:12px 14px; margin:10px 0; }
+.scp-bloco h3{ margin:0 0 8px; font-size:15px; color:var(--tinta); }
+.scp-bloco h3 span{ display:block; font-size:12px; font-weight:500; color:var(--fraco); margin-top:1px; }
+.scp-nada{ margin:4px 0; color:var(--fraco); font-size:13.5px; }
+
+/* barra por motivo: uma cor só (a da marca), o número escrito ao lado */
+.scp-barra{ display:grid; grid-template-columns:108px 1fr auto; align-items:center; gap:10px; width:100%;
+  min-height:44px; padding:4px 6px; margin:0 -6px; width:calc(100% + 12px); border:0; border-radius:10px;
+  background:transparent; cursor:pointer; font:inherit; text-align:left; color:var(--texto); }
+.scp-barra:hover, .scp-barra:focus-visible{ background:var(--suave); outline:none; }
+.scp-barra .rot{ font-size:13.5px; font-weight:700; color:var(--tinta); }
+.scp-barra .val{ font-size:13px; color:var(--fraco); white-space:nowrap; font-variant-numeric:tabular-nums; min-width:62px; text-align:right; }
+.scp-barra .val b{ color:var(--tinta); }
+.trilho{ display:block; height:10px; border-radius:99px; background:var(--suave); overflow:hidden; }
+.scp-barra .trilho{ background:color-mix(in srgb,var(--suave) 70%,var(--carta)); }
+.trilho i{ display:block; height:100%; border-radius:99px; background:var(--marca); transition:width .3s; }
+@media (prefers-reduced-motion:reduce){ .trilho i{ transition:none; } }
+
+@media(max-width:420px){
+  .scp-barra{ grid-template-columns:92px 1fr auto; gap:8px; }
+}
+
+/* ── cliente já respondido: o cartão ganha um verde leve ── */
+.scp-card.ok{ background:#F2FAF5; border-color:#BFE3CF; }
+.scp-card.ok:hover{ border-color:#8FCDAA; }
+
+/* ── no computador, a tela inteira ──
+   A gaveta ocupa a largura toda; o conteúdo fica centrado numa coluna de
+   até 1120px e os cartões viram grade. No celular nada muda. */
+.scp-gav{ width:100%; }
+@media(min-width:700px){
+  .scp-topo, .scp-lista{
+    padding-left:max(24px, calc((100% - 1120px) / 2));
+    padding-right:max(24px, calc((100% - 1120px) / 2)); }
+}
+@media(min-width:900px){
+  .scp-l1{ flex-wrap:nowrap; align-items:center; }
+  .scp-l1 .t{ flex:0 1 auto; }
+  .scp-f{ order:0; flex:1 1 auto; flex-wrap:nowrap; justify-content:flex-end; align-items:center; min-width:0; }
+  .scp-f .scp-pilulas{ flex:0 0 auto; }
+  .scp-f .scp-pilulas button{ flex:none; font-size:14px; padding:0 14px; }
+  .scp-f .scp-chip-mot{ flex:0 1 auto; }
+  .scp-l1 .t{ flex:none; }
+  .scp-l1 h2, .scp-l1 .scp-prazo{ white-space:nowrap; }
+  .scp-f input{ flex:1 1 260px; min-width:150px; max-width:300px; }
+  .scp-f select{ flex:0 0 170px; width:170px; }
+}
+
+/* ── uma linha por cliente ──
+   No computador é uma tabela: cabeçalho e colunas alinhadas. No celular,
+   a mesma linha em três andares curtos. */
+.scp-cab{ display:none; }
+.scp-row{ display:grid; margin:0; border-radius:0; box-shadow:none; border:0;
+  border-bottom:1px solid var(--linha); padding:10px 14px; gap:4px 12px; align-items:center;
+  grid-template-columns:1fr auto; grid-template-areas:"cli cli" "cid fx" "sem st"; }
+#scpLista{ padding-top:10px; }
+#scpLista .scp-row:last-child{ border-bottom:0; border-radius:0 0 14px 14px; }
+#scpLista > .scp-row:first-child, #scpLista > .scp-cab + .scp-row{ border-radius:14px 14px 0 0; }
+#scpLista .scp-row:only-child{ border-radius:14px; }
+.scp-row:hover{ background:color-mix(in srgb,var(--suave) 60%,var(--carta)); }
+.scp-row.ok{ background:#EAF7EF; box-shadow:inset 4px 0 0 #2FA36B; }
+.scp-row.ok:hover{ background:#DFF2E7; }
+.scp-row .c-cli{ grid-area:cli; min-width:0; }
+.scp-row .nm{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.scp-row .scp-fant{ font-size:15px; }
+.scp-row .scp-razao{ display:block; margin-top:1px; }
+.scp-row .c-cid{ grid-area:cid; font-size:12.5px; color:var(--texto); }
+.scp-row .c-fx{ grid-area:fx; display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:flex-end; }
+.scp-row .c-fx .ult{ flex-basis:100%; text-align:right; font-size:11.5px; color:var(--fraco); }
+.scp-row .c-sem{ grid-area:sem; display:flex; gap:4px; }
+.scp-row .c-sem > span{ min-width:44px; text-align:center; background:var(--suave); border-radius:7px; padding:1px 4px;
+  font-size:13px; font-weight:700; color:var(--tinta); line-height:1.15; font-variant-numeric:tabular-nums; }
+.scp-row .c-sem small{ display:block; font-size:9.5px; font-weight:600; color:var(--fraco); }
+.scp-row .c-sem > span.atual{ background:transparent; border:1.5px dashed var(--marca-tinta); color:var(--marca-tinta); }
+.scp-row .c-st{ grid-area:st; margin:0; justify-content:flex-end; min-width:0; }
+.scp-row .c-st{ flex-direction:column; align-items:flex-end; justify-content:center; gap:1px; text-align:right; }
+.scp-row .c-st .obs{ display:block; max-width:100%; font-size:12px; }
+@media(min-width:900px){
+  .scp-cab, .scp-row{ grid-template-columns:minmax(240px,2.3fr) minmax(130px,1fr) minmax(150px,1.2fr) 232px minmax(190px,1.4fr);
+    grid-template-areas:"cli cid fx sem st"; }
+  .scp-cab{ display:grid; gap:4px 12px; padding:9px 14px; background:var(--carta); border-radius:14px 14px 0 0;
+    border-bottom:1px solid var(--linha-forte); font-size:11.5px; font-weight:700; color:var(--fraco);
+    text-transform:uppercase; letter-spacing:.04em; position:sticky; top:-10px; z-index:1; }
+  .scp-cab .sems{ display:flex; gap:4px; }
+  .scp-cab .sems span{ min-width:54px; text-align:center; }
+  #scpLista > .scp-cab + .scp-row{ border-radius:0; }
+  .scp-row .c-fx{ justify-content:flex-start; }
+  .scp-row .c-fx .ult{ text-align:left; }
+  .scp-row .c-sem > span{ min-width:54px; padding:5px 4px; }
+  .scp-row .c-sem small{ display:none; }
+  .scp-row .c-st{ align-items:flex-start; text-align:left; }
+  .scp-row .c-st .obs{ display:block; }
+}
+
+/* ── a janela de resposta cabe inteira ──
+   No computador, duas colunas: o cliente e o histórico à esquerda, a
+   pergunta à direita. No celular, mais enxuta, na ordem de sempre. */
+.scp-op{ min-height:52px; padding:8px 11px; }
+.scp-folha textarea{ min-height:68px; }
+.scp-pergunta{ margin:12px 0 8px; }
+.scp-obs-r{ margin:12px 0 6px; }
+@media(min-width:900px){
+  .scp-folha{ max-width:960px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);
+    grid-template-areas:"cartao form" "hist form"; grid-template-rows:auto 1fr; gap:0 26px;
+    padding:20px 24px 20px; align-items:start; }
+  .scp-folha .scp-alca{ display:none; }
+  .scp-fcartao{ grid-area:cartao; }
+  .scp-fform{ grid-area:form; }
+  .scp-fform .scp-pergunta{ margin-top:0; }
+  .scp-hist{ grid-area:hist; align-self:stretch; max-height:min(40vh,320px); overflow-y:auto; }
+}
+
+@media (max-width:420px){
+  .scp-pilulas{ gap:4px; }
+  .scp-pilulas button{ padding:0 8px; font-size:12.5px; }
+  .scp-pilulas button .q{ margin-left:3px; }
+}
+
+/* ── CMS e DEV: um botão por vendedor; o gráfico fica em cima da lista ── */
+.scp-vends{ display:flex; gap:6px; margin-top:12px; overflow-x:auto; scrollbar-width:none; }
+.scp-vends::-webkit-scrollbar{ display:none; }
+.scp-vends[hidden]{ display:none; }
+.scp-vends button{ flex:1 0 auto; min-width:96px; min-height:52px; display:grid; grid-template-columns:1fr auto;
+  align-items:baseline; gap:2px 8px; padding:8px 12px; border-radius:12px; cursor:pointer; font:inherit; text-align:left;
+  border:1px solid var(--linha-forte); background:var(--carta); color:var(--texto); }
+.scp-vends button b{ font-size:14px; color:var(--tinta); }
+.scp-vends button span{ font-size:12.5px; color:var(--fraco); font-variant-numeric:tabular-nums; }
+.scp-vends button .trilho{ grid-column:1 / -1; height:5px; margin-top:4px; }
+.scp-vends button:hover{ background:var(--suave); }
+.scp-vends button[aria-pressed="true"]{ border-color:var(--marca); box-shadow:inset 0 0 0 1px var(--marca);
+  background:color-mix(in srgb,var(--marca) 7%,var(--carta)); }
+.scp-graf{ margin:0 0 12px; }
+.scp-barra.on{ background:color-mix(in srgb,var(--marca) 10%,var(--carta)); }
+@media(min-width:900px){
+  .scp-graf{ display:grid; grid-template-columns:1fr 1fr; gap:2px 28px; }
+  .scp-graf h3, .scp-graf .scp-nada{ grid-column:1 / -1; }
+}
+/* celular e tablet: fileiras de botões rolam para o lado, nunca quebram em grade */
+@media(max-width:899px){
+  .scp-vends button{ flex:none; min-width:112px; min-height:46px; padding:6px 10px; gap:1px 6px; }
+  .scp-vends button b{ font-size:13px; white-space:nowrap; }
+  .scp-vends button span{ font-size:11.5px; }
+  .scp-pilulas button{ flex:none; }
+  .scp-vends, .scp-pilulas{ scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;
+    margin-right:-16px; padding-right:16px; }
+}
+/* CMS e DEV só conferem: a linha não é botão */
+.scp-row.so{ cursor:default; }
+.scp-row.so:not(.ok):hover{ background:var(--carta); }
+.scp-row.so.ok:hover{ background:#EAF7EF; }
+.scp-st .agu{ font-weight:700; color:var(--fraco); }
+/* o motivo é o que importa na linha respondida */
+.scp-row .c-st .feito{ font-size:11.5px; letter-spacing:.02em; }
+.scp-row .c-st .mot{ font-size:15px; font-weight:800; color:var(--tinta); line-height:1.25; }
+.scp-row .c-st .obs{ font-size:12.5px; color:var(--texto); }
+.scp-row .c-st .mot{ display:inline-block; margin-top:3px; padding:4px 12px; border-radius:999px;
+  background:var(--carta); border:1px solid #9FD6B7; box-shadow:0 1px 2px rgba(15,23,42,.06);
+  font-size:13.5px; font-weight:800; color:var(--tinta); line-height:1.2; white-space:nowrap; }
+.scp-row .c-st .obs{ margin-top:2px; }
+/* cada motivo com sua cor: o chip da linha e a barra do gráfico falam a mesma língua.
+   Paleta conferida no validador (rótulo sempre junto: a cor nunca fala sozinha). */
+.scp-bg{ --m-fechou:#D64545; --m-inad:#B08A00; --m-estoque:#3B6FD8; --m-reativar:#16998A; --m-outro:#7C8594; }
+.scp-row .c-st .mot[data-m]{ --c:var(--m-outro); border-color:color-mix(in srgb,var(--c) 45%,#fff);
+  background:color-mix(in srgb,var(--c) 12%,#fff); color:color-mix(in srgb,var(--c) 70%,#000); }
+.scp-row .c-st .mot[data-m="fechou"],  .scp-barra[data-mot="fechou"]{ --c:var(--m-fechou); }
+.scp-row .c-st .mot[data-m="inad"],    .scp-barra[data-mot="inad"]{ --c:var(--m-inad); }
+.scp-row .c-st .mot[data-m="estoque"], .scp-barra[data-mot="estoque"]{ --c:var(--m-estoque); }
+.scp-row .c-st .mot[data-m="reativar"],.scp-barra[data-mot="reativar"]{ --c:var(--m-reativar); }
+.scp-row .c-st .mot[data-m="outro"],   .scp-barra[data-mot="outro"]{ --c:var(--m-outro); }
+.scp-barra[data-mot] .trilho i{ background:var(--c, var(--marca)); }
+.scp-barra[data-mot] .rot::before{ content:""; display:inline-block; width:10px; height:10px; border-radius:3px;
+  background:var(--c, var(--marca)); margin-right:7px; vertical-align:-1px; }
+/* "Inativos" (só CMS e DEV): mesmo desenho das pílulas, com o tom do selo de inativo */
+.scp-pilulas button.inat[hidden]{ display:none; }
+.scp-pilulas button.inat:not([aria-pressed="true"]){ border-color:#F3C1C1; color:#B42318; }
+.scp-pilulas button.inat:not([aria-pressed="true"]) .q{ color:#B42318; opacity:.75; }
+.scp-pilulas button.inat[aria-pressed="true"]{ background:#B42318; }
+@media(max-width:699px){
+  .scp-barra{ grid-template-columns:124px 1fr auto; }
+  .scp-barra .rot{ white-space:nowrap; font-size:13px; }
+}
+/* botão flutuante de limpar filtros: laranja, só o ícone */
+.scp-limpar{ position:fixed; right:calc(20px + env(safe-area-inset-right,0px)); bottom:calc(20px + env(safe-area-inset-bottom,0px));
+  z-index:205; width:56px; height:56px; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center;
+  background:#F27A1A; color:#fff; box-shadow:0 6px 18px rgba(242,122,26,.45), 0 2px 6px rgba(15,23,42,.18);
+  transition:transform .15s, background .15s; }
+.scp-limpar[hidden]{ display:none; }
+.scp-limpar:hover{ background:#DD6A0E; transform:translateY(-1px); }
+.scp-limpar:active{ transform:scale(.95); }
+.scp-limpar:focus-visible{ outline:3px solid #9A4A06; outline-offset:3px; }
+@media (prefers-reduced-motion:reduce){ .scp-limpar{ transition:none; } }
+@media(min-width:1200px){ .scp-limpar{ right:calc(max(24px, (100% - 1120px)/2) - 76px); } }
+.scp-gav:has(.scp-limpar:not([hidden])) .scp-lista{ padding-bottom:96px; }

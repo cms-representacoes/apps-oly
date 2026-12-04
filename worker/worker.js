@@ -234,6 +234,12 @@ export default {
     // família, e uma não tem como apagar a outra por engano.
     const GITHUB_GRADE_GERAL      = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/grade-geral.json`;
     const GITHUB_GRADE_GERAL_INFO = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/grade-geral-info.json`;
+    // Clientes sem compra (CMS PASS): o lote que a gestão comercial manda,
+    // já filtrado pelo scripts/montar_lote_sem_compra.py, e as respostas dos
+    // vendedores. respostas.json é SÓ INSERÇÃO: nenhuma ação deste worker
+    // edita ou apaga uma linha dele — vale a mais recente de cada cliente.
+    const GITHUB_SC_LOTE      = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/sem-compra/lote.json`;
+    const GITHUB_SC_RESPOSTAS = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/sem-compra/respostas.json`;
     const GRADE_ARQ = {
       corre: { base: GITHUB_GRADE_CORRE, info: GITHUB_GRADE_CORRE_INFO },
       geral: { base: GITHUB_GRADE_GERAL, info: GITHUB_GRADE_GERAL_INFO }
@@ -1252,6 +1258,25 @@ export default {
 
     try {
 
+      // GET /justificativa/export?desde=ISO — a cópia diária da gestão
+      // comercial. Devolve as respostas com respondido_em depois de `desde`
+      // (todas, sem ele), com os nomes de campo do contrato. Exige o segredo
+      // JUSTIFICATIVA_TOKEN no Worker, mandado como "Authorization: Bearer".
+      if (request.method === "GET" && new URL(request.url).pathname.replace(/\/+$/, "") === "/justificativa/export") {
+        const sem = (status, error) => new Response(JSON.stringify({ success: false, error }), { status, headers: corsHeaders });
+        if (!env.JUSTIFICATIVA_TOKEN) return sem(503, "Exportação ainda não configurada.");
+        const dado = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        if (dado !== env.JUSTIFICATIVA_TOKEN) return sem(401, "Não autorizado");
+        const desde = new URL(request.url).searchParams.get("desde") || "";
+        if (desde && isNaN(Date.parse(desde))) return sem(400, "O parâmetro desde precisa ser uma data ISO.");
+        const { content } = await getFile(GITHUB_SC_RESPOSTAS);
+        const todas = Array.isArray(content) ? content : [];
+        const corte = desde ? Date.parse(desde) : -Infinity;
+        const lista = todas.filter(r => Date.parse(r.respondido_em) > corte)
+                           .sort((a, b) => String(a.respondido_em).localeCompare(String(b.respondido_em)));
+        return new Response(JSON.stringify(lista), { status: 200, headers: corsHeaders });
+      }
+
       // GET — retorna pedidos (array, mantém retrocompatibilidade).
       // É de longe a chamada mais frequente: cada vendedor consulta a cada
       // 30s. Por isso vai por repasse direto, sem parsear nada.
@@ -1506,6 +1531,61 @@ export default {
           return new Response(
             JSON.stringify({ success: true, novas, lotes: Object.keys(desm).length }),
             { status: 200, headers: corsHeaders });
+        }
+
+        // ── clientes sem compra (CMS PASS) ─────────────────────────────
+        // getSemCompra (público): o lote e as respostas, lidos na hora. A
+        // tela filtra pelo vendedor; os dois arquivos são pequenos.
+        if (body.action === "getSemCompra") {
+          const [l, r] = await Promise.all([getFile(GITHUB_SC_LOTE), getFile(GITHUB_SC_RESPOSTAS)]);
+          return new Response(JSON.stringify({
+            lote: l.content || null,
+            respostas: Array.isArray(r.content) ? r.content : []
+          }), { status: 200, headers: corsHeaders });
+        }
+
+        // responderSemCompra { lote_id, lider_cod, marca, motivo, observacao, respondido_por }
+        // Sempre acrescenta uma linha; nunca altera nem apaga as que existem.
+        // O vendedor do cartão vem do lote, não de quem manda: a CMS pode
+        // responder pelo vendedor e a linha continua sendo daquele código.
+        if (body.action === "responderSemCompra") {
+          const recusa = (error) => new Response(JSON.stringify({ success: false, error }), { status: 400, headers: corsHeaders });
+          const loteId = String(body.lote_id || "").trim();
+          const lider = String(body.lider_cod || "").trim();
+          const marca = String(body.marca || "").trim();
+          const motivo = String(body.motivo || "").trim();
+          const obs = String(body.observacao || "").trim().slice(0, 600);
+          const quem = String(body.respondido_por || "").trim().slice(0, 80);
+          if (!quem) return recusa("Entre no Portal de novo para responder.");
+          const { content: lote } = await getFile(GITHUB_SC_LOTE);
+          if (!lote || lote.id !== loteId) return recusa("Este lote não está mais aberto. Atualize a tela.");
+          const cartao = (lote.clientes || []).find(c => c.l === lider && c.m === marca);
+          if (!cartao) return recusa("Este cliente não está no lote. Atualize a tela.");
+          const mot = (lote.motivos || []).find(m => m.chave === motivo && m.ativo !== false);
+          if (!mot) return recusa("Escolha um dos motivos da lista.");
+          if (mot.exige_obs && !obs) return recusa("No \"" + mot.rotulo + "\" a observação é obrigatória.");
+          const linha = {
+            id_origem: crypto.randomUUID(),
+            lote_id: loteId,
+            vendedor_cod: cartao.v,
+            respondido_por: quem,
+            lider_cod: lider,
+            porta_cod: null,
+            marca,
+            motivo,
+            observacao: obs || null,
+            respondido_em: new Date().toISOString()
+          };
+          // Cada tentativa relê o arquivo: duas respostas ao mesmo tempo não
+          // podem apagar uma à outra.
+          await comRetry(async () => {
+            const { content, sha } = await getFile(GITHUB_SC_RESPOSTAS);
+            const lista = Array.isArray(content) ? content : [];
+            lista.push(linha);
+            await saveFile(GITHUB_SC_RESPOSTAS, lista, sha,
+              `sem compra: ${cartao.f || lider} (${marca}) - ${mot.rotulo}`, true);
+          });
+          return new Response(JSON.stringify({ success: true, resposta: linha }), { status: 200, headers: corsHeaders });
         }
 
         // ── sacola do vendedor (CMS PASS) ──────────────────────────────

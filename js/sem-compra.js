@@ -1,0 +1,736 @@
+/* ═══ CLIENTES SEM COMPRA ═══════════════════════════════════════════════
+   O vendedor diz, pelo celular, por que cada cliente do código dele não
+   comprou no semestre. Projeto da gestão comercial (Léo), rodada 1:
+
+   - o lote vem pronto em data/sem-compra/lote.json (scripts/
+     montar_lote_sem_compra.py), já sem quem comprou por outra loja do grupo
+     ou tem pedido no Repasses;
+   - cada resposta é uma linha nova em data/sem-compra/respostas.json, com
+     data, hora e quem respondeu. Nada se edita nem se apaga: vale a mais
+     recente de cada cliente (líder × marca);
+   - o vendedor vê só o que é dele; a CMS e o DEV veem todos;
+   - mora no Portal: o botão é o da fila de botões de baixo, e o alerta
+     aparece toda vez que o Portal abre (ou alguém entra), enquanto faltar
+     resposta. Não trava nada: "Lembrar depois" fecha;
+   - no ambiente local (localhost) lê os arquivos da pasta e guarda as
+     respostas só neste aparelho, para testar sem gravar no GitHub.
+     ?semcompra=worker força o Worker de verdade.
+
+   Uso: SemCompra.entrar({ worker, dados, sessao, souCms, meuCodigo,
+                           fab, abertura, aoMudar }) a cada login;
+        SemCompra.sair() no logout.
+   fab = o botão do Portal (com um <span class="n"> para o número);
+   abertura = id da animação de entrada, para o alerta esperar por ela;
+   aoMudar = chamado quando o botão aparece ou some (a fila se remede). */
+(function(){
+  'use strict';
+
+  const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const CHAVE_LOCAL = 'cms.semcompra.local';
+  const S = {
+    o:null, local:false, lote:null, resp:[], previa:false, ativo:false, alertou:null,
+    vend:'', motivo:'', filtro:'pend', busca:'', atual:null, escolha:null, salvando:false,
+    agora:new Set(),  // respondidos nesta visita: ficam no lugar, verdes, até trocar de filtro
+  };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const nf = n => Number(n || 0).toLocaleString('pt-BR');
+  const dd = n => String(n).padStart(2, '0');
+  const diaMes = d => dd(d.getDate()) + '/' + dd(d.getMonth() + 1);
+  const chave = (l, m) => l + '|' + m;
+  // "JORGE LUIZ DAS NEVES BEZERRA" → "Jorge"; siglas (CMS) ficam
+  const primeiro = n => {
+    const inteiro = String(n || '').trim();
+    if(inteiro.length <= 4 && inteiro === inteiro.toUpperCase()) return inteiro;
+    const t = inteiro.split(/\s+/)[0] || '';
+    return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+  };
+  const nomeCurto = n => {
+    const t = String(n || '').trim();
+    if(!t) return '';
+    if(t.length <= 4 && t === t.toUpperCase()) return t;
+    return t.split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+  };
+
+  /* ── dados ─────────────────────────────────────────────────────── */
+  async function comPrazo(promessa, ms){
+    let t;
+    try{
+      return await Promise.race([promessa,
+        new Promise((_, rej) => { t = setTimeout(() => rej(new Error('demorou demais')), ms); })]);
+    }finally{ clearTimeout(t); }
+  }
+  async function arquivo(nome){
+    const r = await fetch(S.o.dados + 'sem-compra/' + nome, { cache:'no-cache' });
+    if(!r.ok) throw new Error(nome + ' (' + r.status + ')');
+    return r.json();
+  }
+  function respostasLocais(){
+    try{ const v = JSON.parse(localStorage.getItem(CHAVE_LOCAL) || '[]'); return Array.isArray(v) ? v : []; }
+    catch(_){ return []; }
+  }
+  async function carregar(){
+    let lote = null, resp = [];
+    if(!S.local){
+      try{
+        const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
+          headers:{ 'Content-Type':'application/json' },
+          body: JSON.stringify({ action:'getSemCompra' }) }), 8000);
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        lote = j.lote; resp = j.respostas || [];
+      }catch(_){ lote = null; }
+    }
+    if(!lote){
+      // plano B (e o caminho do ambiente local): os arquivos publicados
+      try{ lote = await arquivo('lote.json'); }catch(_){ lote = null; }
+      try{ resp = await arquivo('respostas.json'); }catch(_){ resp = []; }
+    }
+    if(S.local) resp = (resp || []).concat(respostasLocais());
+    S.repassados = lote ? await repassados(lote) : new Set();
+    S.lote = lote && Array.isArray(lote.clientes) ? lote : null;
+    S.resp = (resp || []).filter(r => S.lote && r.lote_id === S.lote.id);
+    // Lote ainda não lançado: só a CMS (e o ambiente local) enxergam, como prévia.
+    S.previa = !!S.lote && !S.lote.lancadoEm;
+  }
+
+  /* Quem entrou no Repasses depois que o lote foi montado sai sozinho:
+     pedido não cancelado, criado desde o início do semestre, em qualquer
+     loja do grupo do líder. Lê o pedidos.json publicado (o navegador só
+     baixa de novo quando ele muda); se não vier, ninguém sai. */
+  async function repassados(lote){
+    const fora = new Set();
+    const m = /^([12])S(\d\d)$/.exec(lote.periodo || '');
+    if(!m) return fora;
+    const inicio = `20${m[2]}-${m[1] === '1' ? '01' : '07'}-01`;
+    const liderDe = new Map();
+    for(const c of lote.clientes){
+      liderDe.set(c.l, c.l);
+      for(const g of (c.g || [])) liderDe.set(String(g), c.l);
+    }
+    try{
+      const r = await comPrazo(fetch(S.o.dados + 'pedidos.json', { cache:'no-cache' }), 15000);
+      if(!r.ok) return fora;
+      const pedidos = await r.json();
+      for(const p of (Array.isArray(pedidos) ? pedidos : [])){
+        if(!p || p.status === 'Cancelado') continue;
+        if(String(p.createdAt || '') < inicio) continue;
+        const l = liderDe.get(String(p.clienteCodigo || '').trim());
+        if(l) fora.add(l);
+      }
+    }catch(_){ /* sem a lista, a tela fica como o lote veio */ }
+    return fora;
+  }
+
+  /* ── regras ────────────────────────────────────────────────────── */
+  function podeVer(){
+    if(!S.lote) return false;
+    if(S.o.souCms || S.local) return true;
+    return !!S.lote.lancadoEm;
+  }
+  // o vendedor vê só o que é dele; a CMS e o DEV veem todos (ou um, se escolherem)
+  function meus(){
+    if(!podeVer()) return [];
+    const cs = S.repassados && S.repassados.size
+      ? S.lote.clientes.filter(c => !S.repassados.has(c.l)) : S.lote.clientes;
+    if(S.o.souCms) return S.vend ? cs.filter(c => c.v === S.vend) : cs;
+    return cs.filter(c => c.v === S.o.meuCodigo);
+  }
+  // "Inativos" (só CMS e DEV): a mesma tela, só com quem está inativo no EBM
+  const soInativos = () => S.o.souCms && S.filtro === 'inat';
+  function base(){
+    const l = meus();
+    return soInativos() ? l.filter(c => c.ebm === 'inativo') : l;
+  }
+  function historico(c){
+    return S.resp.filter(r => r.lider_cod === c.l && r.marca === c.m)
+      .sort((a, b) => String(b.respondido_em).localeCompare(String(a.respondido_em)));
+  }
+  let _ult = null;
+  function ultimaDe(c){
+    if(!_ult){
+      _ult = new Map();
+      for(const r of S.resp){
+        const k = chave(r.lider_cod, r.marca), u = _ult.get(k);
+        if(!u || String(r.respondido_em) > String(u.respondido_em)) _ult.set(k, r);
+      }
+    }
+    return _ult.get(chave(c.l, c.m)) || null;
+  }
+  const motivo = k => (S.lote.motivos || []).find(m => m.chave === k) || { rotulo:k, chave:k };
+  function prazo(){
+    if(S.lote.prazoEm) return new Date(S.lote.prazoEm);
+    // prévia: conta como se o lote fosse lançado hoje, só para ver a tela
+    const d = new Date(); d.setDate(d.getDate() + 3); d.setHours(23, 59, 59, 0);
+    return d;
+  }
+  function textoPrazo(){
+    const p = prazo();
+    const quando = DIAS[p.getDay()] + ', ' + diaMes(p);
+    if(Date.now() > p.getTime()) return { t:'Prazo encerrado ' + quando + ' · ainda dá para responder', cls:'venc' };
+    return { t:'Responder até ' + quando, cls:'' };
+  }
+
+  /* ── montagem da tela ──────────────────────────────────────────── */
+  function montarDom(){
+    document.body.insertAdjacentHTML('beforeend', `
+<div class="scp-bg" id="scpBg" hidden>
+  <aside class="scp-gav" role="dialog" aria-modal="true" aria-labelledby="scpTit">
+    <div class="scp-topo">
+      <div class="scp-l1">
+        <div class="t"><h2 id="scpTit">Clientes sem compra</h2><span class="scp-prazo" id="scpPrazo"></span></div>
+        <div class="scp-f">
+          <button type="button" class="scp-chip-mot" id="scpMot" hidden></button>
+          <input id="scpBusca" type="search" placeholder="cliente, código ou cidade" autocomplete="off" aria-label="Buscar cliente">
+          <div class="scp-pilulas" role="group" aria-label="Mostrar">
+            <button type="button" data-f="pend" aria-pressed="true"><span id="scpRp">Para responder</span><span class="q" id="scpQp"></span></button>
+            <button type="button" data-f="feito" aria-pressed="false">Respondidos<span class="q" id="scpQf"></span></button>
+            <button type="button" data-f="todos" aria-pressed="false">Todos<span class="q" id="scpQt"></span></button>
+            <button type="button" data-f="inat" aria-pressed="false" id="scpPInat" class="inat" hidden>Inativos<span class="q" id="scpQi"></span></button>
+          </div>
+        </div>
+        <button type="button" class="scp-x" id="scpFechar" aria-label="Fechar">&#10005;</button>
+      </div>
+      <div class="scp-prog" aria-hidden="true"><i id="scpBarra"></i></div>
+      <div class="scp-prog-t"><span><b id="scpFeitos">0</b> de <b id="scpTotal">0</b> respondidos</span><span id="scpFaltam"></span></div>
+      <div class="scp-vends" id="scpVends" role="group" aria-label="Vendedor" hidden></div>
+    </div>
+    <div class="scp-lista" id="scpLista"></div>
+    <button type="button" class="scp-limpar" id="scpLimpar" aria-label="Limpar filtros" hidden>
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13 3H2l8 9.46V19l4 2v-8.54l.9-1.05"/><path d="m22 3-5 5"/><path d="m17 3 5 5"/></svg>
+    </button>
+  </aside>
+</div>
+
+<div class="scp-folha-bg" id="scpFolhaBg" hidden>
+  <section class="scp-folha" role="dialog" aria-modal="true" aria-labelledby="scpFNome">
+    <div class="scp-alca"></div>
+    <div class="scp-fcartao" id="scpFCartao"></div>
+    <div class="scp-fform">
+    <div class="scp-pergunta">Por que este cliente não comprou?</div>
+    <div class="scp-ops" id="scpOps" role="group" aria-label="Motivo"></div>
+    <label class="scp-obs-r" for="scpObs">Observação <span id="scpObsReq">(opcional)</span></label>
+    <textarea id="scpObs" maxlength="600"
+      placeholder="Conte o que houve com este cliente (ex.: virou padaria; dono viajou; volta em março)"></textarea>
+    <div class="scp-aviso" id="scpAviso" role="status" aria-live="polite"></div>
+    <div class="scp-acoes">
+      <button type="button" class="scp-bt sec" id="scpVoltar">Voltar</button>
+      <button type="button" class="scp-bt pri" id="scpSalvar" disabled>Salvar</button>
+    </div>
+    </div>
+    <div class="scp-hist" id="scpHist"></div>
+  </section>
+</div>
+
+<div class="scp-alerta-bg" id="scpAlerta" hidden>
+  <div class="scp-alerta" role="alertdialog" aria-modal="true" aria-labelledby="scpATit" aria-describedby="scpATxt">
+    <div class="num" id="scpANum">0</div>
+    <h3 id="scpATit">clientes esperando sua resposta</h3>
+    <span class="scp-prazo" id="scpAPrazo"></span>
+    <p id="scpATxt">São clientes do seu código que não compraram neste semestre. É rápido: toque no cliente e escolha o motivo.</p>
+    <button type="button" class="scp-bt pri" id="scpAIr">Responder agora</button>
+    <button type="button" class="scp-bt sec" id="scpADepois">Lembrar depois</button>
+  </div>
+</div>
+<div class="scp-toast" id="scpToast" role="status" aria-live="polite"></div>`);
+
+    $('scpFechar').onclick = fecharLista;
+    $('scpBg').addEventListener('click', e => { if(e.target === e.currentTarget) fecharLista(); });
+    $('scpLista').addEventListener('click', e => {
+      // a barra de um motivo filtra a lista; tocar de novo tira o filtro
+      const m = e.target.closest('[data-mot]');
+      if(m){
+        // dentro de "Inativos" o motivo filtra sem sair dos inativos
+        const fica = soInativos();
+        if(S.motivo === m.dataset.mot){ S.motivo = ''; if(!fica) marcarFiltro('todos'); }
+        else { S.motivo = m.dataset.mot; if(!fica) marcarFiltro('feito'); }
+        pintarLista();
+        return;
+      }
+      // CMS e DEV só conferem: a linha deles não abre a resposta
+      const b = e.target.closest('.scp-card:not(.so)');
+      if(b) abrirFolha(b.dataset.l, b.dataset.m);
+    });
+    $('scpLimpar').onclick = limparFiltros;
+    $('scpBusca').addEventListener('input', e => { S.busca = norm(e.target.value.trim()); pintarLista(); });
+    $('scpVends').addEventListener('click', e => {
+      const v = e.target.closest('[data-vend]');
+      if(!v) return;
+      S.vend = v.dataset.vend; S.motivo = '';
+      marcarFiltro(S.filtro);
+      pintarTudo();
+      $('scpLista').scrollTop = 0;
+    });
+    $('scpMot').onclick = () => { S.motivo = ''; pintarTudo(); };
+    document.querySelectorAll('.scp-pilulas button').forEach(b => b.onclick = () => {
+      marcarFiltro(b.dataset.f);
+      pintarTudo();
+      $('scpLista').scrollTop = 0;
+    });
+    $('scpOps').addEventListener('click', e => {
+      const b = e.target.closest('.scp-op');
+      if(!b) return;
+      S.escolha = b.dataset.k;
+      conferirFolha();
+      if(motivo(S.escolha).exige_obs) $('scpObs').focus();
+    });
+    $('scpObs').addEventListener('input', conferirFolha);
+    $('scpVoltar').onclick = fecharFolha;
+    $('scpFolhaBg').addEventListener('click', e => { if(e.target === e.currentTarget) fecharFolha(); });
+    $('scpSalvar').onclick = salvar;
+    $('scpAIr').onclick = () => { fecharAlerta(); abrirLista(); };
+    $('scpADepois').onclick = () => { fecharAlerta(); toast('Combinado: lembramos na próxima vez que você abrir.'); };
+    // Esc fecha a camada de cima, uma de cada vez
+    document.addEventListener('keydown', e => {
+      if(e.key !== 'Escape') return;
+      if(!$('scpAlerta').hidden){ fecharAlerta(); }
+      else if(!$('scpFolhaBg').hidden){ fecharFolha(); }
+      else if(!$('scpBg').hidden){ fecharLista(); }
+      else return;
+      e.stopImmediatePropagation();
+    }, true);
+  }
+
+  function travar(){
+    const algum = !$('scpBg').hidden || !$('scpFolhaBg').hidden || !$('scpAlerta').hidden;
+    document.documentElement.classList.toggle('scp-trava', algum);
+  }
+
+  /* ── pintura ───────────────────────────────────────────────────── */
+  function pintarFab(){
+    const fab = S.o && S.o.fab;
+    if(!fab) return;
+    const lista = S.ativo ? meus() : [];
+    const antes = fab.hidden;
+    fab.hidden = !lista.length;
+    if(antes !== fab.hidden && S.o.aoMudar) S.o.aoMudar();
+    if(!lista.length) return;
+    const falta = lista.filter(c => !ultimaDe(c)).length;
+    const n = fab.querySelector('.n');
+    if(n){ n.hidden = !falta; n.textContent = falta > 99 ? '99+' : String(falta); }
+    fab.setAttribute('aria-label', falta
+      ? `Clientes sem compra: ${falta} esperando resposta`
+      : 'Clientes sem compra: todos respondidos');
+    fab.title = falta ? `Clientes sem compra · ${falta} para responder` : 'Clientes sem compra · tudo respondido';
+  }
+
+  function pintarCabecalho(){
+    const todos = meus();
+    const lista = base();
+    const total = lista.length;
+    const feitos = lista.filter(c => ultimaDe(c)).length;
+    $('scpTit').textContent = 'Clientes sem compra ' + (S.lote.periodo || '');
+    const p = textoPrazo();
+    const pz = $('scpPrazo');
+    pz.className = 'scp-prazo ' + (S.previa ? 'previa' : p.cls);
+    pz.textContent = S.previa ? 'Prévia · o lote ainda não foi lançado' : p.t;
+    $('scpTotal').textContent = nf(total);
+    $('scpFeitos').textContent = nf(feitos);
+    $('scpBarra').style.width = total ? (100 * feitos / total) + '%' : '0';
+    $('scpFaltam').textContent = !total ? '' : feitos === total ? 'Tudo respondido ✓' : `faltam ${nf(total - feitos)}`;
+    $('scpRp').textContent = S.o.souCms ? 'Aguardando' : 'Para responder';
+    // CMS e DEV: Respondidos vem antes de Aguardando; o vendedor segue com Para responder primeiro
+    const pend = document.querySelector('.scp-pilulas [data-f="pend"]'), feito = document.querySelector('.scp-pilulas [data-f="feito"]');
+    if(S.o.souCms ? pend.nextElementSibling === feito : feito.nextElementSibling === pend)
+      pend.parentNode.insertBefore(S.o.souCms ? feito : pend, S.o.souCms ? pend : feito);
+    const feitosTodos = todos.filter(c => ultimaDe(c)).length;
+    $('scpQp').textContent = nf(todos.length - feitosTodos);
+    $('scpQf').textContent = nf(feitosTodos);
+    $('scpQt').textContent = nf(todos.length);
+    $('scpPInat').hidden = !S.o.souCms;
+    $('scpQi').textContent = nf(todos.filter(c => c.ebm === 'inativo').length);
+  }
+
+  // CMS e DEV: um botão por vendedor, com quanto já respondeu
+  function pintarVendedores(){
+    const box = $('scpVends');
+    box.hidden = !S.o.souCms;
+    if(!S.o.souCms) return;
+    const vs = S.lote.vendedores || {};
+    const vivos = S.lote.clientes.filter(c => !(S.repassados && S.repassados.has(c.l)));
+    const g = { '': { total:0, feitos:0 } };
+    for(const c of vivos){
+      const x = g[c.v] = g[c.v] || { total:0, feitos:0 };
+      if(soInativos() && c.ebm !== 'inativo') continue;  // o vendedor fica, com 0/0
+      const f = ultimaDe(c) ? 1 : 0;
+      x.total++; x.feitos += f; g[''].total++; g[''].feitos += f;
+    }
+    const ops = [''].concat(Object.keys(g).filter(v => v)
+      .sort((a, b) => String(vs[a] || a).localeCompare(String(vs[b] || b))));
+    box.innerHTML = ops.map(v => {
+      const nome = v ? primeiro(vs[v] || v) : 'Todos';
+      const { total, feitos } = g[v];
+      const pct = total ? Math.round(100 * feitos / total) : 0;
+      return `<button type="button" data-vend="${esc(v)}" aria-pressed="${v === S.vend}"
+          aria-label="${esc(nome)}: ${feitos} de ${total} respondidos">
+        <b>${esc(nome)}</b><span>${nf(feitos)}/${nf(total)}</span>
+        <i class="trilho" aria-hidden="true"><i style="width:${pct}%"></i></i></button>`;
+    }).join('');
+  }
+
+  // CMS e DEV: o gráfico por motivo de quem está escolhido, em cima da lista
+  function graficoMotivos(){
+    if(!S.o.souCms) return '';
+    const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+    const feitos = base().filter(c => ultimaDe(c));
+    const mots = (S.lote.motivos || []).filter(m => m.ativo !== false);
+    const porMot = {};
+    for(const c of feitos){ const k = ultimaDe(c).motivo; porMot[k] = (porMot[k] || 0) + 1; }
+    const maior = Math.max(1, ...mots.map(m => porMot[m.chave] || 0));
+    const quem = (S.vend ? primeiro((S.lote.vendedores || {})[S.vend] || S.vend) : 'todos os vendedores') + (soInativos() ? ' · só inativos' : '');
+    const barras = mots.map(m => {
+      const n = porMot[m.chave] || 0;
+      const dica = `${m.rotulo}: ${nf(n)} cliente${n === 1 ? '' : 's'} · ${pct(n, feitos.length)}% dos respondidos`;
+      return `<button type="button" class="scp-barra${S.motivo === m.chave ? ' on' : ''}" data-mot="${esc(m.chave)}"
+          title="${esc(dica)}" aria-label="${esc(dica)}. Ver estes clientes" aria-pressed="${S.motivo === m.chave}">
+        <span class="rot">${esc(m.rotulo)}</span>
+        <span class="trilho"><i style="width:${n ? Math.max(2, 100 * n / maior) : 0}%"></i></span>
+        <span class="val"><b>${nf(n)}</b> · ${pct(n, feitos.length)}%</span></button>`;
+    }).join('');
+    return `<section class="scp-bloco scp-graf"><h3>Por motivo <span>${esc(quem)} · ${nf(feitos.length)} respondido${feitos.length === 1 ? '' : 's'} · toque num motivo para ver os clientes</span></h3>
+      ${feitos.length ? barras : '<p class="scp-nada">Nenhuma resposta ainda.</p>'}</section>`;
+  }
+
+  function linhaResumo(c){
+    const sems = S.lote.semestres || [];
+    const faixa = c.fx === '12+'
+      ? '<span class="scp-faixa f12">sem compra há +12 meses</span>'
+      : '<span class="scp-faixa">sem compra no semestre</span>';
+    const ult = c.fx !== '12+' && c.ult
+      ? `<span class="scp-ult">Última compra: <b>${esc(c.ult[0])}</b> · ${nf(c.ult[1])} pares</span>` : '';
+    // o status do cadastro é informação da casa: só a CMS e o DEV veem
+    const ina = c.ebm === 'inativo' && S.o.souCms ? '<span class="scp-inativo">Inativo no EBM</span>' : '';
+    const caixas = sems.map((s, i) =>
+      `<span class="scp-sem${s === S.lote.periodo ? ' atual' : ''}"><small>${esc(s)}</small><b>${nf((c.p || [])[i])}</b></span>`).join('');
+    return `<div class="scp-linha"><span>${esc(c.c)}</span>${faixa}${ina}${ult}</div>
+      <div class="scp-sems" aria-label="Pares por semestre">${caixas}</div>`;
+  }
+  function cabecaCartao(c, tagNome){
+    const vend = S.o.souCms && !S.vend
+      ? `<span class="scp-vend">${esc(primeiro((S.lote.vendedores || {})[c.v] || c.v))}</span>` : '';
+    const marca = `<span class="scp-marca${c.m === 'UA' ? ' ua' : ''}">${c.m === 'UA' ? 'UA' : 'OLY'}</span>`;
+    return `<div class="scp-c1"><div><${tagNome} class="scp-fant"${tagNome === 'h3' ? ' id="scpFNome"' : ''}>${esc(c.f)}</${tagNome}>
+      <div class="scp-razao">${c.r ? esc(c.r) + ' · ' : ''}cód. ${esc(c.l)}</div></div>
+      <div class="scp-tags">${vend}${marca}</div></div>`;
+  }
+
+  // Uma linha por cliente: no computador vira tabela (com cabeçalho); no
+  // celular, a mesma linha em dois andares.
+  function linhaCliente(c, r, st){
+    const vend = S.o.souCms && !S.vend
+      ? `<span class="scp-vend">${esc(primeiro((S.lote.vendedores || {})[c.v] || c.v))}</span>` : '';
+    const marca = `<span class="scp-marca${c.m === 'UA' ? ' ua' : ''}">${c.m === 'UA' ? 'UA' : 'OLY'}</span>`;
+    const faixa = c.fx === '12+'
+      ? '<span class="scp-faixa f12">+12 meses</span>'
+      : '<span class="scp-faixa">no semestre</span>';
+    const ina = c.ebm === 'inativo' && S.o.souCms ? '<span class="scp-inativo">Inativo no EBM</span>' : '';
+    const ult = c.fx !== '12+' && c.ult ? `<small class="ult">última: ${esc(c.ult[0])} · ${nf(c.ult[1])} pares</small>` : '';
+    const sems = (S.lote.semestres || []).map((x, i) =>
+      `<span class="${x === S.lote.periodo ? 'atual' : ''}" title="${esc(x)}"><small>${esc(x)}</small>${nf((c.p || [])[i])}</span>`).join('');
+    const tag = S.o.souCms ? 'div' : 'button type="button"';
+    return `<${tag} class="scp-card scp-row${r ? ' ok' : ''}${S.o.souCms ? ' so' : ''}" data-l="${esc(c.l)}" data-m="${esc(c.m)}">
+      <span class="c-cli"><span class="nm"><b class="scp-fant">${esc(c.f)}</b>${marca}${vend}</span>
+        <small class="scp-razao">${c.r ? esc(c.r) + ' · ' : ''}cód. ${esc(c.l)}</small></span>
+      <span class="c-cid">${esc(c.c)}</span>
+      <span class="c-fx">${faixa}${ina}${ult}</span>
+      <span class="c-sem" aria-label="Pares por semestre">${sems}</span>
+      <span class="c-st scp-st">${st}</span></${S.o.souCms ? 'div' : 'button'}>`;
+  }
+
+  /* Limpar filtros: o botão laranja só aparece quando há algo filtrado;
+     volta para a tela como ela abre (CMS/DEV: Respondidos · vendedor: Para responder) */
+  const filtroInicial = () => S.o.souCms ? 'feito' : 'pend';
+  function temFiltro(){
+    return !!(S.busca || S.motivo || S.vend || S.filtro !== filtroInicial());
+  }
+  function limparFiltros(){
+    S.busca = ''; S.motivo = ''; S.vend = '';
+    $('scpBusca').value = '';
+    marcarFiltro(filtroInicial());
+    pintarTudo();
+    $('scpLista').scrollTop = 0;
+    $('scpFechar').focus();
+  }
+
+  function pintarLista(){
+    $('scpLimpar').hidden = !temFiltro();
+    const todos = base();
+    const b = S.busca;
+    const vis = todos.filter(c => {
+      const r = ultimaDe(c);
+      if(S.filtro === 'pend' && r && !S.agora.has(chave(c.l, c.m))) return false;
+      if(S.filtro === 'feito' && !r) return false;
+      if(S.motivo && (!r || r.motivo !== S.motivo)) return false;
+      return !b || norm(c.f + ' ' + c.r + ' ' + c.l + ' ' + c.c).includes(b);
+    }).sort(S.o.souCms
+      // quem confere vê primeiro o que já chegou, o mais recente no topo
+      ? (x, y) => {
+          const a = ultimaDe(x), b = ultimaDe(y);
+          if(a && b) return String(b.respondido_em).localeCompare(String(a.respondido_em)) || x.f.localeCompare(y.f);
+          return (b ? 1 : 0) - (a ? 1 : 0) || x.f.localeCompare(y.f);
+        }
+      : (x, y) => x.f.localeCompare(y.f));
+    const chip = $('scpMot');
+    chip.hidden = !S.motivo;
+    if(S.motivo){
+      chip.innerHTML = `Motivo: <b>${esc(motivo(S.motivo).rotulo)}</b> <span aria-hidden="true">✕</span>`;
+      chip.setAttribute('aria-label', `Tirar o filtro do motivo ${motivo(S.motivo).rotulo}`);
+    }
+    const el = $('scpLista');
+    const graf = graficoMotivos();
+    if(!vis.length){
+      el.innerHTML = graf + (S.motivo && !b
+        ? `<div class="scp-vazio"><b>Nenhum cliente com “${esc(motivo(S.motivo).rotulo)}”</b>Tire o filtro do motivo para ver os outros.</div>`
+        : b
+        ? `<div class="scp-vazio"><b>Nenhum cliente com “${esc($('scpBusca').value.trim())}”</b>Confira o nome ou o código.</div>`
+        : soInativos()
+          ? '<div class="scp-vazio"><b>Nenhum cliente inativo aqui.</b>Escolha outro vendedor ou volte para “Todos”.</div>'
+        : S.filtro === 'pend'
+          ? '<div class="scp-vazio"><b>Nenhum cliente para responder.</b>Obrigado! Tudo o que você respondeu está em “Respondidos”.</div>'
+          : '<div class="scp-vazio"><b>Nada aqui ainda.</b>As respostas aparecem aqui assim que forem salvas.</div>');
+      return;
+    }
+    el.innerHTML = vis.map(c => {
+      const r = ultimaDe(c);
+      const n = r ? historico(c).length : 0;
+      const st = r
+        ? `<span class="feito"><span aria-hidden="true">✓ </span>Respondido</span><span class="mot" data-m="${esc(r.motivo)}">${esc(motivo(r.motivo).rotulo)}</span>${r.observacao ? `<span class="obs" title="${esc(r.observacao)}">${esc(r.observacao)}</span>` : ''}${n > 1 ? `<span class="nh">${n} respostas</span>` : ''}`
+        : S.o.souCms ? '<span class="agu">Aguardando</span>' : '<span class="pend">Responder →</span>';
+      return linhaCliente(c, r, st);
+    }).join('');
+    el.insertAdjacentHTML('afterbegin', graf + `<div class="scp-cab" aria-hidden="true"><span>Cliente</span><span>Cidade</span>
+      <span>Situação</span><span class="sems">${(S.lote.semestres || []).map(x => `<span>${esc(x)}</span>`).join('')}</span><span>Resposta</span></div>`);
+  }
+
+  function pintarTudo(){
+    _ult = null;
+    pintarFab();
+    if(!$('scpBg').hidden){ pintarVendedores(); pintarCabecalho(); pintarLista(); }
+  }
+
+  function marcarFiltro(f){
+    S.filtro = f;
+    S.agora.clear();
+    document.querySelectorAll('.scp-pilulas button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === f)));
+  }
+  /* ── abrir e fechar ───────────────────────────────────────────── */
+  let _voltaFoco = null;
+  function abrirLista(){
+    if(!podeVer()) return;
+    S.agora.clear();
+    _voltaFoco = document.activeElement;
+    // CMS e DEV conferem: a tela sempre abre nos respondidos
+    if(S.o.souCms){ S.motivo = ''; marcarFiltro('feito'); } else marcarFiltro(S.filtro);
+    pintarVendedores();
+    pintarCabecalho();
+    pintarLista();
+    $('scpLista').scrollTop = 0;
+    $('scpBg').hidden = false;
+    travar();
+    $('scpFechar').focus();
+  }
+  function fecharLista(){
+    $('scpBg').hidden = true;
+    travar();
+    if(_voltaFoco && _voltaFoco.focus) try{ _voltaFoco.focus(); }catch(_){}
+  }
+
+  function abrirFolha(l, m){
+    const c = S.lote.clientes.find(x => x.l === l && x.m === m);
+    if(!c) return;
+    S.atual = c;
+    const r = ultimaDe(c);
+    S.escolha = r ? r.motivo : null;
+    $('scpFCartao').innerHTML = cabecaCartao(c, 'h3') + linhaResumo(c);
+    $('scpOps').innerHTML = (S.lote.motivos || []).filter(x => x.ativo !== false).map(x =>
+      `<button type="button" class="scp-op" data-k="${esc(x.chave)}" aria-pressed="${x.chave === S.escolha}">${esc(x.rotulo)}<small>${esc(x.dica || '')}</small></button>`).join('');
+    $('scpObs').value = r ? (r.observacao || '') : '';
+    pintarHistorico(c);
+    conferirFolha();
+    $('scpFolhaBg').hidden = false;
+    $('scpFolhaBg').querySelector('.scp-folha').scrollTop = 0;
+    travar();
+    $('scpVoltar').focus();
+  }
+  function fecharFolha(){
+    if(S.salvando) return;
+    $('scpFolhaBg').hidden = true;
+    const c = S.atual;
+    S.atual = null;
+    travar();
+    // devolve o foco ao cartão de onde saiu, se ele ainda estiver na lista
+    if(c){
+      const b = $('scpLista').querySelector(`.scp-card[data-l="${CSS.escape(c.l)}"][data-m="${CSS.escape(c.m)}"]`);
+      if(b) b.focus(); else $('scpFechar').focus();
+    }
+  }
+  function pintarHistorico(c){
+    const h = historico(c);
+    const fmt = iso => {
+      const d = new Date(iso);
+      return diaMes(d) + '/' + d.getFullYear() + ' ' + dd(d.getHours()) + ':' + dd(d.getMinutes());
+    };
+    $('scpHist').innerHTML = h.length
+      ? `<h4>Histórico deste cliente (${h.length})</h4><ol>` + h.map((x, i) =>
+          `<li><b>${esc(motivo(x.motivo).rotulo)}</b>${x.observacao ? ' · ' + esc(x.observacao) : ''}${i === 0 ? '<span class="vale">vale esta</span>' : ''}
+           <br><span class="q">${fmt(x.respondido_em)} · ${esc(nomeCurto(x.respondido_por))}</span></li>`).join('') + '</ol>'
+      : '<h4>Histórico deste cliente</h4><ol><li class="q">Nenhuma resposta ainda. Tudo o que você responder fica guardado com a data.</li></ol>';
+  }
+  function conferirFolha(){
+    document.querySelectorAll('#scpOps .scp-op').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === S.escolha)));
+    const m = S.escolha ? motivo(S.escolha) : null;
+    const obs = $('scpObs').value.trim();
+    $('scpObsReq').textContent = m && m.exige_obs ? '(obrigatória)' : '(opcional)';
+    let ok = !!m, msg = '', erro = false;
+    if(m && m.exige_obs && !obs){ ok = false; msg = 'Escreva o motivo na observação.'; erro = true; }
+    // repetir a mesma resposta só criaria uma linha igual no histórico
+    const r = S.atual && ultimaDe(S.atual);
+    if(ok && r && r.motivo === S.escolha && (r.observacao || '') === obs){
+      ok = false; msg = 'Esta já é a resposta que vale. Mude o motivo ou a observação para registrar outra.';
+    }
+    if(!m) msg = 'Escolha um motivo.';
+    $('scpSalvar').disabled = !ok || S.salvando;
+    $('scpAviso').textContent = msg;
+    $('scpAviso').className = 'scp-aviso' + (erro ? ' erro' : '');
+  }
+
+  /* ── salvar ─────────────────────────────────────────────────────── */
+  async function salvar(){
+    const c = S.atual;
+    if(!c || S.salvando || $('scpSalvar').disabled) return;
+    const corpo = {
+      action:'responderSemCompra', lote_id:S.lote.id, lider_cod:c.l, marca:c.m,
+      motivo:S.escolha, observacao:$('scpObs').value.trim(),
+      respondido_por: String((S.o.sessao && S.o.sessao.nome) || '').trim(),
+    };
+    S.salvando = true;
+    const bt = $('scpSalvar');
+    bt.disabled = true; bt.textContent = 'Salvando…';
+    $('scpAviso').className = 'scp-aviso'; $('scpAviso').textContent = '';
+    try{
+      let linha;
+      if(S.local){
+        linha = { id_origem: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+          lote_id:corpo.lote_id, vendedor_cod:c.v, respondido_por:corpo.respondido_por || 'teste',
+          lider_cod:c.l, porta_cod:null, marca:c.m, motivo:corpo.motivo,
+          observacao:corpo.observacao || null, respondido_em:new Date().toISOString() };
+        const l = respostasLocais(); l.push(linha);
+        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(l));
+      }else{
+        if(!corpo.respondido_por) throw new Error('Sua sessão expirou. Entre no Portal de novo para responder.');
+        const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
+          headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(corpo) }), 25000);
+        let j = null; try{ j = await r.json(); }catch(_){}
+        if(!r.ok || !j || !j.success) throw new Error((j && j.error) || 'O servidor não confirmou (' + r.status + ').');
+        linha = j.resposta;
+      }
+      S.resp.push(linha);
+      S.agora.add(chave(c.l, c.m));
+      S.salvando = false;
+      bt.textContent = 'Salvar';
+      fecharFolha();
+      pintarTudo();
+      const falta = meus().filter(x => !ultimaDe(x)).length;
+      toast(falta ? `Salvo. Faltam <b>${nf(falta)}</b>.` : '<b>Pronto!</b> Todos respondidos. Obrigado.');
+    }catch(e){
+      S.salvando = false;
+      bt.textContent = 'Salvar';
+      const txt = /Failed to fetch|NetworkError|demorou/i.test(String(e && e.message))
+        ? 'Sem conexão com o servidor agora. Sua escolha continua aqui: tente salvar de novo.'
+        : 'Não deu para salvar: ' + (e && e.message ? e.message : e);
+      conferirFolha();
+      $('scpAviso').textContent = txt;
+      $('scpAviso').className = 'scp-aviso erro';
+    }
+  }
+
+  /* ── alerta de entrada ─────────────────────────────────────────── */
+  function quandoAberturaSair(fn){
+    const sp = S.o.abertura ? document.getElementById(S.o.abertura) : null;
+    if(!sp || sp.hidden) return setTimeout(fn, 400);
+    const ob = new MutationObserver(() => { if(sp.hidden){ ob.disconnect(); setTimeout(fn, 300); } });
+    ob.observe(sp, { attributes:true, attributeFilter:['hidden'] });
+  }
+  function talvezAlertar(){
+    // só para quem responde: a CMS acompanha pelo botão, sem alerta
+    if(!S.ativo || S.o.souCms || !podeVer()) return;
+    // uma vez por pessoa a cada abertura do Portal
+    if(S.alertou === S.o.meuCodigo) return;
+    S.alertou = S.o.meuCodigo;
+    const falta = meus().filter(c => !ultimaDe(c)).length;
+    if(!falta) return;
+    $('scpANum').textContent = nf(falta);
+    $('scpATit').textContent = falta === 1 ? 'cliente esperando sua resposta' : 'clientes esperando sua resposta';
+    const p = textoPrazo();
+    $('scpAPrazo').className = 'scp-prazo ' + (S.previa ? 'previa' : p.cls);
+    $('scpAPrazo').textContent = S.previa ? 'Prévia · o lote ainda não foi lançado' : p.t;
+    $('scpAlerta').hidden = false;
+    travar();
+    $('scpAIr').focus();
+  }
+  function fecharAlerta(){ $('scpAlerta').hidden = true; travar(); }
+
+  let _toastT = null;
+  function toast(html){
+    const t = $('scpToast');
+    t.innerHTML = html;
+    t.classList.add('on');
+    clearTimeout(_toastT);
+    _toastT = setTimeout(() => t.classList.remove('on'), 2600);
+  }
+
+  /* ── entrada ───────────────────────────────────────────────────── */
+  let _montado = false, _carregou = null;
+  async function entrar(o){
+    const anterior = S.o && S.o.meuCodigo;
+    S.o = o || {};
+    S.ativo = true;
+    if(anterior !== S.o.meuCodigo){ S.vend = ''; S.busca = ''; S.motivo = ''; S.filtro = S.o.souCms ? 'feito' : 'pend'; }
+    if(!_montado){
+      _montado = true;
+      const h = location.hostname;
+      S.local = (h === 'localhost' || h === '127.0.0.1' || h === '') &&
+                !/[?&]semcompra=worker/.test(location.search);
+      montarDom();
+      if(S.o.fab) S.o.fab.addEventListener('click', e => { e.preventDefault(); abrirLista(); releituraCms(); });
+      // o app volta do segundo plano sem recarregar: relê as respostas
+      // (outro aparelho, ou a CMS respondendo pelo vendedor)
+      let ultimaLeitura = Date.now();
+      document.addEventListener('visibilitychange', async () => {
+        if(document.hidden || S.salvando || !S.ativo || Date.now() - ultimaLeitura < 60000) return;
+        ultimaLeitura = Date.now();
+        await carregar();
+        pintarTudo();
+      });
+      _carregou = carregar();
+    }
+    await _carregou;
+    if(!S.ativo) return;
+    pintarTudo();
+    quandoAberturaSair(talvezAlertar);
+  }
+  /* CMS e DEV: cada vez que abrem a tela, as respostas são lidas de novo.
+     A tela abre na hora com o que já tem e se repinta quando a leitura chega. */
+  let _relendo = false;
+  async function releituraCms(){
+    if(!S.o.souCms || _relendo || S.salvando) return;
+    _relendo = true;
+    try{ await carregar(); }catch(_){ /* fica com o que já tinha */ }
+    finally{ _relendo = false; }
+    if(S.ativo) pintarTudo();
+  }
+  function sair(){
+    S.ativo = false;
+    if(!_montado) return;
+    $('scpAlerta').hidden = true; $('scpFolhaBg').hidden = true; $('scpBg').hidden = true;
+    S.salvando = false; S.atual = null;
+    travar();
+    pintarFab();
+  }
+
+  window.SemCompra = { entrar, sair };
+})();

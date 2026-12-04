@@ -439,7 +439,7 @@
     /* Nao coube: a faixa passa a receber o arrasto para rolar, e a fila comeca
        pela esquerda — com flex-end os primeiros botoes ficariam inalcancaveis. */
     .fab-stack.rola{ pointer-events:auto; justify-content:flex-start }
-    .fab-rfv, .fab-clientes, .fab-perf, .fab-encomendas, .fab-store{
+    .fab-rfv, .fab-clientes, .fab-perf, .fab-encomendas, .fab-store, .fab-semcompra{
       color:#fff;
       border:none;
       border-radius:32px;
@@ -466,17 +466,26 @@
     /* CMS STORE (amostras fora de linha): o âmbar da casa, tinta escura por cima */
     .fab-store{ color:#1A1407; background:linear-gradient(135deg,#FFD35A 0%,#FFBE0B 50%,#D99A00 100%); box-shadow:0 6px 22px rgba(217,154,0,.45), 0 2px 6px rgba(0,0,0,.12); }
     .fab-store:hover{ transform:translateY(-2px); box-shadow:0 10px 28px rgba(217,154,0,.55), 0 4px 10px rgba(0,0,0,.18); }
-    .fab-rfv svg, .fab-clientes svg, .fab-perf svg, .fab-encomendas svg, .fab-store svg{ width:18px; height:18px; }
+    /* Clientes sem compra: o vermelho de "falta responder", com o número num selo */
+    .fab-semcompra{ position:relative; background:linear-gradient(135deg,#FB7185 0%,#E11D48 55%,#BE123C 100%); box-shadow:0 6px 22px rgba(225,29,72,.45), 0 2px 6px rgba(0,0,0,.12); }
+    .fab-semcompra:hover{ transform:translateY(-2px); box-shadow:0 10px 28px rgba(225,29,72,.55), 0 4px 10px rgba(0,0,0,.18); }
+    .fab-semcompra .n{ background:#fff; color:#BE123C; border-radius:999px; padding:1px 7px; font-size:11.5px; font-variant-numeric:tabular-nums; }
+    .fab-semcompra .n[hidden]{ display:none; }
+    .fab-rfv svg, .fab-clientes svg, .fab-perf svg, .fab-encomendas svg, .fab-store svg, .fab-semcompra svg{ width:18px; height:18px; }
     @media(max-width:640px){
       .fab-stack{ gap:10px; }
-      .fab-rfv, .fab-clientes, .fab-perf, .fab-encomendas, .fab-store{
+      .fab-rfv, .fab-clientes, .fab-perf, .fab-encomendas, .fab-store, .fab-semcompra{
         padding:13px;
         border-radius:50%;
         width:54px; height:54px;
         justify-content:center;
       }
       .fab-rfv span, .fab-clientes span, .fab-perf span,
-      .fab-encomendas span, .fab-store span{ display:none; }
+      .fab-encomendas span, .fab-store span, .fab-semcompra span.rot{ display:none; }
+      /* no celular o botão vira bolinha e o número vai para o canto, como selo */
+      .fab-semcompra .n{ position:absolute; top:-3px; right:-3px; min-width:21px; height:21px;
+        display:flex; align-items:center; justify-content:center; padding:0 5px; font-size:11px;
+        border:2px solid #E11D48; box-shadow:0 2px 6px rgba(0,0,0,.2); }
     }
 
     /* ── Login do Portal (sessão compartilhada) ── */
@@ -1101,7 +1110,21 @@
       }
     })();
   </script>
+<!-- Clientes sem compra: o vendedor diz por que cada cliente parado não
+     comprou no semestre (projeto da gestão comercial). Botão na fila abaixo;
+     a lista, a resposta e o alerta vêm do módulo. -->
+<link rel="stylesheet" href="js/sem-compra.css">
+<script src="js/sem-compra.js"></script>
 <div class="fab-stack">
+  <a href="#" id="fabSemCompra" hidden class="fab-semcompra" title="Clientes sem compra" aria-label="Clientes sem compra">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/>
+      <rect x="9" y="2.5" width="6" height="3.5" rx="1"/>
+      <path d="m9 13.5 2 2 4-4"/>
+    </svg>
+    <span class="rot">Sem compra</span><span class="n" hidden></span>
+  </a>
+
   <!-- CMS STORE: amostras fora de linha. Só a CMS e o DEV enxergam (ver
        aplicarSessao); prepostos não usam o admin. -->
   <a href="amostras/estoque.html" id="fabStore" hidden class="fab-store"title="CMS STORE · amostras fora de linha" aria-label="CMS STORE">
@@ -1685,6 +1708,8 @@
       Array.prototype.forEach.call(adminEls, function(el){ el.hidden = true; });
       Array.prototype.forEach.call(devEls, function(el){ el.hidden = true; });
       document.getElementById('fabStore').hidden = true;
+      if(window.SemCompra) SemCompra.sair();
+      medirFabs();
       return;
     }
 
@@ -1706,6 +1731,11 @@
     var ehCmsLogin = String(session.nome || '').trim().toUpperCase() === 'CMS';
     document.getElementById('fabStore').hidden = !(ehCmsLogin || ehDev);
     medirFabs();   // o botao da vitrine entra e sai da fila
+    // Clientes sem compra: o vendedor vê só os dele; a CMS e o DEV, todos.
+    if(window.SemCompra) SemCompra.entrar({
+      worker:'https://repasse-worker-cms.marcosrep-cms.workers.dev', dados:'data/',
+      sessao:session, souCms:isCms, meuCodigo:String(session.codigo || '').trim(),
+      fab:document.getElementById('fabSemCompra'), abertura:'appSplash', aoMudar:medirFabs });
   }
 
   // A fila so vira rolavel quando de fato transborda: em tela larga ela
