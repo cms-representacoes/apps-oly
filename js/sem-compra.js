@@ -249,6 +249,16 @@
             <button type="button" data-f="inat" aria-pressed="false" id="scpPInat" class="inat" hidden>Inativos<span class="q" id="scpQi"></span></button>
           </div>
         </div>
+        <div class="scp-exp" id="scpExp" hidden>
+          <button type="button" class="scp-arq pdf" data-exp="pdf" aria-label="Exportar em PDF o que está na tela">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="folha" d="M8 2.5h11l7.5 7.5v18a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 28V4A1.5 1.5 0 0 1 8 2.5z"/>
+              <path class="dobra" d="M19 2.5V9a1 1 0 0 0 1 1h6.5"/><rect class="faixa" x="2" y="15" width="21" height="10" rx="2"/>
+              <text x="12.5" y="22.6" text-anchor="middle">PDF</text></svg><i class="giro" aria-hidden="true"></i></button>
+          <button type="button" class="scp-arq xls" data-exp="xlsx" aria-label="Exportar em Excel (xlsx) o que está na tela">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path class="folha" d="M8 2.5h11l7.5 7.5v18a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 28V4A1.5 1.5 0 0 1 8 2.5z"/>
+              <path class="dobra" d="M19 2.5V9a1 1 0 0 0 1 1h6.5"/><rect class="faixa" x="2" y="15" width="21" height="10" rx="2"/>
+              <text x="12.5" y="22.6" text-anchor="middle">XLS</text></svg><i class="giro" aria-hidden="true"></i></button>
+        </div>
         <button type="button" class="scp-x" id="scpFechar" aria-label="Fechar">&#10005;</button>
       </div>
       <div class="scp-prog" aria-hidden="true"><i id="scpBarra"></i></div>
@@ -314,6 +324,7 @@
       if(b) abrirFolha(b.dataset.l, b.dataset.m);
     });
     $('scpLimpar').onclick = limparFiltros;
+    $('scpExp').addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if(b) exportar(b.dataset.exp, b); });
     $('scpBusca').addEventListener('input', e => { S.busca = norm(e.target.value.trim()); pintarLista(); });
     $('scpVends').addEventListener('click', e => {
       const v = e.target.closest('[data-vend]');
@@ -400,6 +411,7 @@
     $('scpQf').textContent = nf(feitosTodos);
     $('scpQt').textContent = nf(todos.length);
     $('scpPInat').hidden = !S.o.souCms;
+    $('scpExp').hidden = !S.o.souCms;
     $('scpQi').textContent = nf(todos.filter(c => c.ebm === 'inativo').length);
   }
 
@@ -514,11 +526,10 @@
     $('scpFechar').focus();
   }
 
-  function pintarLista(){
-    $('scpLimpar').hidden = !temFiltro();
-    const todos = base();
+  // o que está na tela, já filtrado e na ordem da lista (também é o que se exporta)
+  function visiveis(){
     const b = S.busca;
-    const vis = todos.filter(c => {
+    return base().filter(c => {
       const r = ultimaDe(c);
       if(S.filtro === 'pend' && r && !S.agora.has(chave(c.l, c.m))) return false;
       if(S.filtro === 'feito' && !r) return false;
@@ -532,6 +543,12 @@
           return (b ? 1 : 0) - (a ? 1 : 0) || x.f.localeCompare(y.f);
         }
       : (x, y) => x.f.localeCompare(y.f));
+  }
+
+  function pintarLista(){
+    $('scpLimpar').hidden = !temFiltro();
+    const b = S.busca;
+    const vis = visiveis();
     const chip = $('scpMot');
     chip.hidden = !S.motivo;
     if(S.motivo){
@@ -695,6 +712,176 @@
     const falta = meus().filter(x => !ultimaDe(x)).length;
     toast(falta ? `Anotado. Faltam <b>${nf(falta)}</b>.` : '<b>Pronto!</b> Todos respondidos. Obrigado.');
     if(!S.local) enviar(linha.id_origem);
+  }
+
+  /* ── exportar (CMS e DEV) ─────────────────────────────────────────
+     Sai exatamente o que está na tela: vendedor, Inativos, motivo, pílula e
+     busca valem. As bibliotecas só baixam no primeiro clique. */
+  const _libs = {};
+  function carregarLib(url){
+    return _libs[url] = _libs[url] || new Promise((ok, erro) => {
+      const sc = document.createElement('script');
+      sc.src = url; sc.onload = ok;
+      sc.onerror = () => { delete _libs[url]; erro(new Error('não carregou a biblioteca')); };
+      document.head.appendChild(sc);
+    });
+  }
+  const dataHora = iso => {
+    if(!iso) return '';
+    const d = new Date(iso);
+    return diaMes(d) + '/' + d.getFullYear() + ' ' + dd(d.getHours()) + ':' + dd(d.getMinutes());
+  };
+  function descreverFiltros(){
+    const vs = S.lote.vendedores || {};
+    const f = [S.vend ? nomeCurto(vs[S.vend] || S.vend) : 'Todos os vendedores'];
+    f.push({ feito:'Respondidos', pend:'Aguardando', todos:'Todos', inat:'Só inativos' }[S.filtro] || S.filtro);
+    if(S.motivo) f.push('Motivo: ' + motivo(S.motivo).rotulo);
+    if(S.busca) f.push('Busca: “' + $('scpBusca').value.trim() + '”');
+    return f.join(' · ');
+  }
+  function linhasExport(){
+    const vs = S.lote.vendedores || {}, sems = S.lote.semestres || [];
+    return visiveis().map(c => {
+      const r = ultimaDe(c), h = historico(c);
+      const o = {
+        'Vendedor': nomeCurto(vs[c.v] || c.v), 'Cód. vendedor': c.v,
+        'Cliente': c.f, 'Razão social': c.r || c.f, 'Cód. líder': c.l, 'Marca': c.m === 'UA' ? 'UA' : 'OLY',
+        'Cidade/UF': c.c, 'Situação': c.fx === '12+' ? 'Sem compra há +12 meses' : 'Sem compra no semestre',
+        'Status EBM': { ativo:'Ativo', inativo:'Inativo', fora:'Fora do cadastro' }[c.ebm] || '',
+      };
+      sems.forEach((x, i) => { o['Pares ' + x] = Number((c.p || [])[i] || 0); });
+      Object.assign(o, {
+        'Última compra': c.ult ? c.ult[0] + ' · ' + c.ult[1] + ' pares' : '',
+        'Respondido': r ? 'Sim' : 'Não',
+        'Motivo': r ? motivo(r.motivo).rotulo : '',
+        'Observação': r ? (r.observacao || '') : '',
+        'Respondido por': r ? nomeCurto(r.respondido_por) : '',
+        'Respondido em': r ? dataHora(r.respondido_em) : '',
+        'Nº de respostas': h.length,
+        'Outros códigos do grupo': (c.g || []).join(', '),
+      });
+      return o;
+    });
+  }
+  function baixar(blob, nome){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function nomeArquivo(ext){
+    const vs = S.lote.vendedores || {};
+    const partes = ['clientes-sem-compra', S.lote.id || S.lote.periodo,
+      S.vend ? primeiro(vs[S.vend] || S.vend) : 'todos', { feito:'respondidos', pend:'aguardando', todos:'geral', inat:'inativos' }[S.filtro]];
+    if(S.motivo) partes.push(S.motivo);
+    const d = new Date();
+    partes.push(d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()));
+    return norm(partes.join('_')).replace(/[^a-z0-9_.-]+/g, '-') + '.' + ext;
+  }
+
+  async function exportarXlsx(linhas){
+    await carregarLib('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'CMS PASS';
+    const cab = { font:{ bold:true, color:{ argb:'FFFFFFFF' } }, fill:{ type:'pattern', pattern:'solid', fgColor:{ argb:'FF1F2A44' } },
+      alignment:{ vertical:'middle', wrapText:true } };
+    // aba 1: um cliente por linha, com a resposta que vale
+    const ws = wb.addWorksheet('Clientes', { views:[{ state:'frozen', ySplit:1 }] });
+    const cols = linhas.length ? Object.keys(linhas[0]) : ['Cliente'];
+    ws.columns = cols.map(k => ({ header:k, key:k,
+      width:{ 'Cliente':30, 'Razão social':34, 'Observação':48, 'Situação':24, 'Outros códigos do grupo':26, 'Cidade/UF':24 }[k] || Math.max(11, k.length + 3) }));
+    linhas.forEach(l => ws.addRow(l));
+    ws.getRow(1).eachCell(c => Object.assign(c, cab));
+    ws.getRow(1).height = 30;
+    ws.autoFilter = { from:{ row:1, column:1 }, to:{ row:1, column:cols.length } };
+    // aba 2: o histórico inteiro desses clientes (toda resposta, não só a que vale)
+    const hs = wb.addWorksheet('Histórico', { views:[{ state:'frozen', ySplit:1 }] });
+    hs.columns = [['Cliente',30],['Cód. líder',11],['Marca',8],['Vendedor',16],['Motivo',16],['Observação',48],
+      ['Respondido por',18],['Respondido em',17],['Vale?',8]].map(([k, w]) => ({ header:k, key:k, width:w }));
+    const vs = S.lote.vendedores || {};
+    for(const c of visiveis()){
+      historico(c).forEach((r, i) => hs.addRow({ 'Cliente':c.f, 'Cód. líder':c.l, 'Marca':c.m === 'UA' ? 'UA' : 'OLY',
+        'Vendedor':nomeCurto(vs[c.v] || c.v), 'Motivo':motivo(r.motivo).rotulo, 'Observação':r.observacao || '',
+        'Respondido por':nomeCurto(r.respondido_por), 'Respondido em':dataHora(r.respondido_em), 'Vale?':i === 0 ? 'Sim' : 'Não' }));
+    }
+    hs.getRow(1).eachCell(c => Object.assign(c, cab));
+    hs.getRow(1).height = 24;
+    // aba 3: como foi gerado
+    const info = wb.addWorksheet('Sobre');
+    info.columns = [{ width:22 }, { width:70 }];
+    [['Lote', S.lote.id || ''], ['Período', S.lote.periodo || ''], ['Prazo', dataHora(S.lote.prazoEm)],
+     ['Filtros da tela', descreverFiltros()], ['Clientes exportados', linhas.length],
+     ['Respondidos', linhas.filter(l => l['Respondido'] === 'Sim').length], ['Gerado em', dataHora(new Date().toISOString())],
+     ['Motivos', (S.lote.motivos || []).map(m => m.rotulo + (m.dica ? ' (' + m.dica + ')' : '')).join('; ')]]
+      .forEach(([a, b]) => { const r = info.addRow([a, b]); r.getCell(1).font = { bold:true }; r.getCell(2).alignment = { wrapText:true }; });
+    const buf = await wb.xlsx.writeBuffer();
+    baixar(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nomeArquivo('xlsx'));
+  }
+
+  async function exportarPdf(linhas){
+    await carregarLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await carregarLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const feitos = linhas.filter(l => l['Respondido'] === 'Sim');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(20, 24, 33);
+    doc.text('Clientes sem compra ' + (S.lote.periodo || '') + ' · resultados', 12, 14);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(95, 102, 115);
+    doc.text(descreverFiltros() + '   |   ' + feitos.length + ' de ' + linhas.length + ' respondidos   |   gerado em ' +
+      dataHora(new Date().toISOString()), 12, 20);
+    // resumo por motivo, na cor de cada um (a mesma da tela)
+    const cor = { fechou:[214,69,69], inad:[176,138,0], estoque:[59,111,216], reativar:[22,153,138], outro:[124,133,148] };
+    let x = 12;
+    for(const m of (S.lote.motivos || []).filter(m => m.ativo !== false)){
+      const n = feitos.filter(l => l['Motivo'] === m.rotulo).length;
+      const t = m.rotulo + ': ' + n;
+      doc.setFillColor(...(cor[m.chave] || cor.outro)); doc.roundedRect(x, 23.5, 2.6, 2.6, .6, .6, 'F');
+      doc.setTextColor(20, 24, 33); doc.text(t, x + 4, 25.8);
+      x += doc.getTextWidth(t) + 10;
+    }
+    const sems = S.lote.semestres || [];
+    const head = [['Cliente', 'Vendedor', 'Marca', 'Cidade/UF', 'Situação', 'EBM', ...sems, 'Motivo', 'Observação', 'Respondido em']];
+    const body = linhas.map(l => [l['Cliente'] + '\ncód. ' + l['Cód. líder'], l['Vendedor'], l['Marca'], l['Cidade/UF'],
+      l['Situação'].replace('Sem compra ', ''), l['Status EBM'], ...sems.map(s => l['Pares ' + s]),
+      l['Respondido'] === 'Sim' ? l['Motivo'] : 'Aguardando', l['Observação'], l['Respondido em']]);
+    const iMot = 6 + sems.length;
+    const chaveDe = Object.fromEntries((S.lote.motivos || []).map(m => [m.rotulo, m.chave]));
+    doc.autoTable({ head, body, startY:30, margin:{ left:12, right:12 }, theme:'grid',
+      styles:{ fontSize:7.6, cellPadding:1.6, textColor:[30, 35, 45], lineColor:[226, 229, 235], lineWidth:.15, valign:'middle' },
+      headStyles:{ fillColor:[31, 42, 68], textColor:255, fontStyle:'bold' },
+      alternateRowStyles:{ fillColor:[248, 249, 251] },
+      columnStyles:{ 0:{ cellWidth:46 }, [iMot]:{ fontStyle:'bold', cellWidth:24 }, [iMot + 1]:{ cellWidth:58 } },
+      didParseCell: d => {
+        if(d.section !== 'body' || d.column.index !== iMot) return;
+        const k = chaveDe[d.cell.raw];
+        d.cell.styles.textColor = k ? cor[k] : [140, 146, 158];
+        if(!k) d.cell.styles.fontStyle = 'normal';
+      },
+      didDrawPage: () => {
+        doc.setFontSize(8); doc.setTextColor(140, 146, 158);
+        doc.text('CMS PASS · lote ' + (S.lote.id || ''), 12, doc.internal.pageSize.getHeight() - 6);
+        doc.text('página ' + doc.internal.getNumberOfPages(), W - 12, doc.internal.pageSize.getHeight() - 6, { align:'right' });
+      } });
+    doc.save(nomeArquivo('pdf'));
+  }
+
+  let _exportando = false;
+  async function exportar(tipo, bt){
+    if(!S.o.souCms || _exportando) return;
+    const linhas = linhasExport();
+    if(!linhas.length){ toast('Nada para exportar com estes filtros.'); return; }
+    _exportando = true;
+    bt.classList.add('ocupado'); bt.setAttribute('aria-busy', 'true');
+    try{
+      if(tipo === 'pdf') await exportarPdf(linhas); else await exportarXlsx(linhas);
+      toast(`<b>${tipo === 'pdf' ? 'PDF' : 'Planilha'}</b> pronto · ${nf(linhas.length)} cliente${linhas.length === 1 ? '' : 's'}.`);
+    }catch(e){
+      toast('Não deu para exportar: ' + esc(e && e.message ? e.message : e) + '. Tente de novo.');
+    }finally{
+      _exportando = false;
+      bt.classList.remove('ocupado'); bt.removeAttribute('aria-busy');
+    }
   }
 
   /* ── alerta de entrada ─────────────────────────────────────────── */
