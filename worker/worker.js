@@ -44,6 +44,13 @@ export default {
       "saveCarteira",
       "saveAcaoCarteira",
       "saveClientesCadastrados",
+      "liberarCliente",
+      "cancelarLiberacao",
+      "descartarPedidoBloqueado",
+      "reenviarPedidoBloqueado",
+      "decidirInativo",
+      "sincronizarInativosNaFila",
+      "devolverLinhasAFila",
       "saveFaturados",
       "saveRateio",
       "saveCampanhas",
@@ -138,6 +145,36 @@ export default {
        sempre foi.
        Sacola MISTA com so um lado pausado e recusada inteira: gravar a
        metade liberada faria o vendedor achar que mandou tudo. */
+    /* Cliente inativo no EBM nao entra pedido (04/12/2026).
+
+       Tres estados, nao dois: ATIVO passa, INATIVO barra, e quem NAO ESTA
+       no cadastro tambem passa. Esse terceiro caso e de verdade - hoje seis
+       pedidos vivos sao de codigos que o relatorio do EBM nao tem, um deles
+       o 3068598000022290 do lote 71. Barrar por falta de dado seria segurar
+       cliente bom, e o vendedor nao teria como saber a diferenca.
+
+       O cadastro e de uma vez por dia: a liberacao na mao e a valvula para
+       o cliente que voltou hoje. Ela anota qual cadastro viu, e por isso
+       expira sozinha quando o robo publica o do dia seguinte. */
+    function clienteBarradoPorInativo(pedido, cadastro, liberados) {
+      const cod = String((pedido && pedido.clienteCodigo) || "").trim();
+      if (!cod) return null;
+      const mapa = (cadastro && typeof cadastro === "object") ? cadastro.clientes : null;
+      if (!mapa || typeof mapa !== "object") return null;
+      const ficha = mapa[cod];
+      if (!ficha) return null;              // fora do cadastro: passa
+      if (ficha.ativo !== false) return null;
+      const selo = String((cadastro && cadastro.atualizadoEm) || "");
+      const lista = (liberados && Array.isArray(liberados.clientes)) ? liberados.clientes : [];
+      const liberado = lista.some(l => l && String(l.codigo || "").trim() === cod
+                                    && String(l.cadastroEm || "") === selo);
+      if (liberado) return null;
+      return {
+        codigo: cod,
+        nome: String(ficha.razao || ficha.nome || (pedido && pedido.clienteNome) || "").trim()
+      };
+    }
+
     function pedidoBarradoPelaPausa(pedido, status) {
       const st = (status && typeof status === "object") ? status : {};
       if (!st.paused && !st.pausedGtm) return null;
@@ -207,6 +244,21 @@ export default {
     // pronto, e a base de clientes montada a partir dele.
     const GITHUB_RFV_LIDERES = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/rfv-lideres.json`;
     const GITHUB_CLI_RESUMO = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/clientes-base.json`;
+    // Cadastro vindo do EBM (robo CMS_CLIENTES): quem existe, de quem e,
+    // e - o que nenhuma outra base nossa sabe - se o cliente esta ATIVO.
+    const GITHUB_CLIENTES_EBM = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/clientes-ebm.json`;
+    // Clientes que o escritorio liberou na mao, por estarem inativos no
+    // cadastro de ontem mas resolvidos hoje. A liberacao guarda qual
+    // cadastro ela viu: publicado um novo, ela cai sozinha.
+    const GITHUB_CLIENTES_LIBERADOS = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/clientes-liberados.json`;
+    // Pedidos que a trava recusou. Nao e lixo: e a fila do que o
+    // escritorio precisa resolver com a fabrica ou com o cliente.
+    const GITHUB_PEDIDOS_BLOQUEADOS = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/pedidos-bloqueados.json`;
+    /* O que o escritorio decidiu sobre cada pedido parado por cliente inativo:
+       aguardar (e ate quando lembrar de novo), devolver o saldo a vitrine ou
+       resolvido por fora. So a DECISAO mora aqui - o pedido continua no lugar
+       dele, e a lista de parados e calculada na hora. */
+    const GITHUB_INATIVOS_DECISOES = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/inativos-decisoes.json`;
     const GITHUB_CLI_GTM = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/clientes-gtm.json`;
     // Estoque Virtual — Matriz Esportes (lojas + itens reportados por cada loja + pendentes de cadastro)
     const GITHUB_MATRIZ = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/matriz_estoque.json`;
@@ -1321,6 +1373,54 @@ export default {
           /* Sem conseguir ler o status, o pedido passa. Barrar por falha
              de leitura seria derrubar a vitrine por um erro nosso. */
           console.log("status nao veio, pedido segue:", e && e.message);
+        }
+
+        /* A segunda trava: cliente inativo. Mesma escolha da pausa - mora
+           aqui, e nao na tela, para valer tambem para a aba que ficou aberta
+           desde ontem e para qualquer outra ponta que poste um pedido. */
+        try {
+          const [cad, lib] = await Promise.all([
+            getFile(GITHUB_CLIENTES_EBM),
+            getFile(GITHUB_CLIENTES_LIBERADOS)
+          ]);
+          const barrado = clienteBarradoPorInativo(body, cad.content, lib.content);
+          if (barrado) {
+            /* O pedido nao se perde: fica guardado para o escritorio ver o
+               que precisa resolver. Se gravar falhar, a recusa vale do mesmo
+               jeito - o que nao pode e um pedido de cliente inativo entrar. */
+            try {
+              const { content: atual, sha } = await getFile(GITHUB_PEDIDOS_BLOQUEADOS);
+              /* Nada sai daqui pelo relogio (04/12/2026): o pedido parado
+                 espera o cliente ser resolvido, e some por decisao de gente -
+                 reenviado, devolvido a vitrine ou marcado como resolvido.
+                 Apagar sozinho era justamente o que ele nao queria. */
+              const antes = (atual && Array.isArray(atual.pedidos)) ? atual.pedidos : [];
+              const fica = antes.filter(p => p && String(p.id || "") !== String(body.id || ""));
+              fica.push({
+                ...body,
+                bloqueadoEm: new Date().toISOString(),
+                motivo: { tipo: "cliente-inativo", codigo: barrado.codigo, nome: barrado.nome }
+              });
+              await saveFile(GITHUB_PEDIDOS_BLOQUEADOS,
+                { v: 1, pedidos: fica, total: fica.length, atualizadoEm: new Date().toISOString() },
+                sha, `pedido barrado: cliente ${barrado.codigo} inativo`, true);
+            } catch (e) {
+              console.log("nao guardei o pedido barrado:", e && e.message);
+            }
+            const quem = barrado.nome ? `${barrado.codigo} — ${barrado.nome}` : barrado.codigo;
+            return new Response(JSON.stringify({
+              success: false,
+              clienteInativo: true,
+              cliente: barrado,
+              error: `O cliente ${quem} está INATIVO no cadastro da Vulcabras. `
+                   + `O pedido não foi enviado e ficou guardado; avise o escritório para verificar.`
+            }), { status: 409, headers: corsHeaders });
+          }
+        } catch (e) {
+          /* Mesmo princípio da pausa: sem conseguir ler o cadastro, o pedido
+             passa. Derrubar o envio de todo mundo por uma falha nossa de
+             leitura seria pior do que deixar um inativo entrar. */
+          console.log("cadastro de clientes nao veio, pedido segue:", e && e.message);
         }
 
         const novo = { ...body, createdAt: body.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
@@ -2749,6 +2849,328 @@ export default {
         // aqui é a validação do payload — recusar lixo é o que importa, porque
         // uma base quebrada apagaria a de todos os vendedores e o erro só
         // apareceria no dia seguinte.
+        // PATCH com action:"getInativosDecisoes" → o que já foi decidido
+        if (body.action === "getInativosDecisoes") {
+          const { content } = await getFile(GITHUB_INATIVOS_DECISOES);
+          return new Response(JSON.stringify(content || { itens: {} }), { status: 200, headers: corsHeaders });
+        }
+
+        /* PATCH com action:"decidirInativo" + id + estado → guarda a decisão.
+           estado: "aguardando" (com proximoLembrete), "devolvido" (o saldo
+           voltou para a vitrine) ou "resolvido". A data do lembrete vem da
+           tela, que é quem conhece a prev. faturamento do lote. */
+        if (body.action === "decidirInativo") {
+          const id = String(body.id || "").trim();
+          const estado = String(body.estado || "").trim();
+          if (!id || !["aguardando", "devolvido", "resolvido"].includes(estado)) {
+            return new Response(JSON.stringify({ success: false, error: "Informe id e estado (aguardando, devolvido ou resolvido)." }),
+              { status: 400, headers: corsHeaders });
+          }
+          const { content, sha } = await getFile(GITHUB_INATIVOS_DECISOES);
+          const itens = (content && content.itens && typeof content.itens === "object") ? content.itens : {};
+          const antes = itens[id] || {};
+          itens[id] = {
+            estado,
+            // Desde quando este pedido está parado: a primeira decisão manda,
+            // senão "está parado há 40 dias" vira "há 1 dia" a cada clique.
+            desde: antes.desde || new Date().toISOString(),
+            proximoLembrete: estado === "aguardando" ? String(body.proximoLembrete || "") : "",
+            nota: String(body.nota || antes.nota || ""),
+            por: String(body.por || ""),
+            em: new Date().toISOString(),
+            cliente: String(body.cliente || antes.cliente || "")
+          };
+          await saveFile(GITHUB_INATIVOS_DECISOES,
+            { v: 1, itens, atualizadoEm: new Date().toISOString() },
+            sha, `inativos: ${id} ${estado}`, true);
+          return new Response(JSON.stringify({ success: true, id, estado, item: itens[id] }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        /* PATCH com action:"sincronizarInativosNaFila" → tira da fila as linhas
+           de cliente inativo, gravando o motivo.
+
+           Por que automático: digitar no EBM um cliente inativo não funciona -
+           foi o que travou 51 digitações em 02/12/2026. Deixar a linha na fila
+           só faz alguém esbarrar nela. Sair não apaga nada: o "fora da fila" é
+           reversível num clique, e o motivo fica escrito.
+
+           Com `simular: true` apenas conta, sem gravar. */
+        if (body.action === "sincronizarInativosNaFila") {
+          const [desmF, pedF, cadF, libF] = await Promise.all([
+            getFile(GITHUB_DESM), getPedidos(),
+            getFile(GITHUB_CLIENTES_EBM), getFile(GITHUB_CLIENTES_LIBERADOS)
+          ]);
+          const desm = desmF.content || {};
+          const pedidos = pedF.content || [];
+          const MOTIVO = "Fora da fila - Cliente inativo no EBM (automatico)";
+
+          /* A chave da linha e a mesma da tela da fila (_chaveLinhaDesm):
+             <id do pedido>||<Nº, ou GCI, ou codigo>||<cor>, dentro de
+             "lote:<Nº>". Se mudar la, tem de mudar aqui. */
+          const chaveLinha = (p, it) => `${p.id}||${
+            String(it.num || "").trim() || String(it.gci || "").trim() || String(it.codigo || "").trim()
+          }||${it.cor}`;
+
+          const mexidas = [];
+          for (const p of pedidos) {
+            if (!p || p.archived) continue;
+            const st = String(p.status || "").trim().toLowerCase();
+            if (st === "cancelado" || st === "rejeitado") continue;
+            const barrado = clienteBarradoPorInativo(p, cadF.content, libF.content);
+            if (!barrado) continue;
+            for (const it of (p.items || [])) {
+              const num = String(it && it.num || "").trim();
+              if (!num) continue;                       // sem Nº nao da para casar
+              const lote = `lote:${num}`;
+              const chave = chaveLinha(p, it);
+              /* Qualquer marca ja decide a linha: desmembrada ela JA FOI
+                 digitada no EBM - tirar da fila agora nao desfaz nada e so
+                 confunde quem olhar depois. Fora da fila, ja saiu. */
+              const marca = String((desm[lote] || {})[chave] || "").toLowerCase();
+              if (marca === "desmembrado" || marca === "finalizado"
+                  || marca.startsWith("fora da fila")) continue;
+              mexidas.push({ lote, chave, cliente: barrado.codigo, nome: barrado.nome,
+                             pedido: String(p.id || ""), num });
+              if (!body.simular) {
+                if (!desm[lote]) desm[lote] = {};
+                desm[lote][chave] = MOTIVO;
+              }
+            }
+          }
+          if (mexidas.length && !body.simular) {
+            await saveFile(GITHUB_DESM, desm, desmF.sha,
+              `fila: ${mexidas.length} linha(s) fora por cliente inativo`, true);
+          }
+          return new Response(JSON.stringify({ success: true, total: mexidas.length,
+            simulado: !!body.simular, linhas: mexidas }), { status: 200, headers: corsHeaders });
+        }
+
+        /* PATCH com action:"devolverLinhasAFila" + pedido:<id> → desfaz o que a
+           varredura (ou o Chris) marcou por cliente inativo.
+
+           O caminho de volta. Tirar da fila e automatico, porque digitar no
+           EBM um cliente inativo nao funciona; voltar e sempre ato de gente,
+           por decisao dele em 04/12/2026 - se o cadastro oscilar num dia, a
+           fila nao pode entrar e sair sozinha.
+
+           Apaga SO as marcas de cliente inativo. "Desmembrado", "Finalizado"
+           e um "fora da fila" escrito por outro motivo ficam onde estao: nao
+           e esta acao que decide sobre eles. */
+        if (body.action === "devolverLinhasAFila") {
+          const pedido = String(body.pedido || "").trim();
+          if (!pedido) {
+            return new Response(JSON.stringify({ success: false,
+              error: "informe o pedido" }), { status: 400, headers: corsHeaders });
+          }
+          const { content, sha } = await getFile(GITHUB_DESM);
+          const desm = content || {};
+          const devolvidas = [];
+          for (const lote of Object.keys(desm)) {
+            const linhas = desm[lote];
+            if (!linhas || typeof linhas !== "object") continue;
+            for (const chave of Object.keys(linhas)) {
+              // a chave comeca com o id do pedido: <id>||<meio>||<cor>
+              if (String(chave).split("||")[0] !== pedido) continue;
+              const marca = String(linhas[chave] || "").toLowerCase();
+              if (!marca.startsWith("fora da fila") || !marca.includes("inativo")) continue;
+              devolvidas.push({ lote, chave, marca: linhas[chave] });
+              delete linhas[chave];
+            }
+            // lote que ficou vazio nao precisa ocupar lugar no arquivo
+            if (!Object.keys(linhas).length) delete desm[lote];
+          }
+          if (devolvidas.length) {
+            await saveFile(GITHUB_DESM, desm, sha,
+              `fila: ${devolvidas.length} linha(s) de volta (${pedido})`, true);
+          }
+          return new Response(JSON.stringify({ success: true,
+            total: devolvidas.length, linhas: devolvidas }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"getPedidosBloqueados" → o que a trava recusou (30 dias)
+        if (body.action === "getPedidosBloqueados") {
+          const { content } = await getFile(GITHUB_PEDIDOS_BLOQUEADOS);
+          return new Response(JSON.stringify(content || { pedidos: [], total: 0 }), { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"getClientesLiberados" → as liberações que ainda valem
+        if (body.action === "getClientesLiberados") {
+          const { content } = await getFile(GITHUB_CLIENTES_LIBERADOS);
+          const { content: cad } = await getFile(GITHUB_CLIENTES_EBM);
+          const selo = String((cad && cad.atualizadoEm) || "");
+          const lista = (content && Array.isArray(content.clientes)) ? content.clientes : [];
+          return new Response(JSON.stringify({
+            clientes: lista,
+            // A tela precisa saber quais ainda valem: a liberação morre quando
+            // o robô publica um cadastro novo.
+            valendo: lista.filter(l => l && String(l.cadastroEm || "") === selo),
+            cadastroEm: selo
+          }), { status: 200, headers: corsHeaders });
+        }
+
+        /* Guarda a lista de barrados de volta no lugar. Usada pelo descarte e
+           pelo reenvio - as duas tiram um pedido de la. */
+        async function tirarDosBloqueados(id) {
+          const { content, sha } = await getFile(GITHUB_PEDIDOS_BLOQUEADOS);
+          const antes = (content && Array.isArray(content.pedidos)) ? content.pedidos : [];
+          const alvo = antes.find(p => p && String(p.id || "") === String(id));
+          if (!alvo) return { achou: null };
+          const fica = antes.filter(p => p && String(p.id || "") !== String(id));
+          return { achou: alvo, fica, sha };
+        }
+        async function gravarBloqueados(fica, sha, msg) {
+          await saveFile(GITHUB_PEDIDOS_BLOQUEADOS,
+            { v: 1, pedidos: fica, total: fica.length, atualizadoEm: new Date().toISOString() },
+            sha, msg, true);
+        }
+
+        // PATCH com action:"descartarPedidoBloqueado" + id → tira da lista de barrados
+        if (body.action === "descartarPedidoBloqueado") {
+          const { achou, fica, sha } = await tirarDosBloqueados(body.id);
+          if (!achou) {
+            return new Response(JSON.stringify({ success: false, error: "Pedido não está na lista de barrados." }),
+              { status: 404, headers: corsHeaders });
+          }
+          await gravarBloqueados(fica, sha, `barrado descartado: ${body.id}`);
+          return new Response(JSON.stringify({ success: true, id: String(body.id), total: fica.length }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        /* PATCH com action:"reenviarPedidoBloqueado" + id → manda o pedido guardado
+           para a fila de verdade. O ponto desta ação: o vendedor não refaz a
+           sacola. Mas a trava é checada DE NOVO aqui - liberar o cliente é um
+           passo separado, e reenviar sem isso poria dentro justamente o que a
+           trava barrou. */
+        if (body.action === "reenviarPedidoBloqueado") {
+          const { achou, fica, sha } = await tirarDosBloqueados(body.id);
+          if (!achou) {
+            return new Response(JSON.stringify({ success: false, error: "Pedido não está na lista de barrados." }),
+              { status: 404, headers: corsHeaders });
+          }
+          const [cad, lib] = await Promise.all([
+            getFile(GITHUB_CLIENTES_EBM),
+            getFile(GITHUB_CLIENTES_LIBERADOS)
+          ]);
+          const aindaBarrado = clienteBarradoPorInativo(achou, cad.content, lib.content);
+          if (aindaBarrado) {
+            const quem = aindaBarrado.nome ? `${aindaBarrado.codigo} — ${aindaBarrado.nome}` : aindaBarrado.codigo;
+            return new Response(JSON.stringify({
+              success: false, clienteInativo: true, cliente: aindaBarrado,
+              error: `O cliente ${quem} continua inativo. Libere o cliente antes de reenviar.`
+            }), { status: 409, headers: corsHeaders });
+          }
+          // Sai da lista de barrados e entra na de pedidos, sem o que era só
+          // do bloqueio (motivo e data) - o pedido volta a ser um pedido.
+          const { motivo, bloqueadoEm, ...limpo } = achou;
+          const novo = { ...limpo, updatedAt: new Date().toISOString() };
+          let jaExistia = false;
+          await comRetry(async () => {
+            const { content, sha: shaP } = await getPedidos();
+            const list = content || [];
+            if (list.some(p => p && p.id === novo.id)) { jaExistia = true; return; }
+            list.push(novo);
+            await savePedidos(list, shaP, `reenvio do pedido barrado ${novo.id}`);
+          });
+          await gravarBloqueados(fica, sha, `barrado reenviado: ${novo.id}`);
+          return new Response(JSON.stringify({ success: true, id: novo.id, jaExistia }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"liberarCliente" + codigo → deixa este cliente enviar
+        // até o robô publicar o próximo cadastro. Ação de admin (WRITE_ACTIONS).
+        if (body.action === "liberarCliente") {
+          const cod = String(body.codigo || "").trim();
+          if (!cod) {
+            return new Response(JSON.stringify({ success: false, error: "Informe o código do cliente." }),
+              { status: 400, headers: corsHeaders });
+          }
+          const { content: cad } = await getFile(GITHUB_CLIENTES_EBM);
+          const selo = String((cad && cad.atualizadoEm) || "");
+          if (!selo) {
+            return new Response(JSON.stringify({ success: false, error: "Sem cadastro publicado para liberar contra." }),
+              { status: 409, headers: corsHeaders });
+          }
+          const { content: atual, sha } = await getFile(GITHUB_CLIENTES_LIBERADOS);
+          const antes = (atual && Array.isArray(atual.clientes)) ? atual.clientes : [];
+          // Liberação velha não acumula: só a deste cadastro continua na lista.
+          const fica = antes.filter(l => l && String(l.cadastroEm || "") === selo
+                                      && String(l.codigo || "").trim() !== cod);
+          fica.push({
+            codigo: cod,
+            nome: String(body.nome || "").trim(),
+            por: String(body.por || "").trim(),
+            em: new Date().toISOString(),
+            cadastroEm: selo
+          });
+          await saveFile(GITHUB_CLIENTES_LIBERADOS,
+            { v: 1, clientes: fica, atualizadoEm: new Date().toISOString() },
+            sha, `liberado o cliente ${cod} (inativo) por ${body.por || "?"}`, true);
+          return new Response(JSON.stringify({ success: true, codigo: cod, cadastroEm: selo, total: fica.length }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"cancelarLiberacao" + codigo → volta a barrar o cliente
+        if (body.action === "cancelarLiberacao") {
+          const cod = String(body.codigo || "").trim();
+          const { content: atual, sha } = await getFile(GITHUB_CLIENTES_LIBERADOS);
+          const antes = (atual && Array.isArray(atual.clientes)) ? atual.clientes : [];
+          const fica = antes.filter(l => l && String(l.codigo || "").trim() !== cod);
+          await saveFile(GITHUB_CLIENTES_LIBERADOS,
+            { v: 1, clientes: fica, atualizadoEm: new Date().toISOString() },
+            sha, `liberacao do cliente ${cod} cancelada`, true);
+          return new Response(JSON.stringify({ success: true, codigo: cod, total: fica.length }),
+            { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"getClientesEbm" → retorna { clientes: { codigo: {...} }, ... }
+        if (body.action === "getClientesEbm") {
+          const { content } = await getFile(GITHUB_CLIENTES_EBM);
+          return new Response(JSON.stringify(content || { clientes: {}, total: 0 }), { status: 200, headers: corsHeaders });
+        }
+
+        // PATCH com action:"saveClientesEbm" + cadastro:{ clientes:{codigo:{...}} } → grava data/clientes-ebm.json
+        // Publicado uma vez por dia pelo robo CMS_CLIENTES, que le o Relatorio de
+        // Agrupamento de Clientes do EBM.
+        if (body.action === "saveClientesEbm" && body.cadastro && typeof body.cadastro === "object") {
+          const mapa = body.cadastro.clientes;
+          if (!mapa || typeof mapa !== "object" || !Object.keys(mapa).length) {
+            return new Response(JSON.stringify({
+              success: false,
+              error: "Cadastro inválido: esperado { clientes: { codigo: {...} } } com pelo menos um cliente."
+            }), { status: 400, headers: corsHeaders });
+          }
+
+          const { content: atual, sha } = await getFile(GITHUB_CLIENTES_EBM);
+          const antes = (atual && atual.clientes) ? Object.keys(atual.clientes).length : 0;
+          const agora = Object.keys(mapa).length;
+
+          // Mesma trava do robô, repetida aqui: uma extração pela metade marcaria
+          // centenas de clientes como inativos, e as telas acreditariam.
+          if (antes > 0 && agora < antes * 0.8) {
+            return new Response(JSON.stringify({
+              success: false,
+              error: `Recusado: ${agora} clientes contra ${antes} no ar (menos de 80% do publicado).`
+            }), { status: 409, headers: corsHeaders });
+          }
+
+          const inativos = Object.keys(mapa).filter(k => mapa[k] && mapa[k].ativo === false);
+          const payload = {
+            v: 1,
+            clientes: mapa,
+            total: agora,
+            inativos: inativos.length,
+            listaInativos: inativos,
+            geradoEm: String(body.cadastro.gerado || ""),
+            atualizadoEm: new Date().toISOString(),
+            por: String(body.por || "")
+          };
+          await saveFile(GITHUB_CLIENTES_EBM, payload, sha,
+            `clientes EBM: ${agora} (${inativos.length} inativos) por ${payload.por || "?"}`, true);
+          return new Response(JSON.stringify({ success: true, total: agora, inativos: inativos.length }), { status: 200, headers: corsHeaders });
+        }
+
         if (body.action === "saveDetalhada" && body.data && typeof body.data === "object") {
           const base = body.data;
           if (!Array.isArray(base.l) || !base.l.length || !base.dic) {

@@ -11,6 +11,9 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="../js/campanhas.js?v=1"></script>
+  <!-- O painel dos clientes inativos: mesmo arquivo da tela de
+       Desmembramentos, para um ajuste valer nas duas. -->
+  <script src="../js/inativos.js?v=1"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
 
@@ -1402,6 +1405,15 @@
           </div>
 
           <div class="hdr-dir flex flex-wrap items-center justify-end gap-2">
+            <!-- Clientes inativos com pedido parado. O botão só aparece
+                 quando há algum, e fica vermelho forte quando algum
+                 espera decisão. O painel vem de js/inativos.js. -->
+            <button type="button" class="btn-barrados" id="btnBarrados"
+              title="Pedidos parados por cliente inativo">
+              <i class="fa-solid fa-ban" style="font-size:10px"></i>
+              <span id="btnBarradosRot">—</span>
+            </button>
+
             <!-- Encomendas que a Detalhada mandou para repasse: o botão fica
                  sempre aqui; o número só aparece quando há o que fazer. -->
             <button id="btnOfertasDispo" onclick="abrirOfertas()" title="Encomendas mandadas para repasse na Detalhada, esperando virar lote"
@@ -2240,6 +2252,8 @@ async function loadOrders(){
     const data = await res.json();
     STATE.orders = Array.isArray(data) ? data : (data.orders || []);
     console.log(`[loadOrders] ${STATE.orders.length} pedido(s) carregado(s) do Worker`);
+    /* O cadastro de clientes pode ter chegado antes dos pedidos. */
+    if(window.Inativos) Inativos.pintarBotao();
 
     // Carrega desmembramentos via PATCH
     try{
@@ -8882,6 +8896,41 @@ $('antecipacaoModal').addEventListener('click', e=>{
 
 // Auto-load on page open
 loadDispo();
+
+/* ── clientes inativos com pedido parado ─────────────────────────────
+   O mesmo painel da tela de Desmembramentos (js/inativos.js). Aqui ele
+   esta em casa: a data de faturamento, que manda no ritmo dos lembretes,
+   mora nesta tela. Tudo e lido na hora de pintar, entao instalar antes da
+   carga terminar nao e problema. */
+let _fatPorNum = null, _fatPorNumDe = -1;
+
+function fatDoLote(num){
+  const linhas = STATE.dispoRows || [];
+  if(!_fatPorNum || _fatPorNumDe !== linhas.length){
+    _fatPorNum = new Map();
+    for(const r of linhas){
+      const n = String((r && r.num) || '').trim();
+      if(n && r.dataEntrega && !_fatPorNum.has(n)) _fatPorNum.set(n, r.dataEntrega);
+    }
+    _fatPorNumDe = linhas.length;
+  }
+  return _fatPorNum.get(String(num || '').trim()) || '';
+}
+
+Inativos.instalar({
+  worker: WORKER_URL,
+  token: () => ADMIN_TOKEN,
+  pedidos: () => STATE.orders,
+  /* As marcas da fila de desmembramento: e por elas que o painel ve a
+     linha que saiu por cliente inativo e nao voltou. */
+  marcas: () => STATE.desmembramentos,
+  prevFat: fatDoLote,
+  toast: (msg, tipo) => showToast(msg, tipo),
+  /* Devolver o saldo cancela um pedido, e o saldo desta tela sai dos
+     pedidos: recarrega e repinta. */
+  aoMudar: () => { loadOrders().then(() => { renderDispo(); Inativos.pintarBotao(); })
+                     .catch(() => {}); }
+});
 
 /* ══════════════════════════════════════════════════════════════════
    AJUSTAR PREV. FATURAMENTO — veio do admin/index.html em

@@ -866,6 +866,47 @@ button{font:inherit}
   letter-spacing:-.015em}
 .cf-corpo p{margin:0;font-size:12.5px;line-height:1.5;color:var(--fraco)}
 .cf-corpo p b{color:var(--tinta);font-weight:700}
+
+/* O recado que o vendedor manda para o escritório quando o cliente está
+   inativo. Alinhado à esquerda e em bloco: é texto para copiar, não para
+   ler no meio da frase. Rolável porque a lista de itens não tem tamanho
+   fixo, e no celular o diálogo inteiro não pode crescer. */
+.inat-recado{margin:12px 0 0;text-align:left;white-space:pre-wrap;
+  font-size:11px;line-height:1.5;color:var(--tinta);background:var(--fundo2,#F6F7F9);
+  border:1px solid var(--linha);border-radius:12px;padding:10px 11px;
+  max-height:30vh;overflow:auto;-webkit-overflow-scrolling:touch;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.inat-copiar{margin:10px 0 0;width:100%;border:1px solid var(--linha);
+  background:#fff;color:var(--tinta);font-weight:700;font-size:12.5px;
+  border-radius:12px;padding:10px 12px;cursor:pointer;min-height:42px}
+.inat-copiar:hover{background:var(--fundo2,#F6F7F9)}
+
+/* Um cliente, um prazo: três caminhos e uma lista de pedidos não cabem no
+   diálogo de dois botões. Os botões empilham sempre — no celular por falta
+   de largura, no computador porque o rótulo diz o prazo inteiro. */
+.pzu-corpo{padding:20px 18px 4px}
+.pzu-corpo h3{margin:0 0 7px;font-size:16px;font-weight:800;color:var(--tinta);
+  letter-spacing:-.015em}
+.pzu-corpo p{margin:0;font-size:12.5px;line-height:1.5;color:var(--fraco)}
+.pzu-corpo p b{color:var(--tinta);font-weight:700}
+.pzu-lista{margin:12px 0 0;display:flex;flex-direction:column;gap:6px;
+  max-height:38vh;overflow:auto}
+.pzu-item{display:flex;align-items:center;gap:10px;justify-content:space-between;
+  border:1px solid var(--linha);border-radius:12px;padding:8px 11px}
+/* Vermelho só no que está diferente: a lista inteira em destaque não
+   diria qual é o problema. */
+.pzu-item.difere{border-color:#E0245E;background:rgba(224,36,94,.07)}
+.pzu-esq{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pzu-esq b{font-size:12.5px;font-weight:800;color:var(--tinta)}
+.pzu-esq span{font-size:11px;color:var(--fraco)}
+.pzu-sit{font-size:10px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--fraco);flex:none}
+.pzu-item.difere .pzu-sit{color:#C2183F}
+.pzu-recado{margin:11px 0 0 !important;padding:9px 11px;border-radius:11px;
+  background:rgba(127,127,127,.12);font-size:11.5px;line-height:1.45}
+.pzu-pe{padding:13px 17px calc(13px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--linha);display:flex;flex-direction:column;gap:8px}
+.pzu-pe .acao{margin-top:0;width:100%;white-space:normal;line-height:1.3;min-height:38px}
 /* Vermelho so no que destroi; "Manter" fica com o peso neutro de sempre. */
 .acao.perigo{border-color:transparent;color:#fff;
   background:linear-gradient(145deg,#F2557A 0%,#E0245E 48%,#A8123C 100%);
@@ -6323,33 +6364,39 @@ function escolherCliente(i){
 
    So enxerga pedido do PROPRIO vendedor: a busca do Showroom e por
    comissionista, e pedido de outro vendedor ele nao teria como saber. */
+/* Prazo E campanha andam juntos: o cliente que já pede em Z31 com CO692
+   não pode receber a mesma carga em Z31 sem campanha. Por isso o
+   agrupamento é pela dupla, não só pelo prazo. */
 function prazosDoCliente(cod){
   const c = String(cod || '').trim();
   if(!c) return [];
-  const porPrazo = new Map();
+  const combos = new Map();
   for(const p of (PED.lista || [])){
     if(String(p.cliente || '').trim() !== c) continue;
     const pr = String(p.prazo || '').trim();
     if(!pr) continue;
     if(String(p.status || '').toLowerCase().includes('cancel')) continue;
-    const g = porPrazo.get(pr) || { prazo: pr, n: 0, ultimo: '' };
+    const cp = String(p.campanha || '').trim();
+    const k = `${norm(pr)}||${norm(cp)}`;
+    const g = combos.get(k) || { prazo: pr, campanha: cp, n: 0, ultimo: '' };
     g.n++;
     const d = p.criadoEm || '';
     if(d > g.ultimo) g.ultimo = d;
-    porPrazo.set(pr, g);
+    combos.set(k, g);
   }
-  return [...porPrazo.values()].sort((a, b) =>
+  return [...combos.values()].sort((a, b) =>
     String(b.ultimo).localeCompare(String(a.ultimo)));
 }
 
-function usarPrazo(p){
-  const sel = $f('scPrazo');
-  if(!sel) return;
-  if(![...sel.options].some(o => o.value === p)){
-    sel.insertAdjacentHTML('beforeend',
-      `<option value="${esc(p)}">${esc(p)}</option>`);
-  }
-  sel.value = p;
+function usarPrazo(p, campanha){
+  const porValor = (sel, v) => {
+    if(!sel) return;
+    if(![...sel.options].some(o => o.value === v))
+      sel.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(v)}</option>`);
+    sel.value = v;
+  };
+  porValor($f('scPrazo'), String(p || '').trim());
+  if(campanha !== undefined) porValor($f('scCampanha'), String(campanha || '').trim());
   salvarForm();
   pintarResumoEbm();
   avisarPrazos();
@@ -6360,12 +6407,21 @@ function avisarPrazos(){
   if(!cx) return;
   const cod = ($f('scCliente') || {}).value || '';
   const prazos = prazosDoCliente(cod);
-  /* Um prazo so (ou nenhum pedido) nao tem o que avisar - e o caso da
-     maioria. O aviso so vale quando ha escolha a fazer. */
-  if(prazos.length < 2){ cx.hidden = true; cx.innerHTML = ''; cx.className = 'largo'; return; }
+  /* Cliente sem pedido em aberto não tem o que conferir. */
+  if(!prazos.length){ cx.hidden = true; cx.innerHTML = ''; cx.className = 'largo'; return; }
 
   const escolhido = String((($f('scPrazo') || {}).value) || '').trim();
-  if(escolhido && prazos.some(p => p.prazo === escolhido)){
+  const campAtual = String((($f('scCampanha') || {}).value) || '').trim();
+  const ehOEscolhido = p => norm(p.prazo) === norm(escolhido)
+                         && norm(p.campanha) === norm(campAtual);
+  const bate = escolhido && prazos.some(ehOEscolhido);
+  /* Bateu e o cliente só tem esse: não há nada a decidir, e o aviso verde
+     em toda tela viraria ruído. Com dois ou mais, o verde vale: diz que
+     ele escolheu um dos que já existem. */
+  if(bate && prazos.length < 2){
+    cx.hidden = true; cx.innerHTML = ''; cx.className = 'largo'; return;
+  }
+  if(bate){
     cx.className = 'largo ok';
     cx.innerHTML = `<div class="pz-topo">
         <i class="fa-solid fa-circle-check"></i>
@@ -6374,23 +6430,37 @@ function avisarPrazos(){
     return;
   }
 
+  /* O 1º desvio é o que mais acontece: o cliente tem UM prazo e o
+     vendedor escolheu outro. Antes o aviso só acendia com dois prazos já
+     existentes, ou seja, depois do erro cometido. */
   const total = prazos.reduce((s, p) => s + p.n, 0);
+  const um = prazos.length === 1;
+  /* Dizer "o prazo escolhido é outro" quando o prazo está certo e quem
+     mudou foi a campanha manda procurar erro no lugar errado. */
+  const soCampanha = um && norm(prazos[0].prazo) === norm(escolhido);
   cx.className = 'largo';
   cx.innerHTML = `<div class="pz-topo">
       <i class="fa-solid fa-triangle-exclamation"></i>
       <span>
-        <span class="pz-tit">Este cliente já tem ${prazos.length} prazos diferentes</span>
+        <span class="pz-tit">${um
+          ? `Este cliente já pede em ${esc(prazos[0].prazo)}${
+              prazos[0].campanha ? ' · ' + esc(prazos[0].campanha) : ''}`
+          : `Este cliente já tem ${prazos.length} prazos diferentes`}</span>
         <span class="pz-sub">${total} pedido${total > 1 ? 's' : ''} em aberto.
-          Confira qual é o certo antes de enviar.</span>
+          ${!um ? 'Confira qual é o certo antes de enviar.'
+            : soCampanha ? 'A campanha escolhida aqui é outra — confira antes de enviar.'
+            : 'O prazo escolhido aqui é outro — confira antes de enviar.'}</span>
       </span></div>
     <div class="pz-lista">
       ${prazos.map(p => `
-        <div class="pz-item${p.prazo === escolhido ? ' atual' : ''}">
-          <span class="pz-nome">${esc(p.prazo)}
+        <div class="pz-item${ehOEscolhido(p) ? ' atual' : ''}">
+          <span class="pz-nome">${esc(p.prazo)}${
+            p.campanha ? ' · ' + esc(p.campanha) : ''}
             <span class="pz-det">${p.n} pedido${p.n > 1 ? 's' : ''}${
               p.ultimo ? ' · último em ' + esc(dataCurta(p.ultimo)) : ''}</span></span>
-          <button type="button" class="pz-usar" data-prazo="${esc(p.prazo)}">
-            ${p.prazo === escolhido ? 'escolhido' : 'usar este'}</button>
+          <button type="button" class="pz-usar" data-prazo="${esc(p.prazo)}"
+            data-campanha="${esc(p.campanha || '')}">
+            ${ehOEscolhido(p) ? 'escolhido' : 'usar este'}</button>
         </div>`).join('')}
     </div>`;
   cx.hidden = false;
@@ -6502,11 +6572,13 @@ function carregarForm(){
 // Um ouvinte no fragmento inteiro: os campos são recriados a cada marca.
 FORM_PEDIDO.addEventListener('change', e => {
   if(CAMPOS_FORM.includes(e.target.id)){ salvarForm(); pintarResumoEbm(); }
-  if(e.target.id === 'scPrazo') avisarPrazos();
+  /* A campanha entrou na conferência junto com o prazo: mudar uma sem
+     reavaliar a outra deixaria o aviso contando história velha. */
+  if(e.target.id === 'scPrazo' || e.target.id === 'scCampanha') avisarPrazos();
 });
 FORM_PEDIDO.addEventListener('click', e => {
   const b = e.target.closest('.pz-usar');
-  if(b) usarPrazo(b.dataset.prazo);
+  if(b) usarPrazo(b.dataset.prazo, b.dataset.campanha);
 });
 FORM_PEDIDO.addEventListener('input', e => {
   if(e.target.id === 'scCliente' || e.target.id === 'scPedidoCli') salvarForm();
@@ -9638,6 +9710,69 @@ function proximoDialogo(){
   setTimeout(() => (op.cancelar ? $('cfNao') : $('cfSim')).focus(), 30);
 }
 const avisar = (titulo, texto) => mostrarDialogo({ titulo, texto });
+
+/* ── cliente inativo ─────────────────────────────────────────────────
+   Quem barra o pedido é o worker (04/12/2026). Aqui só se explica, porque
+   o vendedor não resolve isso sozinho: quem acerta o cadastro é o
+   escritório. Então o diálogo já entrega o recado pronto, com o que o
+   escritório precisa para procurar — código, nome, quem pediu e o que
+   estava na sacola. O pedido não se perde: o worker o guardou, e a sacola
+   continua aqui do mesmo jeito. */
+function recadoClienteInativo(cli, pedido){
+  const quem = [String(cli.codigo || pedido.clienteCodigo || '').trim(),
+                String(cli.nome || pedido.clienteNome || '').trim()]
+                .filter(Boolean).join(' — ');
+  const vend = pedido.preposto || {};
+  const nome = String(vend.nome || '').trim();
+  const cod = String(vend.codigo || '').trim();
+  const itens = (pedido.items || []).slice(0, 8).map(i =>
+    `- ${[String(i.produto || i.codigo || '').trim(), String(i.cor || '').trim()]
+        .filter(Boolean).join(' / ')}`
+    + (i.gci ? ` · GCI ${i.gci}` : '')
+    + (i.totalUnits ? ` · ${i.totalUnits} ${i.totalUnits === 1 ? 'par' : 'pares'}` : ''));
+  const sobra = (pedido.items || []).length - itens.length;
+  if(sobra > 0) itens.push(`- e mais ${sobra} ${sobra === 1 ? 'item' : 'itens'}`);
+  const t = pedido.totals || {};
+  return [
+    'Cliente inativo no sistema - nao consegui enviar o pedido.',
+    '',
+    `Cliente: ${quem || '(sem codigo)'}`,
+    `Vendedor: ${nome || '-'}${cod ? ` (${cod})` : ''}`,
+    `Pedido: ${pedido.id || '-'}`
+      + (t.packs ? ` · ${t.packs} ${t.packs === 1 ? 'caixa' : 'caixas'}` : '')
+      + (t.units ? ` · ${t.units} ${t.units === 1 ? 'par' : 'pares'}` : ''),
+    itens.length ? 'Itens:' : '',
+    ...itens,
+    '',
+    'Podem verificar o que esta pendente com esse cliente?'
+  ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+}
+
+function avisarClienteInativo(cli, pedido, erroDoServidor){
+  const quem = [String(cli.codigo || pedido.clienteCodigo || '').trim(),
+                String(cli.nome || pedido.clienteNome || '').trim()]
+                .filter(Boolean).join(' · ');
+  mostrarDialogo({
+    /* Sem "perigo": a lixeira vermelha é para quando alguma coisa se perde,
+       e aqui nada se perde — a sacola fica inteira e o pedido ficou guardado.
+       É recado, então vai no alerta âmbar. */
+    titulo:'Cliente inativo — pedido não enviado',
+    ok:'Entendi',
+    texto:
+      `O cliente <b>${esc(quem || 'deste pedido')}</b> está <b>inativo</b> no cadastro da ` +
+      'Vulcabras, e por isso o pedido não foi enviado. Isso não se resolve daqui: ' +
+      'mande o recado abaixo para o escritório verificar.<br><br>' +
+      'A sacola continua como estava, e o pedido ficou guardado — quando o cliente ' +
+      'voltar, basta enviar de novo.' +
+      `<div class="inat-recado" id="recadoInativo">${esc(recadoClienteInativo(cli, pedido))}</div>` +
+      '<button type="button" class="inat-copiar" data-copiar-recado>Copiar o recado</button>'
+  });
+  // O que o servidor respondeu fica no console: se um dia a trava barrar
+  // quem não devia, é por aqui que se descobre o motivo exato.
+  if(erroDoServidor) console.log('pedido barrado pelo worker:', erroDoServidor);
+}
+
+
 function fecharConfirma(){ proximoDialogo(); }
 $('cfNao').onclick = fecharConfirma;
 $('cfSim').onclick = () => {
@@ -9647,6 +9782,31 @@ $('cfSim').onclick = () => {
   proximoDialogo();
 };
 $('confirma').onclick = e => { if(e.target.id === 'confirma') fecharConfirma(); };
+/* Copiar o recado sem fechar o diálogo: ele confere o texto antes de mandar.
+   Por delegação porque o diálogo é uma fila — o botão nasce depois daqui, e
+   um listener direto pegaria o diálogo errado. */
+$('confirma').addEventListener('click', async e => {
+  const b = e.target.closest('[data-copiar-recado]');
+  if(!b) return;
+  e.stopPropagation();
+  const bloco = $('recadoInativo');
+  const txt = (bloco ? bloco.textContent : '').trim();
+  if(!txt) return;
+  try{
+    await navigator.clipboard.writeText(txt);
+    b.textContent = 'Copiado';
+    setTimeout(() => { b.textContent = 'Copiar o recado'; }, 1600);
+  }catch(_){
+    // Celular sem permissão de área de transferência: deixa o texto
+    // selecionado, que é o que resta para copiar à mão.
+    try{
+      const sel = window.getSelection(); const r = document.createRange();
+      r.selectNodeContents(bloco); sel.removeAllRanges(); sel.addRange(r);
+    }catch(__){}
+    b.textContent = 'Toque e segure para copiar';
+    setTimeout(() => { b.textContent = 'Copiar o recado'; }, 2600);
+  }
+});
 
 function esvaziarSacola(){
   const n = STATE.sacola.size;
@@ -10299,6 +10459,151 @@ function idPedido(){
   return `PED-${stamp}-${100 + Math.floor(Math.random() * 900)}`;
 }
 
+/* ── um cliente, um prazo ─────────────────────────────────────────────
+   Dois vendedores pediam repasse para o mesmo cliente com prazos
+   diferentes e ninguém percebia: o erro só aparecia lá no
+   desmembramento, onde o admin avisa que "vai valer o primeiro". A
+   conferência passou para a hora do ENVIO, que é quando ainda dá para
+   consertar sem mexer em pedido já digitado no EBM. Vale para o prazo e
+   para a campanha - inclusive um pedido com campanha e outro sem. */
+const DESM_PRONTA = new Set(['DESMEMBRADO', 'FINALIZADO']);
+
+function chaveLinhaDesm(p, it){
+  return `${p.id}||${String(it && it.num || '').trim()
+    || String(it && it.gci || '').trim()
+    || String(it && it.codigo || '').trim()}||${(it && it.cor) || ''}`;
+}
+
+/* Só sai da conta o pedido com TODAS as linhas desmembradas. "Fora da
+   fila" continua contando: aquele serviço está parado, não feito. */
+function porDesmembrar(p, marcas){
+  const itens = (p && p.items) || [];
+  if(!itens.length) return true;
+  return itens.some(it => {
+    const lote = (marcas || {})[`lote:${String(it && it.num || '').trim()}`];
+    return !DESM_PRONTA.has(norm((lote && lote[chaveLinhaDesm(p, it)]) || ''));
+  });
+}
+
+/* Os pedidos do cliente que ainda mandam no prazo, do mais antigo para o
+   mais novo - é o primeiro deles que o desmembramento vai obedecer. De
+   qualquer vendedor: o cliente é um só. */
+function pedidosQueMandamNoPrazo(pedidos, marcas, cliente){
+  const c = String(cliente || '').trim();
+  return (pedidos || []).filter(p => {
+    if(!p || p.archived) return false;
+    if(String(p.clienteCodigo || '').trim() !== c) return false;
+    const st = norm(p.status || 'Pendente');
+    if(st.startsWith('CANCEL') || st.startsWith('REJEIT')) return false;
+    return porDesmembrar(p, marcas);
+  }).sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+}
+
+function difereNoPrazo(p, prazo, campanha){
+  return norm(p && p.prazo) !== norm(prazo)
+      || norm(p && p.campanha) !== norm(campanha);
+}
+
+function rotuloPrazo(prazo, campanha){
+  const c = String(campanha || '').trim();
+  return `${String(prazo || '').trim() || '—'}${c ? ' · ' + c : ' · sem campanha'}`;
+}
+
+function paresDoPedido(p){
+  return (p && p.totals && Number(p.totals.units))
+    || ((p && p.items) || []).reduce((s, it) => s + unidadesDoItem(it), 0);
+}
+
+/* O diálogo da casa tem dois botões e aqui são três caminhos - e nenhum
+   deles é "manter os dois prazos", que ele vetou: é justamente o que
+   quebra no EBM. */
+function perguntarPrazoUnico(info){
+  const fundo = document.createElement('div');
+  fundo.className = 'fundo';
+  fundo.id = 'prazoUm';
+  fundo.style.zIndex = 95;
+  const linha = p => {
+    const dele = info.divergentes.includes(p);
+    return `<div class="pzu-item${dele ? ' difere' : ''}">
+      <div class="pzu-esq">
+        <b>${esc(rotuloPrazo(p.prazo, p.campanha))}</b>
+        <span>${esc(dataCurta(p.createdAt))} · ${esc(nomeCurto((p.preposto && p.preposto.nome) || '—'))}
+          · ${nf(paresDoPedido(p))} pares</span>
+      </div>
+      <span class="pzu-sit">${dele ? 'diferente' : 'igual'}</span>
+    </div>`;
+  };
+  const alvo = info.manda;
+  fundo.innerHTML = `
+    <div class="folha" role="dialog" aria-modal="true" aria-labelledby="pzuTit"
+         style="max-width:430px">
+      <div class="pzu-corpo">
+        <h3 id="pzuTit">Este cliente já tem outro prazo</h3>
+        <p>No desmembramento vale o prazo do <b>primeiro</b> pedido do cliente, e os
+           outros são digitados com ele. Hoje o primeiro em aberto é
+           <b>${esc(rotuloPrazo(alvo.prazo, alvo.campanha))}</b>, de
+           ${esc(dataCurta(alvo.createdAt))}; este pedido está indo com
+           <b>${esc(rotuloPrazo(info.prazo, info.campanha))}</b>.</p>
+        <div class="pzu-lista">${info.anteriores.map(linha).join('')}</div>
+        ${info.recado ? `<p class="pzu-recado">${info.recado}</p>` : ''}
+      </div>
+      <div class="pzu-pe">
+        ${info.podeAdotar ? `<button class="acao forte" id="pzuAdotar">Usar ${
+          esc(rotuloPrazo(alvo.prazo, alvo.campanha))} (Recomendada)</button>` : ''}
+        ${info.podePedir ? `<button class="acao" id="pzuManter">Manter ${
+          esc(rotuloPrazo(info.prazo, info.campanha))} e pedir alteração ${
+          info.divergentes.length > 1 ? 'dos anteriores' : 'do anterior'}</button>` : ''}
+        <button class="acao" id="pzuVoltar">Voltar e revisar</button>
+      </div>
+    </div>`;
+  document.body.appendChild(fundo);
+  const fechar = () => { document.removeEventListener('keydown', naTecla); fundo.remove(); };
+  const naTecla = e => { if(e.key === 'Escape'){ fechar(); info.aoVoltar(); } };
+  document.addEventListener('keydown', naTecla);
+  fundo.onclick = e => { if(e.target === fundo){ fechar(); info.aoVoltar(); } };
+  const liga = (id, fn) => { const b = fundo.querySelector('#' + id); if(b) b.onclick = () => { fechar(); fn(); }; };
+  liga('pzuAdotar', info.aoAdotar);
+  liga('pzuManter', info.aoManter);
+  liga('pzuVoltar', info.aoVoltar);
+  setTimeout(() => {
+    const b = fundo.querySelector('#pzuAdotar') || fundo.querySelector('#pzuVoltar');
+    if(b) b.focus();
+  }, 30);
+}
+
+/* Pedir alteração do pedido antigo. Só nos pedidos do próprio vendedor -
+   a CMS é a exceção, porque é ela quem responde pelo escritório. O
+   formato é o mesmo de "Meus pedidos" (campo `solicitacao`), senão o
+   admin não reconhece o pedido em destaque. */
+async function pedirPrazoIgual(alvos, prazo, campanha, meu, quem){
+  const em = new Date().toISOString();
+  const updates = alvos.map(p => {
+    const mudou = [];
+    if(norm(p.prazo) !== norm(prazo))
+      mudou.push(`prazo ${String(p.prazo || '—').trim()} → ${String(prazo).trim()}`);
+    if(norm(p.campanha) !== norm(campanha))
+      mudou.push(`campanha ${String(p.campanha || '').trim() || 'sem campanha'} → ${
+        String(campanha || '').trim() || 'sem campanha'}`);
+    const texto = `${mudou.join(' e ')} para igualar ao pedido ${meu.id} de ${
+      dataCurta(meu.createdAt)}.`;
+    const sol = { tipo:'alterar', motivo:'Prazo errado', texto, por:quem, em,
+                  estado:'aberta', resposta:null };
+    return { id: p.id, campos:{ solicitacao: sol }, historyAppend:{
+      eventId: `evt_${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}`,
+      at: em, action:'change_requested', label:'Alteração solicitada',
+      statusFrom: p.status || 'Pendente', statusTo: p.status || 'Pendente',
+      clientCode: p.clienteCodigo || '',
+      prepostoCodigo: (p.preposto && p.preposto.codigo) || '',
+      prepostoNome: (p.preposto && p.preposto.nome) || '',
+      notes: `Prazo errado — ${texto}`, meta:{ solicitacao: sol } } };
+  });
+  const r = await doWorkerComPrazo({ method:'PUT',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ action:'updateOrders', updates }) }, 12000);
+  const ok = r && Array.isArray(r.aplicados) ? r.aplicados.length : updates.length;
+  return ok;
+}
+
 async function enviarRepasse(op = {}){
   const btn = $('rpEnviar');
   const preposto = $('rpPreposto').value.trim();
@@ -10318,12 +10623,16 @@ async function enviarRepasse(op = {}){
   if(!itens.length){ fecharModalRepasse(); abrirModalRepasse(); return; }
 
   ocupado(btn, 'Conferindo saldo…');
-  let pedidos, dispo, rateio;
+  let pedidos, dispo, rateio, marcasDesm;
   try{
-    [pedidos, dispo, rateio] = await Promise.all([
+    [pedidos, dispo, rateio, marcasDesm] = await Promise.all([
       lerDoWorker({ method:'GET' }),
       patchLeitura('getDispo'),
-      patchLeitura('getRateio').catch(() => ({}))
+      patchLeitura('getRateio').catch(() => ({})),
+      /* As marcas do desmembramento dizem quais pedidos ainda mandam no
+         prazo do cliente. Falhando, a conferência de prazo simplesmente
+         trata todos como em aberto - avisa demais, nunca de menos. */
+      patchLeitura('get').catch(() => ({}))
     ]);
     if(!Array.isArray(pedidos) || !Array.isArray(dispo)) throw new Error('resposta inesperada');
   }catch(e){
@@ -10332,6 +10641,59 @@ async function enviarRepasse(op = {}){
       'Não deu para conferir o saldo com o servidor agora (' + esc(e.message) + '). ' +
       'Nada foi enviado; a sacola continua como estava. Tente de novo em instantes.');
     return;
+  }
+
+  /* ── 0) um cliente, um prazo ──────────────────────────────────────
+     Antes do saldo de propósito: se o prazo está errado, não adianta
+     discutir quantas caixas cabem. */
+  const campanhaAgora = $('rpCampanha').value;
+  if(!op.conferiuPrazo){
+    const anteriores = pedidosQueMandamNoPrazo(pedidos, marcasDesm, cliente);
+    const divergentes = anteriores.filter(p => difereNoPrazo(p, prazo, campanhaAgora));
+    if(divergentes.length){
+      liberado(btn);
+      /* Quem manda é o pedido mais antigo em aberto. Se ele já está com o
+         prazo deste, adotar não resolve nada - a divergência é entre os
+         anteriores, e só alterar um deles conserta. */
+      const manda = anteriores[0];
+      const podeAdotar = difereNoPrazo(manda, prazo, campanhaAgora);
+      /* Pedir alteração só nos pedidos do próprio vendedor; a CMS pode em
+         qualquer um. Se sobrar um divergente que não é meu, a opção some:
+         ela não resolveria o conflito, só daria a impressão de resolver. */
+      const meu = p => ehSessaoCms()
+        || String((p.preposto && p.preposto.codigo) || '').trim() === preposto;
+      const alheios = divergentes.filter(p => !meu(p));
+      const podePedir = !alheios.length;
+      const donos = [...new Set(alheios.map(p =>
+        nomeCurto((p.preposto && p.preposto.nome) || 'outro vendedor')))];
+      perguntarPrazoUnico({
+        anteriores, divergentes, manda, prazo, campanha: campanhaAgora,
+        podeAdotar, podePedir,
+        recado: podePedir ? '' :
+          `O pedido que está diferente é de <b>${esc(donos.join(', '))}</b>. ` +
+          'Só esse vendedor ou a CMS podem pedir alteração nele — ' +
+          'por aqui, use o prazo que já vale ou fale com o escritório.',
+        aoAdotar(){
+          /* Trocar o campo, e não só a variável: o vendedor precisa ver
+             com que prazo o pedido foi. */
+          const porValor = (sel, v) => {
+            if(!sel) return;
+            if(![...sel.options].some(o => o.value === v))
+              sel.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(v)}</option>`);
+            sel.value = v;
+          };
+          porValor($('rpPrazo'), String(manda.prazo || '').trim());
+          porValor($('rpCampanha'), String(manda.campanha || '').trim());
+          enviarRepasse({ ...op, conferiuPrazo:true });
+        },
+        aoManter(){
+          enviarRepasse({ ...op, conferiuPrazo:true,
+                          pedirPrazoEm: divergentes.map(p => p.id) });
+        },
+        aoVoltar(){ /* nada enviado; a sacola e o formulário ficam como estão */ }
+      });
+      return;
+    }
   }
 
   // ── 1) saldo e cota de cada lote, com os pedidos de agora ──
@@ -10579,14 +10941,23 @@ async function enviarRepasse(op = {}){
   };
 
   passo(btn, 'Enviando…');
-  let foi = false, erro = '';
+  let foi = false, erro = '', barrado = null;
   try{
     const r = await fetch(WORKER_URL, { method:'POST',
       headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(pedido) });
     const j = await r.json().catch(() => null);
     foi = r.ok && !!(j && j.success);
+    // Cliente inativo: recusa de propósito, não falha de conexão.
+    if(!foi && j && j.clienteInativo) barrado = j;
     if(!foi) erro = (j && j.error) || ('HTTP ' + r.status);
   }catch(e){ erro = e.message; }
+  /* Antes de qualquer conferência: o pedido não gravou porque a trava não
+     deixou. Procurar no servidor seria procurar o que ninguém guardou lá. */
+  if(barrado){
+    liberado(btn);
+    avisarClienteInativo(barrado.cliente || {}, pedido, barrado.error);
+    return;
+  }
   // A resposta pode se perder depois de gravado: antes de dizer que falhou,
   // confere no servidor — reenviar criaria o pedido em dobro.
   if(!foi){
@@ -10603,6 +10974,23 @@ async function enviarRepasse(op = {}){
     return;
   }
 
+  /* ── 3b) pedir que os anteriores mudem de prazo ──
+     Só depois de o pedido estar gravado: pedir alteração de um pedido
+     antigo por causa de outro que não existe seria um recado sem sentido.
+     Falhando aqui, o pedido continua enviado - o que não deu foi o
+     recado, e é isso que a mensagem diz. */
+  let pediuPrazo = 0, falhouPedido = false;
+  if(Array.isArray(op.pedirPrazoEm) && op.pedirPrazoEm.length){
+    const alvos = pedidos.filter(p => op.pedirPrazoEm.includes(p.id));
+    if(alvos.length){
+      passo(btn, 'Pedindo a alteração…');
+      try{
+        pediuPrazo = await pedirPrazoIgual(alvos, prazo, campanhaAgora, pedido,
+                                           { codigo: preposto, nome: nomeVend });
+      }catch(_){ falhouPedido = true; }
+    }
+  }
+
   // ── 4) deu certo ──
   for(const l of vao) STATE.sacola.delete(l.it.key);
   salvarSacola(); pintarSacola();
@@ -10612,7 +11000,12 @@ async function enviarRepasse(op = {}){
   mostrarDialogo({ titulo:'Pedido de repasse enviado', sucesso:true, texto:
     `<b>${esc(pedido.id)}</b><br>Cliente ${esc(cliente)}${pedido.clienteNome ? ' · ' + esc(pedido.clienteNome) : ''}` +
     ` · ${esc(nomeVend)}<br>${nf(pedido.totals.packs)} ${pedido.totals.packs === 1 ? 'caixa' : 'caixas'} · ` +
-    `${nf(pedido.totals.units)} pares.<br>Ele já está no admin como <b>Pendente</b>, e o saldo ficou reservado.` });
+    `${nf(pedido.totals.units)} pares.<br>Ele já está no admin como <b>Pendente</b>, e o saldo ficou reservado.` +
+    (pediuPrazo ? `<br><br>Pedi a alteração de prazo em <b>${nf(pediuPrazo)} pedido${
+       pediuPrazo > 1 ? 's' : ''} anterior${pediuPrazo > 1 ? 'es' : ''}</b> deste cliente. ` +
+       'A resposta do admin aparece no cartão do pedido, em Meus pedidos.' : '') +
+    (falhouPedido ? '<br><br><b>Atenção:</b> o pedido foi enviado, mas não consegui registrar ' +
+       'a alteração nos anteriores. Peça por Meus pedidos ou avise a CMS.' : '') });
 }
 
 /* ── modal dos dados do pedido ──────────────────────────────────── */

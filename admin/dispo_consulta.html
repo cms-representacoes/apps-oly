@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- O painel dos clientes inativos: mesmo arquivo da tela da DISPO. -->
+  <script src="../js/inativos.js?v=1"></script>
   <!-- O comprovante do que saiu da fila. Mesma versao do admin/index.html. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
@@ -181,6 +183,12 @@
     .pill-resumo{ display:inline-flex; align-items:center; gap:4px; flex:none;
       border-radius:999px; padding:4px 9px; font-size:11px; font-weight:700; white-space:nowrap; }
     .pill-resumo b{ font-weight:800; }
+    /* A etiqueta do cliente que o EBM diz inativo. Vermelha e pequena: ela
+     mora ao lado do nome, e o nome e que manda na linha. "Liberado hoje" e
+     a mesma informacao com a excecao em cima - continua inativo no cadastro,
+     mas o escritorio deixou passar ate o robo publicar o de amanha. */
+  /* O CSS das etiquetas e do painel dos inativos vem de js/inativos.js. */
+
     /* Botao e menu da ordem: o mesmo desenho da tela de pedidos. */
     .btn-ordem{
       display:inline-flex; align-items:center; gap:7px; flex:none;
@@ -331,6 +339,15 @@
             </button>
           </div>
 
+          <!-- Os pedidos que a trava recusou. Nao estao na fila (nunca
+               chegaram a ser pedido), entao nao cabem numa pilula de lote:
+               abrem em painel proprio. -->
+          <button type="button" class="btn-barrados" id="btnBarrados"
+            title="Pedidos recusados porque o cliente está inativo">
+            <i class="fa-solid fa-ban" style="font-size:10px"></i>
+            <span id="btnBarradosRot">—</span>
+          </button>
+
           <!-- Periodo: lista suspensa desde 24/11/2026. Os seis botoes
                ocupavam quase a largura da busca, e o que esta escolhido se
                le igual aqui. -->
@@ -437,6 +454,12 @@
             <button type="button" class="pill-resumo" data-sit="fora" aria-pressed="false"
               title="Só os lotes com algum pedido fora da fila" style="background:#e2e8f0;color:#475569;border:.5px solid #cbd5e1">
               <b id="pillFora">—</b> <span id="pillForaRot">fora da fila</span></button>
+            <!-- Cliente inativo no EBM (04/12/2026): nao e situacao do lote
+                 nem do desmembramento, e do CLIENTE - mas e aqui que o Chris
+                 olha, entao e aqui que ela conta. -->
+            <button type="button" class="pill-resumo" data-sit="inativo" aria-pressed="false"
+              title="Só os lotes de cliente que o EBM diz inativo" style="background:#fee2e2;color:#b91c1c;border:.5px solid #fecaca">
+              <b id="pillInativo">—</b> <span id="pillInativoRot">cliente inativo</span></button>
           </span>
 
           <span id="pillsClientes" class="flex flex-wrap items-center gap-2 hidden">
@@ -700,6 +723,12 @@ async function loadData(){
     /* Lidos ja na abertura para a aba poder dizer quantos sao antes de
        alguem clicar nela. Sao 135 KB e vao em paralelo. */
     carregarCancelados().then(contarFamilias).catch(()=>{});
+    /* O cadastro do EBM tambem: quando chega, repinta - a etiqueta aparece
+       alguns instantes depois da lista, e isso e melhor do que segurar a
+       lista esperando por ela. */
+    carregarClientesEbm().then(() => {
+      if(_visao === 'cliente') renderClientes(); else renderTable();
+    }).catch(()=>{});
     _colecaoPorNum = new Map();
     if(dispoRes && dispoRes.ok){
       const linhas = await dispoRes.json().catch(() => []);
@@ -717,6 +746,12 @@ async function loadData(){
     }
     const pedidoMap = new Map();
     for(const p of (Array.isArray(pedidos)?pedidos:[])) pedidoMap.set(p.id, p);
+    /* Guardados para o painel dos inativos: ele precisa dos pedidos inteiros
+       (cliente, pares, Nº do lote), nao so dos lotes ja montados. */
+    _pedidos = Array.isArray(pedidos) ? pedidos : [];
+    /* O cadastro pode ter chegado antes dos pedidos: repinta o botao
+       agora que a lista existe. */
+    Inativos.pintarBotao();
 
     /* O histórico do Chris também serve aqui: nos lotes antigos é ele que
        sabe o artigo, a cor e a entrega. Carrega junto e não segura a tela. */
@@ -881,6 +916,40 @@ async function loadData(){
    registra o que passou por ela. Quando o desmembramento todo vier pela
    casa, esta visão troca de fonte e a planilha sai de cena. */
 let _visao = localStorage.getItem('consulta_desm_visao') || 'lote';
+
+/* ── clientes inativos ───────────────────────────────────────────────
+   O painel inteiro mora em js/inativos.js, porque ele aparece aqui e na
+   tela da DISPO - eram dois codigos iguais, e todo ajuste pedido numa
+   tela esquecia a outra. Aqui ficam so os fios: quais pedidos ele le, de
+   onde vem a data de faturamento, e o que repintar depois de uma acao. */
+let _pedidos = [];             // os pedidos de verdade, como vieram do servidor
+
+const codDoCliente = txt => Inativos.codDoCliente(txt);
+const clienteInativo = cod => Inativos.clienteInativo(cod);
+const clienteBarrado = cod => Inativos.clienteBarrado(cod);
+const chipCliente = cod => Inativos.chipCliente(cod);
+const pintarBarrados = () => Inativos.pintarBotao();
+const abrirBarrados = () => Inativos.abrir();
+
+function carregarClientesEbm(){
+  return Inativos.instalar({
+    worker: WORKER_URL,
+    token: () => _tokenAdmin(),
+    pedidos: () => _pedidos,
+    /* As marcas da fila: e por elas que o painel ve a linha que saiu e
+       nao voltou. Passo o objeto vivo, nao uma copia - quando o painel
+       devolve uma linha, esta tela ve na hora. */
+    marcas: () => _marcas,
+    /* A data de faturamento nao esta no pedido: vem da DISPO pelo Nº do
+       lote, e esta tela ja tem os dois mapas montados. */
+    prevFat: num => _prevFatPorNum.get(num)
+      || (_dispoPorNum.get(num) || {}).prevFat
+      || (_dispoPorNum.get(num) || {}).dataEntrega || '',
+    toast: (msg, tipo) => showToast(msg, tipo),
+    aoMudar: () => { if(_visao === 'cliente') renderClientes(); else renderTable(); }
+  });
+}
+
 let _hist = null;          // { fonte, lido_em, linhas:[...] }
 let _clientes = [];        // agrupado, já ordenado por pares
 let _cliAbertos = new Set();
@@ -1131,7 +1200,8 @@ function renderClientes(){
     const tr = document.createElement('tr');
     tr.className = 'tr-main cli-linha' + (aberto ? ' open' : '');
     tr.innerHTML = `
-      <td style="font-weight:800;color:var(--text)">${safeHtml(c.cod)} — ${safeHtml(c.nome || '—')}</td>
+      <td style="font-weight:800;color:var(--text)">${safeHtml(c.cod)} — ${safeHtml(c.nome || '—')}${
+        chipCliente(c.cod)}</td>
       <td style="text-align:center">
         <div style="font-weight:800;color:var(--brand)">${nf(c.pares)}</div>
         <div style="font-size:10px;font-weight:700;color:var(--muted)">${
@@ -1356,9 +1426,14 @@ function filtrarProdutos(semSituacao){
      total): e situacao de LINHA. Por isso o recorte olha os destinos. */
   const temForaDaFila = p => (p.lojas || []).some(
     l => String(l.situacao || '').toLowerCase().startsWith('fora da fila'));
+  /* Inativo e propriedade do CLIENTE da linha, como "fora da fila" e da
+     linha: nenhum dos dois cabe no situacao do lote. */
+  const temClienteInativo = p => (p.lojas || []).some(
+    l => clienteInativo(codDoCliente(l.cliente)));
   const porSit = (semSituacao || _filtroSit === 'todos')
     ? achados
     : _filtroSit === 'fora' ? achados.filter(temForaDaFila)
+    : _filtroSit === 'inativo' ? achados.filter(temClienteInativo)
     : achados.filter(p => p.situacao === _filtroSit);
   if(!q) return ordenarProdutos(porSit);
   /* Com busca, a relevancia so manda enquanto a ordem esta no padrao:
@@ -1902,7 +1977,7 @@ function _tirarDaFila(){
 function _pdfForaDaFila(alvos, motivo){
   try{
     const { jsPDF } = window.jspdf || {};
-    if(!jsPDF){ showToast('PDF indisponível (biblioteca não carregou).', 'error'); return; }
+    if(!jsPDF) return { ok:false, erro:'a biblioteca de PDF não carregou' };
     const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' });
     const agora = new Date();
     const dataBR = agora.toLocaleDateString('pt-BR');
@@ -1949,16 +2024,109 @@ function _pdfForaDaFila(alvos, motivo){
       + `${String(agora.getDate()).padStart(2,'0')}_${String(agora.getHours()).padStart(2,'0')}`
       + `${String(agora.getMinutes()).padStart(2,'0')}.pdf`;
     doc.save(nome);
+    return { ok:true, nome };
   }catch(err){
     console.error(err);
     /* O comprovante falhar NAO pode derrubar a acao: os pedidos ja
-       sairam da fila, e isso e o que importa. */
-    showToast('Saiu da fila, mas o PDF não foi gerado: ' + (err.message || err), 'error');
+       sairam da fila, e isso e o que importa. Quem chamou decide como
+       contar isso - aqui so devolvemos o que houve. */
+    return { ok:false, erro: String(err.message || err) };
   }
 }
 
+/* Um processo de dois ou tres passos nao cabe num aviso de canto: o
+   aviso chega quando tudo acabou, no canto da tela, e some sozinho sem
+   dizer o que houve no meio. Este modal fica onde os olhos ja estao e
+   mostra cada passo enquanto ele corre.
+
+   Devolve um controle: correndo(i), feito(i), avisa(i), falhou(i),
+   pronto(resumo). */
+function _modalProcesso(titulo, etapas){
+  /* Nunca dois ao mesmo tempo: o segundo processo substitui o primeiro. */
+  document.querySelectorAll('[data-modal="processo"]').forEach(e => e.remove());
+  const fundo = document.createElement('div');
+  fundo.setAttribute('data-modal', 'processo');
+  fundo.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.45);'
+    + 'display:flex;align-items:center;justify-content:center;padding:18px';
+  fundo.innerHTML = `
+    <div style="background:var(--card,#fff);border-radius:16px;max-width:380px;width:100%;
+                padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+      <div style="font-size:15px;font-weight:800;margin-bottom:13px">${safeHtml(titulo)}</div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${etapas.map((t, i) => `
+          <div class="mp-et" data-i="${i}" style="display:flex;align-items:flex-start;gap:9px;
+               font-size:13px;line-height:1.35;color:var(--muted)">
+            <span class="mp-ic" style="flex:0 0 16px;width:16px;text-align:center;padding-top:1px"
+              ><i class="fa-regular fa-circle" style="font-size:10px;opacity:.45"></i></span>
+            <span class="mp-tx">${safeHtml(t)}</span>
+          </div>`).join('')}
+      </div>
+      <div id="mpFim" style="display:none;margin-top:15px"></div>
+    </div>`;
+  document.body.appendChild(fundo);
+
+  let morto = false;
+  const et = i => fundo.querySelector(`.mp-et[data-i="${i}"]`);
+  const pinta = (i, icone, cor, texto) => {
+    const d = et(i);
+    if(!d) return;
+    d.querySelector('.mp-ic').innerHTML = icone;
+    d.style.color = cor;
+    if(texto) d.querySelector('.mp-tx').textContent = texto;
+  };
+  const fechar = () => { morto = true; fundo.remove(); };
+  const rodape = (html, auto) => {
+    const fim = fundo.querySelector('#mpFim');
+    fim.style.display = 'block';
+    fim.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;justify-content:space-between">
+        <div style="font-size:12.5px;font-weight:700;flex:1;min-width:0">${html}</div>
+        <button id="mpFechar" style="padding:7px 13px;border-radius:9px;border:1px solid var(--line,#e2e8f0);
+                background:none;cursor:pointer;font-weight:700;font-size:12px">Fechar</button>
+      </div>`;
+    fim.querySelector('#mpFechar').onclick = fechar;
+    /* Sucesso nao precisa de clique; erro precisa ser lido. */
+    if(auto) setTimeout(() => { if(!morto) fechar(); }, 2200);
+  };
+
+  return {
+    correndo(i, texto){
+      pinta(i, '<i class="fa-solid fa-spinner fa-spin" style="font-size:11px"></i>',
+        'var(--text,#0f172a)', texto);
+    },
+    feito(i, texto){
+      pinta(i, '<i class="fa-solid fa-circle-check" style="font-size:12px;color:#16a34a"></i>',
+        'var(--text,#0f172a)', texto);
+    },
+    avisa(i, texto){
+      pinta(i, '<i class="fa-solid fa-triangle-exclamation" style="font-size:11px;color:#d97706"></i>',
+        '#92400e', texto);
+    },
+    falhou(i, texto){
+      pinta(i, '<i class="fa-solid fa-circle-xmark" style="font-size:12px;color:#dc2626"></i>',
+        '#b91c1c', texto);
+      rodape('<span style="color:#b91c1c">Não concluiu.</span>', false);
+    },
+    pronto(resumo){ rodape(safeHtml(resumo || 'Pronto.'), true); },
+    fechar,
+  };
+}
+
 async function _gravarSituacao(acao, alvos){
+  /* Tirar da fila e devolver a fila sao processos com passos: gravar,
+     comprovante, recarregar. Esses dois mostram o modal e NAO dao aviso
+     de canto no fim - o modal ja contou. */
+  const comModal = (acao === 'fora-da-fila' || acao === 'voltar-fila');
+  const n = alvos.length;
+  const prog = !comModal ? null : _modalProcesso(
+    acao === 'fora-da-fila' ? 'Tirando da fila' : 'Devolvendo à fila',
+    acao === 'fora-da-fila'
+      ? [`Tirando ${n} linha${n>1?'s':''} da fila do robô`,
+         'Gerando o comprovante em PDF', 'Atualizando a tela']
+      : [`Devolvendo ${n} linha${n>1?'s':''} à fila do robô`, 'Atualizando a tela']);
+  let passo = 0;
   try{
+    if(prog) prog.correndo(0);
     if(acao === 'marcar'){
       const linhas = alvos.map(([k, v]) => [String(v.lote), k]);
       const res = await fetch(WORKER_URL, {
@@ -1992,17 +2160,38 @@ async function _gravarSituacao(acao, alvos){
       if(!res.ok) throw new Error(await res.text().catch(()=>res.status));
       _marcas = copia;
     }
-    if(acao === 'fora-da-fila') _pdfForaDaFila(alvos, _motivoFila);
+    if(prog) prog.feito(0, acao === 'fora-da-fila'
+      ? `${n} linha${n>1?'s':''} fora da fila · ${_motivoFila || 'sem motivo'}`
+      : `${n} linha${n>1?'s':''} de volta na fila`);
+
+    if(acao === 'fora-da-fila'){
+      passo = 1;
+      if(prog) prog.correndo(1);
+      const r = _pdfForaDaFila(alvos, _motivoFila) || {};
+      if(prog){
+        /* O comprovante e o unico passo que pode falhar sozinho: a linha
+           ja saiu da fila, e isso e o que importa. Vira aviso, nao erro. */
+        if(r.ok) prog.feito(1, 'Comprovante baixado');
+        else prog.avisa(1, 'Sem comprovante: ' + (r.erro || 'não foi gerado'));
+      }
+    }
+
+    passo = comModal ? (acao === 'fora-da-fila' ? 2 : 1) : passo;
     _selLinhas.clear();
-    showToast(acao === 'marcar' ? 'Marcado.'
-      : acao === 'fora-da-fila' ? `Fora da fila: ${alvos.length} linha(s). ${_motivoFila}`
-      : acao === 'voltar-fila' ? 'De volta para a fila do robô.'
-      : 'De volta para A desmembrar.', 'success');
+    if(prog) prog.correndo(passo);
+    if(!comModal) showToast(acao === 'marcar'
+      ? 'Marcado.' : 'De volta para A desmembrar.', 'success');
     _pintarBarraLinhas();
     await loadData();
+    if(prog){
+      prog.feito(passo, 'Tela atualizada');
+      prog.pronto(acao === 'fora-da-fila' ? 'Fora da fila. Nada foi apagado.'
+        : 'De volta na fila do robô.');
+    }
   }catch(err){
     console.error(err);
-    showToast('Não consegui salvar: ' + (err.message || err), 'error');
+    if(prog) prog.falhou(passo, 'Não consegui: ' + (err.message || err));
+    else showToast('Não consegui salvar: ' + (err.message || err), 'error');
   }
 }
 
@@ -2052,6 +2241,10 @@ function renderTable(){
     todas.filter(p => (p.lojas || []).some(
       l => String(l.situacao || '').toLowerCase().startsWith('fora da fila'))).length,
     'fora da fila', 'fora da fila');
+  porRotulo('pillInativo', 'pillInativoRot',
+    todas.filter(p => (p.lojas || []).some(
+      l => clienteInativo(codDoCliente(l.cliente)))).length,
+    'cliente inativo', 'clientes inativos');
   porRotulo('pillTotal', 'pillTotalRot', todas.length, 'lote', 'lotes');
   pintarPilulas();
   pintarOrdem();
@@ -2147,7 +2340,8 @@ function renderTable(){
               data-cor="${safeHtml(p.cor || '')}" data-pares="${Number(l.qtde || 0)}"
               data-prazo="${safeHtml(l.prazo || '')}" data-camp="${safeHtml(l.campanha || '')}"
               style="cursor:pointer;width:15px;height:15px"></td>
-            <td style="font-weight:700;color:var(--text)">${safeHtml(l.cliente)}</td>
+            <td style="font-weight:700;color:var(--text)">${safeHtml(l.cliente)}${
+              chipCliente(codDoCliente(l.cliente))}</td>
             <td style="color:var(--muted);white-space:nowrap;font-size:11px">${safeHtml(l.prazo)}</td>
             <td style="color:var(--muted);font-size:11px">${safeHtml(l.campanha)}</td>
             <td style="text-align:right;font-weight:800;color:var(--text)">${l.qtde||0}</td>
