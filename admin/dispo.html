@@ -1186,6 +1186,60 @@
     }
     body.theme-premium #btnDesmembramentos:hover{ background:#27272a!important; }
 
+    /* ── a fileira de KPIs ──────────────────────────────────────────
+       Pedido dele em 04/12/2026: "o chefe sempre quer saber o q tem
+       feito e o q tem pendente, percentual e interessante" - e
+       "pequenos, nada de exageros". Entao e uma linha de texto, do
+       tamanho de uma legenda, nao um painel de cartoes.
+       Ela acompanha a pilula, o filtro e a busca: le a MESMA lista que
+       a tabela mostra. */
+    .kpi-faixa{ display:flex; align-items:center; gap:0; margin:8px 0 2px;
+      overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none }
+    .kpi-faixa::-webkit-scrollbar{ display:none }
+    .kpi-faixa .kpi-n{ display:inline-flex; align-items:baseline; gap:5px;
+      padding:3px 11px; white-space:nowrap; font-size:12px; line-height:1.5 }
+    .kpi-faixa .kpi-n:first-child{ padding-left:2px }
+    .kpi-faixa .kpi-n b{ font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums }
+    .kpi-faixa .kpi-n span{ font-weight:600; color:#94a3b8 }
+    .kpi-faixa .kpi-n.feito b{ color:#166534 }
+    .kpi-faixa .kpi-n.pend b{ color:#b45309 }
+    /* Lote comecado: nem feito nem parado. A cor do selo "parcial". */
+    .kpi-faixa .kpi-n.meio b{ color:#7c3aed }
+    /* O chip que filtra: botao, mas com a mesma letra dos vizinhos. */
+    .kpi-clic{ border:0; background:transparent; font:inherit; cursor:pointer;
+      border-radius:999px; padding:3px 11px }
+    .kpi-clic:hover{ background:#f1f5f9 }
+    .kpi-clic.ligado{ background:#ede9fe; box-shadow:inset 0 0 0 1px #ddd6fe }
+    .kpi-clic.ligado:hover{ background:#ddd6fe }
+    .kpi-faixa .kpi-div{ width:1px; height:13px; background:#e2e8f0; flex:0 0 auto }
+    .kpi-faixa .kpi-pct{ font-weight:800; font-size:11px; color:#166534;
+      background:#dcfce7; border-radius:999px; padding:1px 7px; margin-left:1px }
+    #kpiMais{ margin-left:auto; flex:0 0 auto; border:0; background:transparent;
+      color:#94a3b8; cursor:pointer; font-size:11px; font-weight:700;
+      padding:3px 8px; border-radius:999px; display:inline-flex; align-items:center; gap:4px }
+    #kpiMais:hover{ color:#475569; background:#f1f5f9 }
+    /* O detalhe: so quando pedido, e com a mesma letra pequena. */
+    .kpi-detalhe{ display:none; gap:7px; flex-wrap:wrap; margin:2px 0 6px; padding:9px 11px;
+      border:1px solid #e2e8f0; border-radius:12px; background:#f8fafc }
+    .kpi-detalhe.aberto{ display:flex }
+    .kpi-mes{ font-size:11px; white-space:nowrap; border-radius:8px;
+      padding:3px 9px; background:#fff; border:1px solid #e2e8f0 }
+    .kpi-mes b{ font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums }
+    .kpi-mes.venceu{ background:#fef2f2; border-color:#fecaca }
+    .kpi-mes.venceu b{ color:#b91c1c }
+    .kpi-mes i{ font-style:normal; color:#94a3b8; font-weight:600 }
+    /* O detalhe conta PAR; a faixa conta LOTE. O rotulo evita a leitura
+       cruzada que confundiu em 04/12/2026. */
+    .kpi-rot{ font-size:10.5px; color:#94a3b8; font-weight:700;
+      text-transform:uppercase; letter-spacing:.3px; align-self:center; margin-right:2px }
+    body.theme-premium .kpi-faixa .kpi-n b{ color:#f4f4f5 }
+    body.theme-premium .kpi-faixa .kpi-n.meio b{ color:#c4b5fd }
+    body.theme-premium .kpi-clic:hover{ background:#27272a }
+    body.theme-premium .kpi-clic.ligado{ background:#2e1065; box-shadow:inset 0 0 0 1px #4c1d95 }
+    body.theme-premium .kpi-detalhe{ background:#18181b; border-color:#27272a }
+    body.theme-premium .kpi-mes{ background:#27272a; border-color:#3f3f46 }
+    body.theme-premium .kpi-mes b{ color:#f4f4f5 }
+
     /* Filtros viram abas neutras, sem pill colorida */
     body.theme-premium .filter-pill{
       background:transparent!important; border:none!important; box-shadow:none!important;
@@ -1587,6 +1641,12 @@
             <div class="text-xs font-bold text-slate-400 whitespace-nowrap" id="tableCount">— itens</div>
           </div>
         </div>
+
+        <!-- Os numeros do recorte que esta na tela. Nascem da mesma lista
+             que a tabela mostra, entao mudam junto com a pilula, o filtro,
+             a familia e a busca. -->
+        <div class="kpi-faixa" id="kpiFaixa" hidden></div>
+        <div class="kpi-detalhe" id="kpiDetalhe"></div>
 
         <!-- EMPTY / LOADING — o aviso mora aqui enquanto não está em uso e,
              com a lista vazia, é movido para dentro da tabela (ver renderDispo) -->
@@ -6846,7 +6906,18 @@ function buscaSoNumero(){
    dela em data-idx e o clique le a mesma funcao. Com duas listas diferentes,
    o botao abriria o lote de outra linha. */
 function linhasVisiveis(){
-  const lista = sortRows(computeRows());
+  let lista = sortRows(computeRows());
+  /* Filtro do chip "lotes aguardando": so os que tem parte das linhas no
+     EBM e ainda nao fecharam - os que mostram o selo "parcial". Entra
+     aqui, e nao em computeRows, para valer de uma vez na tabela, nos
+     contadores do topo e na propria fileira de KPI. */
+  if(STATE.soAguardando){
+    const mapaAg = desmFeitosPorLote();
+    lista = lista.filter(r => {
+      const c = mapaAg.get(String(r.num || ''));
+      return !!c && Number(c.paresFeitos || 0) > 0 && !loteEncerrado(r);
+    });
+  }
   const q = buscaSoNumero();
   if(!q) return { lista, corte: -1 };
   const peloNum = [], peloResto = [];
@@ -6972,6 +7043,165 @@ function gradesIguais(a, b){
   return sa.every((g,i) => g.size === sb[i].size && g.qty === sb[i].qty);
 }
 
+
+/* ══════════════════════════════════════════════════════════════════
+   OS NUMEROS DO RECORTE  (fileira de KPIs)
+   ------------------------------------------------------------------
+   Pedido dele em 04/12/2026, com duas regras: acompanham a tela ou o
+   filtro escolhido, e sao PEQUENOS - "nada de exageros". Entao sao
+   quatro numeros numa linha de legenda, e o resto so quando pedido.
+
+   O enquadramento e o do chefe dele: o que esta FEITO e o que esta
+   PENDENTE. Na DISPO isso e direto - cada linha tem o saldo do lote
+   (o que veio) e o saldo real (o que ainda sobra). O que saiu e a
+   diferenca.
+
+   Eles leem a MESMA lista que a tabela desenha, entao mudam junto com
+   a pilula, a familia, a busca e os funis de mes e de Nº, sem precisar
+   saber que filtro e esse.
+   ══════════════════════════════════════════════════════════════ */
+const KPI_ABERTO = 'dispo_kpi_detalhe_v1';
+
+function contasDoRecorte(linhas){
+  let veio = 0, sobra = 0, vencidoPend = 0;
+  /* Desmembrado conta LOTE, pela MESMA regua do selo da linha (ver
+     seloDesmembrado): "desmembrado" = loteEncerrado, "comecado" = ja tem
+     par no EBM mas falta. Ate 04/12/2026 este numero era "pares que
+     sairam do saldo", que inclui pedido da CMS ainda nao digitado -
+     mostrava 12.348 desmembrados onde havia 336 pares no EBM. */
+  const mapaDesm = desmFeitosPorLote();
+  let desmOk = 0, desmParcial = 0, desmZero = 0, paresNoEbm = 0;
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const porMes = new Map();
+  for(const r of linhas){
+    const v = Number(r.saldo || 0);
+    /* Saldo real negativo e ruptura: ja saiu MAIS do que veio. Para a
+       conta do que falta ele vale zero - senao o "pendente" ficaria
+       negativo e o percentual passaria de 100%. */
+    const p = Math.max(0, Number(r.saldoReal || 0));
+    veio += v; sobra += p;
+    const cd = mapaDesm.get(String(r.num || ''));
+    const pf = cd ? Number(cd.paresFeitos || 0) : 0;
+    paresNoEbm += pf;
+    if(loteEncerrado(r)) desmOk++;
+    else if(pf > 0) desmParcial++;
+    else desmZero++;
+    const d = parseDate(r.dataEntrega);
+    const chave = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+                    : 'sem data';
+    if(!porMes.has(chave)) porMes.set(chave, { veio:0, sobra:0, venceu: !!d && d < hoje });
+    const m = porMes.get(chave);
+    m.veio += v; m.sobra += p;
+    if(d && d < hoje) vencidoPend += p;
+  }
+  return { itens: linhas.length, veio, sobra, saiu: Math.max(0, veio - sobra),
+           desmOk, desmParcial, desmZero, paresNoEbm,
+           paresFalta: Math.max(0, veio - paresNoEbm),
+           pct: veio > 0 ? Math.round((paresNoEbm / veio) * 100) : 0,
+           vencidoPend, porMes };
+}
+
+function pintarKpis(linhas){
+  const faixa = $('kpiFaixa'), det = $('kpiDetalhe');
+  if(!faixa) return;
+  if(!linhas.length){
+    /* Sem o botao de voltar, o filtro de "aguardando" prenderia a tela
+       numa lista vazia: o chip que o desliga mora na propria fileira. */
+    if(STATE.soAguardando){
+      faixa.hidden = false;
+      faixa.innerHTML =
+          '<span class="kpi-n"><span>nenhum lote aguardando neste recorte</span></span>'
+        + '<button type="button" id="kpiAguardando" class="kpi-n meio kpi-clic ligado"'
+        + ' title="Ver todos os lotes de novo"><b>&times;</b><span>ver todos</span></button>';
+      if(det) det.classList.remove('aberto');
+      return;
+    }
+    faixa.hidden = true;
+    if(det) det.classList.remove('aberto');
+    return;
+  }
+  faixa.hidden = false;
+  const c = contasDoRecorte(linhas);
+  const aberto = localStorage.getItem(KPI_ABERTO) === '1';
+  const n = v => formatInt(v);
+  const um = (rot, val, cls, dica) =>
+    `<span class="kpi-n ${cls || ''}"${dica ? ` title="${dica}"` : ''}>`
+    + `<b>${val}</b><span>${rot}</span></span>`;
+  const barra = '<span class="kpi-div"></span>';
+
+  faixa.innerHTML =
+      um('lotes', n(c.itens), '', `${n(c.desmOk)} ja desmembrados por inteiro`)
+    + barra
+    + um('pares', n(c.veio), '', 'Pares que vieram nestes lotes')
+    + barra
+    + um('desmembrados', n(c.paresNoEbm), 'feito',
+         'Pares ja digitados no EBM'
+         + (c.desmOk > 0 ? ` - ${n(c.desmOk)} lote(s) fechados` : ''))
+    + `<span class="kpi-pct">${c.pct}%</span>`
+    + barra
+    + um('a desmembrar', n(c.paresFalta), 'pend',
+         'Pares que ainda nao foram para o EBM'
+         + (c.desmParcial > 0
+             ? ` - inclui o que falta nos ${n(c.desmParcial)} lote(s) comecados`
+             : ''))
+    + (c.desmParcial > 0
+        ? barra + `<button type="button" id="kpiAguardando"
+             class="kpi-n meio kpi-clic${STATE.soAguardando ? ' ligado' : ''}"
+             title="${STATE.soAguardando
+               ? 'Mostrando so os lotes que esperam terminar - clique para ver todos'
+               : 'Lotes com parte das linhas no EBM, esperando terminar. Clique para ver so eles'}">`
+            + `<b>${n(c.desmParcial)}</b><span>lotes aguardando</span></button>`
+        : '')
+    + `<button type="button" id="kpiMais" aria-expanded="${aberto}"
+         title="${aberto ? 'Esconder o detalhe por mês' : 'Ver o detalhe por mês de faturamento'}">
+         ${aberto ? 'menos' : 'detalhe'}
+         <i class="fa-solid fa-chevron-${aberto ? 'up' : 'down'}" style="font-size:8px"></i>
+       </button>`;
+
+  if(!det) return;
+  det.classList.toggle('aberto', aberto);
+  if(!aberto){ det.innerHTML = ''; return; }
+  /* O detalhe responde "o que falta, e para quando". Mes sem nada a
+     distribuir nao entra: ja esta resolvido e so ocuparia a linha. */
+  const meses = [...c.porMes.entries()]
+    .filter(([, m]) => m.sobra > 0)
+    .sort((a, b) => a[0] === 'sem data' ? 1 : b[0] === 'sem data' ? -1
+                     : a[0].localeCompare(b[0]));
+  if(!meses.length){
+    det.innerHTML = '<span class="kpi-mes"><i>Nada a distribuir neste recorte — '
+      + 'tudo o que veio já saiu.</i></span>';
+    return;
+  }
+  const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  det.innerHTML =
+    '<span class="kpi-rot">pares a distribuir, por Prev. Fat.</span>'
+    + (c.vencidoPend > 0
+      ? `<span class="kpi-mes venceu" title="Pares ainda por distribuir cuja Prev. Fat. já passou">
+           <b>${formatInt(c.vencidoPend)}</b> <i>vencidos</i></span>`
+      : '')
+    + meses.map(([k, m]) => {
+        if(k === 'sem data') return `<span class="kpi-mes"><b>${formatInt(m.sobra)}</b> <i>sem data</i></span>`;
+        const [a, mm] = k.split('-');
+        return `<span class="kpi-mes${m.venceu ? ' venceu' : ''}">`
+          + `<b>${formatInt(m.sobra)}</b> <i>${MES[Number(mm) - 1]}/${a.slice(2)}</i></span>`;
+      }).join('');
+}
+
+document.addEventListener('click', e => {
+  if(!e.target.closest('#kpiAguardando')) return;
+  STATE.soAguardando = !STATE.soAguardando;
+  /* A selecao era de OUTRA lista - mesma razao de limparFiltrosDispo. */
+  if(typeof limparSelecaoDispo === 'function') limparSelecaoDispo();
+  renderDispo();
+});
+
+document.addEventListener('click', e => {
+  if(!e.target.closest('#kpiMais')) return;
+  localStorage.setItem(KPI_ABERTO,
+    localStorage.getItem(KPI_ABERTO) === '1' ? '0' : '1');
+  renderDispo();
+});
+
 function renderDispo(){
   if(!STATE.dispoRows.length) return;
   /* Os avisos de "onde esta o lote" morrem aqui, no comeco: quem precisar
@@ -7001,6 +7231,7 @@ function renderDispo(){
   // saldo real negativo (ruptura) não desconta do que ainda há para vender
   $('kpiSaldoDispo').textContent = formatInt(sorted.reduce((t, r) => t + Number(r.saldo || 0), 0));
   $('kpiSaldoReal').textContent = formatInt(sorted.reduce((t, r) => t + Math.max(0, r.saldoReal || 0), 0));
+  pintarKpis(sorted);
   $('tableWrap').classList.remove('hidden');
 
   /* O aviso de lista vazia morava ACIMA da tabela, então aparecia antes do
@@ -7635,6 +7866,7 @@ function filtrosLigados(){
   if((STATE.searchQuery || '').trim()) f.push('busca');
   if(STATE.filtroNum) f.push('Nº');
   if(STATE.filtroMes) f.push('mês');
+  if(STATE.soAguardando) f.push('aguardando');
   return f;
 }
 
@@ -7648,6 +7880,7 @@ function atualizarFabLimpar(){
 
 function limparFiltrosDispo(){
   STATE.activeFilter = 'all';
+  STATE.soAguardando = false;
   STATE.searchQuery = '';
   STATE.filtroMes = '';
   STATE.filtroNum = '';
