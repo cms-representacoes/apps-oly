@@ -48,6 +48,11 @@ window.Inativos = (function(){
   var _barrados = [];          // pedidos que a trava recusou (nunca entraram)
   var _decisoes = {};          // { idDoPedido: { estado, proximoLembrete } }
   var _pedidosLocal = [];      // só quando a tela não passa pedidos()
+  /* Quem o Portal avisou: o aviso de cliente inativo com pedido para
+     faturar (js/alerta-carteira.js). Aqui e so acompanhamento - o
+     escritorio ve quem foi avisado e quem disse que esta resolvendo.
+     Nao muda nenhuma regra desta tela. */
+  var _avisados = { casos: [], registros: [] };
   var _marcasLocal = null;     // o mesmo, para as marcas da fila
 
   /* ── utilidades ──────────────────────────────────────────────────── */
@@ -156,9 +161,14 @@ window.Inativos = (function(){
         _patchWorker({ action:'getClientesEbm' }),
         _patchWorker({ action:'getClientesLiberados' }),
         _patchWorker({ action:'getPedidosBloqueados' }),
-        _patchWorker({ action:'getInativosDecisoes' })
+        _patchWorker({ action:'getInativosDecisoes' }),
+        _patchWorker({ action:'getAlertaCarteira', tudo:true })
       ]);
-      var cad = r[0], lib = r[1], brd = r[2], dec = r[3];
+      var cad = r[0], lib = r[1], brd = r[2], dec = r[3], avi = r[4];
+      _avisados = (avi && avi.ok && avi.j && Array.isArray(avi.j.casos))
+        ? { casos: avi.j.casos,
+            registros: Array.isArray(avi.j.registros) ? avi.j.registros : [] }
+        : { casos: [], registros: [] };
       /* As marcas da fila: a tela costuma ter; quando nao, busco aqui -
          sem elas a terceira situacao (linha fora, cliente nao mais
          inativo) nao e vista por ninguem. */
@@ -459,6 +469,64 @@ window.Inativos = (function(){
     pintarLista();
   }
 
+  /* ── quem o Portal avisou ────────────────────────────────────────────
+     O vendedor recebe o aviso no celular e, se quiser, marca "ja estou
+     resolvendo". Cada uma dessas coisas e uma linha no servidor, e e por
+     aqui que o escritorio cobra: "a Fit Store foi avisada ao Jorge em
+     05/12, ele disse que estava resolvendo em 08/12, e desde entao nada
+     mudou". Nao decide nada - so mostra. */
+  function ultimoRegistroDe(cod, acao){
+    var achado = null;
+    for(var i = 0; i < _avisados.registros.length; i++){
+      var r = _avisados.registros[i];
+      if(!r || String(r.cliente_cod) !== String(cod)) continue;
+      if(acao && r.acao !== acao) continue;
+      if(!achado || String(r.registrado_em) > String(achado.registrado_em)) achado = r;
+    }
+    return achado;
+  }
+
+  function blocoAvisados(){
+    var casos = (_avisados.casos || []).filter(function(c){
+      return c && c.cod && ultimoRegistroDe(c.cod, null);
+    });
+    if(!casos.length) return '';
+    var nf = function(n){ return Number(n || 0).toLocaleString('pt-BR'); };
+    casos.sort(function(a, b){
+      return String((a.prox || {}).data || '9') < String((b.prox || {}).data || '9') ? -1 : 1;
+    });
+    return ''
+      + '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--linha,#e2e8f0)">'
+      +   '<div style="font-size:12.5px;font-weight:800;color:var(--text,#0f172a)">'
+      +     'Avisados com carteira</div>'
+      +   '<div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.45;'
+      +        'margin:4px 0 9px">O Portal avisou o vendedor de que o cliente ficou '
+      +     'inativo tendo pedido para faturar. Aqui so se acompanha: quem viu, quem '
+      +     'disse que esta resolvendo, e desde quando.</div>'
+      + '</div>'
+      + casos.map(function(c){
+          var visto = ultimoRegistroDe(c.cod, 'visto');
+          var resolv = ultimoRegistroDe(c.cod, 'resolvendo');
+          var quem = (resolv && resolv.respondido_por)
+                  || (visto && visto.respondido_por) || c.vendedor_cod || '—';
+          var estado = resolv
+            ? '<span class="chip-liberado">esta resolvendo desde '
+              + _dataBr(String(resolv.registrado_em).slice(0, 10)) + '</span>'
+            : '<span class="chip-inativo">avisado em '
+              + _dataBr(String((visto || {}).registrado_em || '').slice(0, 10))
+              + ', sem resposta</span>';
+          var prox = (c.prox && c.prox.data)
+            ? 'fatura em ' + _dataBr(c.prox.data) : 'sem data de faturamento';
+          return '<div class="brd-aviso">'
+            + '<div style="font-weight:800;font-size:12.5px;color:var(--text,#0f172a)">'
+            +   safeHtml(c.cod) + ' — ' + safeHtml(c.nome || '(sem nome)')
+            +   estado + '</div>'
+            + '<div style="font-size:11.5px;color:var(--muted,#64748b);margin-top:3px">'
+            +   safeHtml(quem) + ' · ' + nf(c.total) + ' pares · ' + prox + '</div>'
+            + '</div>';
+        }).join('');
+  }
+
   function pintarLista(){
     var alvo = $('brdLista');
     if(!alvo) return;
@@ -466,7 +534,7 @@ window.Inativos = (function(){
     var lista = itens();
     if(!lista.length){
       alvo.innerHTML = '<div style="font-size:12.5px;color:var(--muted,#64748b);padding:8px 0">'
-        + 'Nenhum pedido parado por cliente inativo.</div>';
+        + 'Nenhum pedido parado por cliente inativo.</div>' + blocoAvisados();
       return;
     }
     alvo.innerHTML = lista.map(function(it){
@@ -542,7 +610,7 @@ window.Inativos = (function(){
         +   ' title="Sai da lista: o caso foi resolvido por fora">Resolvido</button>'
         + '</div>'
         + '</div>';
-    }).join('');
+    }).join('') + blocoAvisados();
     alvo.querySelectorAll('[data-acao]').forEach(function(b){
       b.onclick = function(){ acao(b); };
     });
@@ -721,6 +789,8 @@ window.Inativos = (function(){
     + '.btn-barrados.tem{display:inline-flex}'
     + '.btn-barrados:hover{background:#fecaca}'
     + '.brd-item{border:1px solid var(--linha,#e2e8f0);border-radius:12px;padding:10px 12px}'
+    + '.brd-aviso{border:1px solid var(--linha,#e2e8f0);border-radius:12px;'
+    +   'padding:9px 12px;background:var(--card,#fff)}'
     + '.brd-acoes{display:flex;gap:7px;margin-top:9px;overflow-x:auto;padding-bottom:2px;'
     +   '-webkit-overflow-scrolling:touch;scrollbar-width:none}'
     + '.brd-acoes::-webkit-scrollbar{display:none}'
