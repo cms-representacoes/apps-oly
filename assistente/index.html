@@ -2529,7 +2529,8 @@ function agPedido(a) {
     if (nomes.length > 1) {
       const lojas = [...f.set].sort((x, y) => rotuloLoja(x).localeCompare(rotuloLoja(y)));
       return { erro: `"${a.cliente}" casou com ${nomes.length} clientes: ${nomes.slice(0, 8).join(', ')}. Os botões de escolha já apareceram: pergunte qual é.`,
-        opcoes: lojas.slice(0, 12).map(i => ({ rotulo: rotuloLoja(i), valor: `pedidos do código ${D.cli[i][0]}` })) };
+        // O botão leva o resto da pergunta junto (resumo, produto, situação, período): sem isso, escolher a loja perdia o "resumo".
+        opcoes: lojas.slice(0, 12).map(i => ({ rotulo: rotuloLoja(i), valor: `${a.resumido ? 'resumo do ' : ''}${a.situacao === 'faturado' ? 'faturado' : a.situacao === 'carteira' ? 'carteira' : 'pedido'}${a.produto ? ' de ' + a.produto : ''}${a.cor ? ' ' + a.cor : ''}${a.de || a.ate ? ` de ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}` : ''} do cliente código ${D.cli[i][0]}` })) };
     }
     sCli = f.set; pedido = nomes[0];
     filtro = r => sCli.has(r[C.CLI]);
@@ -2662,7 +2663,9 @@ function pedidoResumido(rows, pedido, sit, a) {
   const idRes = 'rs' + (++_resSeq);
   RESUMOS.set(idRes, { pedido, filtro: [a.produto, a.cor, a.de || a.ate ? `de ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}` : '', sit === 'carteira' ? 'em carteira' : sit === 'faturado' ? 'faturado' : ''].filter(Boolean).join(' · '),
     itens: [], totP: 0, totR: 0, unTot: '' });
-  const cartao = `<div class="ped-resumo">` + lista.map(g => `<div class="pr-item">` +
+  // Resumo grande (o faturado do ano inteiro): a tela mostra os 30 maiores; o PDF e o total levam todos.
+  const MAXC = 30;
+  const cartao = `<div class="ped-resumo">` + lista.slice(0, MAXC).map(g => `<div class="pr-item">` +
     `<div class="det-lado"><div class="det-foto" data-foto-art="${esc(g.artigo)}" data-foto-cor="${esc(g.cor)}"></div><div class="det-pdv"></div></div>` +
     `<div class="pr-info"><div class="pr-nome">${esc(g.desc)} <span>${esc(g.cor)}</span></div>` +
     `<div class="pr-num"><b>${fmt(g.cart + g.fat)} ${un(g)}</b>${g.valor ? ` · <b>${esc(detMoeda(g.valor))}</b>` : ''}</div>` +
@@ -2671,6 +2674,7 @@ function pedidoResumido(rows, pedido, sit, a) {
     `<div class="pr-grade-linha">${gradeDe(g).length ? gradeTabela(gradeDe(g)) : ''}` +
     (() => { const l = pdfGrupos([g.pdf], g); return l.length ? `<button class="pdf-mini pr-pdf" data-pedido-pdf="${esc(JSON.stringify(l))}" title="Pedido${nGcis(l) > 1 ? 's' : ''} deste produto no layout do sistema (${nGcis(l)})">PDF</button>` : ''; })() +
     `</div></div></div>`).join('') +
+    (lista.length > MAXC ? `<div class="pr-sub" style="padding:2px 4px">Mostrando os ${MAXC} maiores de ${lista.length} produtos e cores; o total e o PDF levam todos. Para ver outro, peça pelo produto ou pelo período.</div>` : '') +
     (lista.length > 1 ? `<div class="pr-total">Total: <b>${fmt(totP)} ${unTot}</b>${totR ? ` · <b>${esc(detMoeda(totR))}</b>` : ''}</div>` : '') + `</div>` +
     `<div class="acoes"><button class="sug" data-resumo-pdf="${idRes}">Gerar PDF para enviar</button>` +
     (() => { const l = pdfGrupos(lista.map(g => g.pdf)); return l.length ? `<button class="sug" data-pedido-pdf="${esc(JSON.stringify(l))}">Pedidos no layout do sistema (${nGcis(l)})</button>` : ''; })() +
@@ -5238,8 +5242,16 @@ function corrigeFerramenta(texto, r, passo) {
   }
   // "Resumo" tem dois sentidos: com "pedido" (ou produto, carteira) é o pedido resumido; sem, é o cartão
   // de visita do cliente. A frase decide, não a escolha da IA.
+  // "Resume o que a Fit Store faturou": o resumo do faturado é o mesmo cartão do pedido resumido, com situação faturado.
+  if (passo === 1 && /\bresum(o|os|e|a|ir|i|indo|id[oa]s?)\b|\bconsolid\w*/i.test(texto) && r.nome === 'consultar') {
+    const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v, cli = um(f.cliente);
+    if (cli && !(a.agrupar && a.agrupar.some(x => x !== 'mes'))) {
+      const sit = /fatur/i.test(texto) ? 'faturado' : /carteira|a faturar/i.test(texto) ? 'carteira' : (a.situacao || 'tudo');
+      return { ...r, nome: 'pedido', args: { cliente: cli, produto: um(f.produto) || undefined, cor: um(f.cor) || undefined, situacao: sit, de: a.de, ate: a.ate, resumido: true } };
+    }
+  }
   if (passo === 1 && /\bresum(o|os|e|a|ir|i|indo|id[oa]s?)\b|\bconsolid\w*/i.test(texto) && ['pedido', 'resumo_cliente'].includes(r.nome)) {
-    const a = r.args || {}, falaPedido = /\bpedidos?\b|\bcarteira\b|\bencomenda/i.test(texto) || !!a.produto;
+    const a = r.args || {}, falaPedido = /\bpedidos?\b|\bcarteira\b|\bencomenda|\bfatur/i.test(texto) || !!a.produto;
     if (r.nome === 'resumo_cliente' && falaPedido && a.cliente) return { ...r, nome: 'pedido', args: { cliente: a.cliente, resumido: true } };
     if (r.nome === 'pedido' && !falaPedido && a.cliente && !a.nf && !a.gci && !a.oc && !a.ebm) return { ...r, nome: 'resumo_cliente', args: { cliente: a.cliente } };
   }
