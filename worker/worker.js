@@ -1699,6 +1699,16 @@ export default {
         // existe porque o arquivo inteiro passa de 2 MB e quem abre o aviso
         // esta no celular.
         if (body.action === "getAlertaCarteira") {
+          // soRegistros: quem ja leu o cadastro (o painel do escritorio)
+          // pede so as linhas de resposta - sem isto a tela baixaria o
+          // clientes-ebm.json (2 MB) duas vezes a cada abertura.
+          if (body.soRegistros === true) {
+            const g = await getFile(GITHUB_ALERTA_REGISTROS);
+            return new Response(JSON.stringify({
+              casos: [], registros: Array.isArray(g.content) ? g.content : [],
+              soRegistros: true
+            }), { status: 200, headers: corsHeaders });
+          }
           const [c, g] = await Promise.all([
             getFile(GITHUB_CLIENTES_EBM), getFile(GITHUB_ALERTA_REGISTROS)]);
           const cad = c.content || {};

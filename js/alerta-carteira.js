@@ -38,7 +38,11 @@
 
   const S = {
     o: null, local: false, ativo: false, casos: [], reg: [],
-    alertou: null, atual: null, montado: false
+    // casos = tudo que veio do servidor; mostrando = o que entrou NESTE
+    // aviso (os que estao na vez da cadencia). S.atual e indice de
+    // MOSTRANDO: ler o cartao pela outra lista abria outro cliente.
+    mostrando: [], alertou: null, atual: null, montado: false,
+    perdeuAVez: false
   };
 
   const $ = id => document.getElementById(id);
@@ -58,6 +62,16 @@
   }
   const hoje = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
   const emDias = (a, b) => Math.round((b - a) / 86400000);
+  /* O dia (local) em que um registro foi feito. Tem de ser o dia, nao o
+     instante: "visto ha 7 dias as 23:59" sao sete dias, mesmo que o
+     relogio marque 6 x 24h e meia - senao o aviso volta um dia tarde,
+     e o tarde dele e justamente o dia do faturamento. */
+  function diaLocal(iso){
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? null
+      : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+  const diaMesDe = d => d ? dd(d.getDate()) + '/' + dd(d.getMonth() + 1) : '';
   function dataBr(iso){
     const d = doIso(iso);
     return d ? dd(d.getDate()) + '/' + dd(d.getMonth() + 1) + '/' + d.getFullYear() : '';
@@ -149,9 +163,9 @@
   function devido(c){
     const r = ultimoRegistro(c.cod);
     if(!r || !r.registrado_em) return true;
-    const quando = new Date(r.registrado_em);
-    if(isNaN(quando.getTime())) return true;
-    const passados = Math.floor((Date.now() - quando.getTime()) / 86400000);
+    const quando = diaLocal(r.registrado_em);
+    if(!quando) return true;
+    const passados = emDias(quando, hoje());
     const passo = r.acao === 'resolvendo' ? PASSO_LONGE : passoDe(c);
     return passados >= passo;
   }
@@ -171,7 +185,7 @@
   }
   function jaViu(c){
     const r = ultimoRegistro(c.cod);
-    return r ? diaMes(String(r.registrado_em).slice(0, 10)) : '';
+    return r ? diaMesDe(diaLocal(r.registrado_em)) : '';
   }
   function prazoDoProximo(c){
     const dias = diasDoProximo(c);
@@ -268,32 +282,40 @@
       action: 'responderAlertaCarteira', cliente_cod: linha.cliente_cod,
       acao: acao, respondido_por: linha.respondido_por } });
     filaGravar(fila);
-    enviar(linha.id_origem);
+    drenar();
   }
-  const _enviando = new Set();
-  async function enviar(id){
-    if(S.local || _enviando.has(id)) return;
-    const item = filaLer().find(x => x && x.id === id);
-    if(!item) return;
-    _enviando.add(id);
+  /* A fila sai UMA LINHA POR VEZ. Em paralelo, três avisos vistos no
+     mesmo login viram três gravações simultâneas no mesmo arquivo do
+     GitHub: elas brigam pelo mesmo SHA e a última apaga as outras duas.
+     O vendedor veria o aviso de novo amanhã por uma linha perdida. */
+  let _drenando = false, _reDrenar = null;
+  async function drenar(){
+    if(S.local || _drenando) return;
+    _drenando = true;
     try{
-      const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
-        headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify(item.corpo) }), 20000);
-      if(r.ok || r.status === 400){
-        // 400 = o servidor recusou de verdade (cliente saiu do aviso):
-        // insistir não resolve, e o registro local já segurou o relógio
-        filaGravar(filaLer().filter(x => x && x.id !== id));
-      }else throw new Error('HTTP ' + r.status);
-    }catch(_){
-      setTimeout(() => { _enviando.delete(id); enviar(id); }, 20000);
-      return;
-    }
-    _enviando.delete(id);
+      for(;;){
+        const fila = filaLer();
+        if(!fila.length) return;
+        const item = fila[0];
+        try{
+          const r = await comPrazo(fetch(S.o.worker, { method:'PATCH',
+            headers:{ 'Content-Type':'application/json' },
+            body: JSON.stringify(item.corpo) }), 20000);
+          // 400 = o servidor recusou de verdade (cliente saiu do aviso):
+          // insistir não resolve, e o registro local já segurou o relógio
+          if(!(r.ok || r.status === 400)) throw new Error('HTTP ' + r.status);
+        }catch(_){
+          clearTimeout(_reDrenar);
+          _reDrenar = setTimeout(drenar, 20000);
+          return;
+        }
+        filaGravar(filaLer().filter(x => x && x.id !== item.id));
+      }
+    }finally{ _drenando = false; }
   }
   function reenviarFila(){
     if(S.local || !S.ativo) return;
-    for(const x of filaLer()) enviar(x.id);
+    drenar();
   }
 
   /* ── a tela ────────────────────────────────────────────────────────── */
@@ -306,6 +328,7 @@
       +     '<button type="button" class="ac-bt pri" id="acCopiar">Copiar recado para o escritório</button>'
       +     '<button type="button" class="ac-bt pri" id="acIr" hidden>Ver um por um</button>'
       +     '<button type="button" class="ac-bt sec" id="acResolvendo" hidden>Já estou resolvendo</button>'
+      +     '<button type="button" class="ac-bt sec" id="acVoltar" hidden>‹ Voltar para a lista</button>'
       +     '<button type="button" class="ac-bt sec" id="acDepois">Lembrar depois</button>'
       +   '</div>'
       + '</div>'
@@ -314,12 +337,14 @@
 
     $('acDepois').onclick = () => fechar('Combinado: lembramos daqui a alguns dias.');
     $('acIr').onclick = () => { S.atual = 0; pintar(); };
+    $('acVoltar').onclick = () => { S.atual = null; pintar(); };
     $('acResolvendo').onclick = () => {
-      if(S.atual !== null && S.casos[S.atual]) registrar(S.casos[S.atual], 'resolvendo');
+      const c = naTela();
+      if(c) registrar(c, 'resolvendo');
       fechar('Anotado. Este cliente para de aparecer por uma semana.');
     };
     $('acCopiar').onclick = () => {
-      const c = S.atual !== null ? S.casos[S.atual] : null;
+      const c = naTela();
       if(!c) return;
       const txt = recadoDe(c);
       const ok = () => toast('Recado copiado. Mande para o escritório.');
@@ -339,22 +364,36 @@
     });
   }
 
+  /* O cliente que está na tela agora - um só, ou o escolhido na lista. */
+  function naTela(){
+    const lista = S.mostrando || [];
+    return (S.atual !== null && lista[S.atual]) || null;
+  }
   function pintar(){
     const lista = S.mostrando || [];
-    const um = S.atual !== null && lista.length ? S.casos[S.atual] : null;
+    const um = naTela();
     $('acCorpo').innerHTML = um ? cartaoDe(um) : listaDe(lista);
     const voltando = um ? !!jaViu(um) : false;
     $('acCopiar').hidden = !um;
     $('acIr').hidden = !!um;
     $('acResolvendo').hidden = !(um && voltando);
+    // de um cartão aberto a partir da lista sempre se volta para ela
+    $('acVoltar').hidden = !(um && lista.length > 1);
     $('acDepois').hidden = !!(um && voltando);
   }
 
   let _soltar = null, _espera = null, _tetoT = null;
+  /* O teto existe para a enquete nunca ficar presa se a carga ou a
+     abertura travar. Ele cobre SÓ esse trecho: com o aviso já aberto,
+     quem solta a enquete é o fechamento do aviso - senão a enquete abre
+     em cima dele e o vendedor lê duas coisas ao mesmo tempo. E se o teto
+     estourou antes do aviso aparecer, o aviso perdeu a vez: fica para o
+     próximo login, sem gastar a cadência. */
   function novaEspera(){
     _espera = new Promise(r => { _soltar = r; });
+    S.perdeuAVez = false;
     clearTimeout(_tetoT);
-    _tetoT = setTimeout(soltar, TETO_DA_ESPERA);
+    _tetoT = setTimeout(() => { S.perdeuAVez = true; soltar(); }, TETO_DA_ESPERA);
   }
   function soltar(){
     clearTimeout(_tetoT);
@@ -393,8 +432,10 @@
     // a CMS e o DEV acompanham pelo painel de inativos: sem aviso de abertura
     if(!S.ativo || S.o.souCms){ return soltar(); }
     if(S.alertou === S.o.meuCodigo){ return soltar(); }
+    if(S.perdeuAVez){ return soltar(); }
     const lista = devidos();
     if(!lista.length){ return soltar(); }
+    clearTimeout(_tetoT);
     S.alertou = S.o.meuCodigo;
     S.mostrando = lista;
     S.atual = lista.length === 1 ? 0 : null;
@@ -411,6 +452,7 @@
     S.o = o || {};
     S.ativo = true;
     S.atual = null;
+    S.mostrando = [];
     novaEspera();
     if(!S.montado){
       S.montado = true;
@@ -431,7 +473,7 @@
   }
   function sair(){
     S.ativo = false;
-    S.casos = []; S.atual = null; S.alertou = null;
+    S.casos = []; S.mostrando = []; S.atual = null; S.alertou = null;
     if(S.montado){ $('acAlerta').hidden = true; travar(false); }
     soltar();
   }

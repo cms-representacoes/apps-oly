@@ -52,7 +52,7 @@ window.Inativos = (function(){
      faturar (js/alerta-carteira.js). Aqui e so acompanhamento - o
      escritorio ve quem foi avisado e quem disse que esta resolvendo.
      Nao muda nenhuma regra desta tela. */
-  var _avisados = { casos: [], registros: [] };
+  var _avisados = { casos: [], registros: [], conferencia: '' };
   var _marcasLocal = null;     // o mesmo, para as marcas da fila
 
   /* ── utilidades ──────────────────────────────────────────────────── */
@@ -162,13 +162,20 @@ window.Inativos = (function(){
         _patchWorker({ action:'getClientesLiberados' }),
         _patchWorker({ action:'getPedidosBloqueados' }),
         _patchWorker({ action:'getInativosDecisoes' }),
-        _patchWorker({ action:'getAlertaCarteira', tudo:true })
+        /* So os registros: os casos ja vem dentro do cadastro acima, e
+           pedi-los de novo faria o painel baixar 2 MB duas vezes. O
+           .catch e' o que importa aqui - este aviso e' acessorio e nao
+           pode derrubar a tela de pedidos parados. */
+        _patchWorker({ action:'getAlertaCarteira', soRegistros:true })
+          .catch(function(){ return { ok:false, status:0, j:null }; })
       ]);
       var cad = r[0], lib = r[1], brd = r[2], dec = r[3], avi = r[4];
-      _avisados = (avi && avi.ok && avi.j && Array.isArray(avi.j.casos))
-        ? { casos: avi.j.casos,
-            registros: Array.isArray(avi.j.registros) ? avi.j.registros : [] }
-        : { casos: [], registros: [] };
+      _avisados = {
+        casos: _casosDoAlerta(cad.ok && cad.j ? cad.j.alertaCarteira : null),
+        registros: (avi && avi.ok && avi.j && Array.isArray(avi.j.registros))
+          ? avi.j.registros : [],
+        conferencia: (cad.ok && cad.j) ? String(cad.j.alertaConferencia || '') : ''
+      };
       /* As marcas da fila: a tela costuma ter; quando nao, busco aqui -
          sem elas a terceira situacao (linha fora, cliente nao mais
          inativo) nao e vista por ninguem. */
@@ -475,6 +482,26 @@ window.Inativos = (function(){
      aqui que o escritorio cobra: "a Fit Store foi avisada ao Jorge em
      05/12, ele disse que estava resolvendo em 08/12, e desde entao nada
      mudou". Nao decide nada - so mostra. */
+  /* No arquivo o vendedor e' a CHAVE do grupo, nao um campo do caso; e
+     quem esta em semDono nao tem vendedor nenhum (preposto sem codigo).
+     O painel precisa dos dois: esses sao os que ninguem vai avisar. */
+  function _casosDoAlerta(a){
+    if(!a || typeof a !== 'object') return [];
+    var fora = [];
+    var porVend = a.porVendedor || {};
+    Object.keys(porVend).forEach(function(v){
+      (porVend[v] || []).forEach(function(x){ fora.push(_comDono(x, v)); });
+    });
+    (a.semDono || []).forEach(function(x){ fora.push(_comDono(x, null)); });
+    return fora.filter(function(c){ return c && c.cod; });
+  }
+  function _comDono(x, v){
+    var o = {};
+    for(var k in x){ if(Object.prototype.hasOwnProperty.call(x, k)) o[k] = x[k]; }
+    o.vendedor_cod = v;
+    return o;
+  }
+
   function ultimoRegistroDe(cod, acao){
     var achado = null;
     for(var i = 0; i < _avisados.registros.length; i++){
@@ -487,9 +514,10 @@ window.Inativos = (function(){
   }
 
   function blocoAvisados(){
-    var casos = (_avisados.casos || []).filter(function(c){
-      return c && c.cod && ultimoRegistroDe(c.cod, null);
-    });
+    /* TODOS os casos, inclusive os que ninguem avisou ainda e os sem
+       vendedor: filtrar pelos que tem registro escondia justamente os
+       que precisam de alguem do escritorio. */
+    var casos = (_avisados.casos || []).filter(function(c){ return c && c.cod; });
     if(!casos.length) return '';
     var nf = function(n){ return Number(n || 0).toLocaleString('pt-BR'); };
     casos.sort(function(a, b){
@@ -503,18 +531,28 @@ window.Inativos = (function(){
       +        'margin:4px 0 9px">O Portal avisou o vendedor de que o cliente ficou '
       +     'inativo tendo pedido para faturar. Aqui so se acompanha: quem viu, quem '
       +     'disse que esta resolvendo, e desde quando.</div>'
+      +   (_avisados.conferencia
+            ? '<div style="font-size:11px;color:var(--muted,#64748b);'
+              + 'margin:-4px 0 9px">Robo: ' + safeHtml(_avisados.conferencia)
+              + '</div>' : '')
       + '</div>'
       + casos.map(function(c){
           var visto = ultimoRegistroDe(c.cod, 'visto');
           var resolv = ultimoRegistroDe(c.cod, 'resolvendo');
           var quem = (resolv && resolv.respondido_por)
-                  || (visto && visto.respondido_por) || c.vendedor_cod || '—';
+                  || (visto && visto.respondido_por)
+                  || (c.vendedor_cod ? 'vendedor ' + c.vendedor_cod
+                                     : 'sem vendedor — so o escritorio ve');
           var estado = resolv
             ? '<span class="chip-liberado">esta resolvendo desde '
               + _dataBr(String(resolv.registrado_em).slice(0, 10)) + '</span>'
-            : '<span class="chip-inativo">avisado em '
-              + _dataBr(String((visto || {}).registrado_em || '').slice(0, 10))
-              + ', sem resposta</span>';
+            : visto
+            ? '<span class="chip-inativo">avisado em '
+              + _dataBr(String(visto.registrado_em || '').slice(0, 10))
+              + ', sem resposta</span>'
+            : '<span class="chip-espera">' + (c.vendedor_cod
+                ? 'ainda nao avisado' : 'sem vendedor: ninguem sera avisado')
+              + '</span>';
           var prox = (c.prox && c.prox.data)
             ? 'fatura em ' + _dataBr(c.prox.data) : 'sem data de faturamento';
           return '<div class="brd-aviso">'
@@ -778,11 +816,12 @@ window.Inativos = (function(){
 
   /* ── o CSS, uma vez só ───────────────────────────────────────────── */
   var CSS = ''
-    + '.chip-inativo,.chip-liberado{display:inline-flex;align-items:center;gap:4px;'
+    + '.chip-inativo,.chip-liberado,.chip-espera{display:inline-flex;align-items:center;gap:4px;'
     +   'margin-left:6px;padding:1px 7px;border-radius:999px;font-size:9.5px;'
     +   'font-weight:800;letter-spacing:.3px;text-transform:uppercase;vertical-align:middle}'
     + '.chip-inativo{background:#fee2e2;color:#b91c1c;border:.5px solid #fecaca}'
     + '.chip-liberado{background:#e2e8f0;color:#475569;border:.5px solid #cbd5e1}'
+    + '.chip-espera{background:#fef3c7;color:#b45309;border:.5px solid #fde68a}'
     + '.btn-barrados{display:none;align-items:center;gap:7px;border-radius:999px;'
     +   'border:1px solid #fecaca;background:#fee2e2;color:#b91c1c;padding:7px 13px;'
     +   'font-size:11.5px;font-weight:800;cursor:pointer;min-height:36px;white-space:nowrap}'
