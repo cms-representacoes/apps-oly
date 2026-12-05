@@ -312,6 +312,8 @@ td.vd{ text-align:left; }
 .pr-data{ font-size:12px; color:var(--tinta-2); margin-top:3px; }
 .pr-data b{ color:var(--tinta); }
 .pr-info .det-grade{ margin-top:5px; }
+.pr-grade-linha{ display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+.pr-pdf{ margin-bottom:1px; }
 .pr-total{ text-align:right; font-size:14px; color:var(--tinta); padding:2px 4px; }
 @media (max-width:520px){ .pr-info{ overflow-x:auto; } .pr-info .det-grade th, .pr-info .det-grade td{ padding:2px 3px; min-width:17px; font-size:11px; } .pr-sub, .pr-data{ font-size:11.5px; } .pr-item{ gap:10px; padding:8px; } .pr-item .det-lado{ flex:0 0 104px; width:104px; } .pr-item .det-foto{ height:86px; } .pr-num{ font-size:15px; } }
 .resumo-cli{ background:#fff; border:1px solid #e3ecd3; border-radius:12px; padding:12px; margin-top:8px; }
@@ -2628,8 +2630,19 @@ function pedidoResumido(rows, pedido, sit, a) {
     if (pp) g.valor += x[3] * tt / pp; else g.semValor += x[3];
     for (const it of its) { const ki = x[8] + '|' + it.grade + '|' + it.faixa; if (g.itensVistos.has(ki)) continue; g.itensVistos.add(ki); for (const t in it.tam) g.tam[t] = (g.tam[t] || 0) + it.tam[t]; }
     if (x[8]) g.gcis.add(String(x[8])); g.lojas.add(x[6]);
+    // Para o PDF no layout do sistema: os GCIs de cada arquivo (cliente + aberto/fechado, como o pedido normal).
+    if (x[8]) { const kp = x[12] + '|' + x[13]; (g.pdf = g.pdf || new Map()); const e = g.pdf.get(kp) || { nome: x[12], status: x[13], gcis: new Set() }; e.gcis.add(String(x[8])); g.pdf.set(kp, e); }
     grupos.set(k, g);
   }
+  // Os grupos de PDF prontos para o botão: com detalhe sai a cópia aqui mesmo; sem, só com o robô/extensão.
+  const comExtR = geraPdf();
+  const pdfGrupos = (mapas, so) => { const junta = new Map();
+    for (const m of mapas) for (const [kp, e] of m || []) { const j = junta.get(kp) || { nome: e.nome, status: e.status, gcis: new Set() }; e.gcis.forEach(x => j.gcis.add(x)); junta.set(kp, j); }
+    const l = [];
+    for (const e of junta.values()) { const gs = [...e.gcis], com = gs.filter(detTemGci), sem = gs.filter(x => !detTemGci(x));
+      if (com.length) l.push({ nome: so ? `${e.nome} - ${so.desc} ${so.cor}` : e.nome, status: e.status, gcis: com, copia: true, ...(so ? { so: { artigo: so.artigo, cor: so.cor } } : {}) }); if (sem.length && comExtR) l.push({ nome: e.nome, status: e.status, gcis: sem }); }
+    return l; };
+  const nGcis = l => new Set(l.flatMap(x => x.gcis)).size;
   // Mochila, vestuário e acessório contam em unidades; calçado e meia, em pares (categoria do catálogo).
   const catDe = art => { const c = (CAT.rows || []).find(r => String(r.codigo) === String(art)); return c ? c.categoria : ''; };
   // Sem o catálogo (falhou ao carregar), o nome resolve: mochila, boné, roupa… contam em unidades.
@@ -2655,9 +2668,13 @@ function pedidoResumido(rows, pedido, sit, a) {
     `<div class="pr-num"><b>${fmt(g.cart + g.fat)} ${un(g)}</b>${g.valor ? ` · <b>${esc(detMoeda(g.valor))}</b>` : ''}</div>` +
     `<div class="pr-sub">${esc(subDe(g))}</div>` +
     (g.datas.size ? `<div class="pr-data"><b>Faturamento:</b> ${esc(datasDe(g))}</div>` : '') +
-    (gradeDe(g).length ? gradeTabela(gradeDe(g)) : '') + `</div></div>`).join('') +
+    `<div class="pr-grade-linha">${gradeDe(g).length ? gradeTabela(gradeDe(g)) : ''}` +
+    (() => { const l = pdfGrupos([g.pdf], g); return l.length ? `<button class="pdf-mini pr-pdf" data-pedido-pdf="${esc(JSON.stringify(l))}" title="Pedido${nGcis(l) > 1 ? 's' : ''} deste produto no layout do sistema (${nGcis(l)})">PDF</button>` : ''; })() +
+    `</div></div></div>`).join('') +
     (lista.length > 1 ? `<div class="pr-total">Total: <b>${fmt(totP)} ${unTot}</b>${totR ? ` · <b>${esc(detMoeda(totR))}</b>` : ''}</div>` : '') + `</div>` +
-    `<div class="acoes"><button class="sug" data-resumo-pdf="${idRes}">Gerar PDF para enviar</button></div><div class="dots-rot" data-resumo-st></div>`;
+    `<div class="acoes"><button class="sug" data-resumo-pdf="${idRes}">Gerar PDF para enviar</button>` +
+    (() => { const l = pdfGrupos(lista.map(g => g.pdf)); return l.length ? `<button class="sug" data-pedido-pdf="${esc(JSON.stringify(l))}">Pedidos no layout do sistema (${nGcis(l)})</button>` : ''; })() +
+    `</div><div class="dots-rot" data-resumo-st></div><div class="dots-rot" data-pdf-status></div>`;
   Object.assign(RESUMOS.get(idRes), { totP, totR, unTot,
     itens: lista.map(g => ({ desc: g.desc, cor: g.cor, artigo: g.artigo, num: `${fmt(g.cart + g.fat)} ${un(g)}${g.valor ? ' · ' + detMoeda(g.valor) : ''}`, sub: subDe(g), datas: datasDe(g), grade: gradeDe(g) })) });
   return { cartao, opcoes: [{ rotulo: 'Ver loja por loja', valor: `pedido ${a.produto ? 'de ' + a.produto + ' ' : ''}${a.cor ? a.cor + ' ' : ''}da ${pedido} loja por loja` }],
@@ -2790,7 +2807,7 @@ document.addEventListener('click', async ev => {
     _pdfEmCurso = true; b.disabled = true;
     try {
       for (const g of copias) {
-        const arq = await pdfCopiaPedido(g.gcis, g.nome, t => diz(t, false, true));
+        const arq = await pdfCopiaPedido(g.gcis, g.nome, t => diz(t, false, true), g.so);
         if (st) st.insertAdjacentHTML('afterend', cartaoArquivo({ blob: arq.blob, nome: arq.nome, rotulo: `Pedido · ${g.gcis.length} GCI${g.gcis.length > 1 ? 's' : ''}` }));
       }
       diz(doEbm.length ? 'Cópia pronta. Os pedidos antigos, sem detalhe, vão pelo EBM agora…' : (copias.reduce((s, g) => s + g.gcis.length, 0) > 1 ? 'PDF pronto, uma página por pedido.' : 'PDF pronto.'), false, !!doEbm.length);
@@ -4449,7 +4466,8 @@ async function detFoto(artigo, cor) {
     return { url: null, seg: r ? r.segmento : '', pdv: r ? r.preco : 0 };
   } catch (e) { return { url: null, seg: '' }; }
 }
-async function pdfCopiaPedido(gcis, nomeArq, diz) {
+// so = { artigo, cor }: só as linhas daquele produto (o botão PDF de cada produto do pedido resumido).
+async function pdfCopiaPedido(gcis, nomeArq, diz, so) {
   if (!(window.jspdf && window.jspdf.jsPDF)) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   const idx = await detalhesBase(), D = APP.dic;
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -4503,7 +4521,7 @@ async function pdfCopiaPedido(gcis, nomeArq, diz) {
     L(ML, 60.3, MR, 60.3, 0.2);
     let y = 64, item = 0, totEnc = 0, totPreco = 0, totSaldo = 0;
     const marca = /UA|UNDER/i.test(v('Marca')) ? 'UNDER ARMOUR' : 'OLYMPIKUS';
-    for (const it of P.itens.values()) {
+    for (const it of [...P.itens.values()].filter(it => !so || (String(it.artigo) === String(so.artigo) && corChave(it.cor) === corChave(so.cor)))) {
       if (y > 178) { doc.addPage(); T('Itens do Pedido (continuação)', ML, 12, { b: true, s: 10.5 }); y = 18; }
       item++;
       const foto = await detFoto(it.artigo, it.cor), sub = String(foto.seg || '').toUpperCase().slice(0, 8);
