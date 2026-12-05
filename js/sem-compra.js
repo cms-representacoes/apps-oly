@@ -948,7 +948,14 @@
     await _carregou;
     if(!S.ativo) return;
     pintarTudo();
-    quandoAberturaSair(talvezAlertar);
+    // Um aviso de cada vez: quem chamou pode pedir para esperar outro
+    // (hoje o de cliente inativo com carteira, que tem prazo). Falha ou
+    // demora na espera nao pode engolir a enquete.
+    quandoAberturaSair(() => {
+      let esperar = null;
+      try{ esperar = typeof S.o.esperar === 'function' ? S.o.esperar() : null; }catch(_){}
+      Promise.resolve(esperar).then(talvezAlertar, talvezAlertar);
+    });
     reenviarFila();  // o que ficou pendente da última vez
   }
   /* CMS e DEV: cada vez que abrem a tela, as respostas são lidas de novo.

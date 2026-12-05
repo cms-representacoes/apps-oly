@@ -1114,7 +1114,9 @@
      comprou no semestre (projeto da gestão comercial). Botão na fila abaixo;
      a lista, a resposta e o alerta vêm do módulo. -->
 <link rel="stylesheet" href="js/sem-compra.css">
+<link rel="stylesheet" href="js/alerta-carteira.css">
 <script src="js/sem-compra.js"></script>
+<script src="js/alerta-carteira.js"></script>
 <div class="fab-stack">
   <a href="#" id="fabSemCompra" hidden class="fab-semcompra" title="Clientes sem compra" aria-label="Clientes sem compra">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1709,6 +1711,7 @@
       Array.prototype.forEach.call(devEls, function(el){ el.hidden = true; });
       document.getElementById('fabStore').hidden = true;
       if(window.SemCompra) SemCompra.sair();
+      if(window.AlertaCarteira) AlertaCarteira.sair();
       medirFabs();
       return;
     }
@@ -1731,11 +1734,20 @@
     var ehCmsLogin = String(session.nome || '').trim().toUpperCase() === 'CMS';
     document.getElementById('fabStore').hidden = !(ehCmsLogin || ehDev);
     medirFabs();   // o botao da vitrine entra e sai da fila
+    // Cliente inativo com pedido para faturar. Vem ANTES da enquete porque
+    // tem prazo: o faturamento tem data. A enquete espera por ele.
+    if(window.AlertaCarteira) AlertaCarteira.entrar({
+      worker:'https://repasse-worker-cms.marcosrep-cms.workers.dev', dados:'data/',
+      sessao:session, souCms:isCms, meuCodigo:String(session.codigo || '').trim(),
+      abertura:'appSplash' });
     // Clientes sem compra: o vendedor vê só os dele; a CMS e o DEV, todos.
     if(window.SemCompra) SemCompra.entrar({
       worker:'https://repasse-worker-cms.marcosrep-cms.workers.dev', dados:'data/',
       sessao:session, souCms:isCms, meuCodigo:String(session.codigo || '').trim(),
-      fab:document.getElementById('fabSemCompra'), abertura:'appSplash', aoMudar:medirFabs });
+      fab:document.getElementById('fabSemCompra'), abertura:'appSplash',
+      aoMudar:medirFabs,
+      esperar:function(){ return window.AlertaCarteira
+        ? AlertaCarteira.pronto() : Promise.resolve(); } });
   }
 
   // A fila so vira rolavel quando de fato transborda: em tela larga ela
