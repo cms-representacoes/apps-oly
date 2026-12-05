@@ -292,6 +292,11 @@ export default {
     // edita ou apaga uma linha dele — vale a mais recente de cada cliente.
     const GITHUB_SC_LOTE      = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/sem-compra/lote.json`;
     const GITHUB_SC_RESPOSTAS = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/sem-compra/respostas.json`;
+    // Aviso de cliente inativo com pedido para faturar: cada vez que o
+    // vendedor ve e cada "ja estou resolvendo" e uma LINHA NOVA aqui.
+    // Nada se edita nem se apaga - vale a mais recente de cada cliente,
+    // e o escritorio cobra por ela.
+    const GITHUB_ALERTA_REGISTROS = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/data/alerta-carteira/registros.json`;
     const GRADE_ARQ = {
       corre: { base: GITHUB_GRADE_CORRE, info: GITHUB_GRADE_CORRE_INFO },
       geral: { base: GITHUB_GRADE_GERAL, info: GITHUB_GRADE_GERAL_INFO }
@@ -1686,6 +1691,89 @@ export default {
               `sem compra: ${cartao.f || lider} (${marca}) - ${mot.rotulo}`, true);
           });
           return new Response(JSON.stringify({ success: true, resposta: linha }), { status: 200, headers: corsHeaders });
+        }
+
+        // ── aviso de cliente inativo com pedido para faturar ───────────
+        // Os casos vem prontos de data/clientes-ebm.json, montados pelo robo
+        // CMS_CLIENTES: o Portal nao cruza nada. Filtrar aqui, e nao na tela,
+        // existe porque o arquivo inteiro passa de 2 MB e quem abre o aviso
+        // esta no celular.
+        if (body.action === "getAlertaCarteira") {
+          const [c, g] = await Promise.all([
+            getFile(GITHUB_CLIENTES_EBM), getFile(GITHUB_ALERTA_REGISTROS)]);
+          const cad = c.content || {};
+          const a = cad.alertaCarteira || {};
+          const porVend = a.porVendedor || {};
+          const vend = String(body.vendedor || "").trim();
+          const tudo = body.tudo === true;
+          const casos = [];
+          if (tudo) {
+            for (const [v, lista] of Object.entries(porVend)) {
+              for (const x of (lista || [])) casos.push({ ...x, vendedor_cod: v });
+            }
+            for (const x of (a.semDono || [])) casos.push({ ...x, vendedor_cod: null });
+          } else if (vend) {
+            for (const x of (porVend[vend] || [])) casos.push({ ...x, vendedor_cod: vend });
+          }
+          const meus = new Set(casos.map(x => String(x.cod)));
+          const todos = Array.isArray(g.content) ? g.content : [];
+          const registros = tudo ? todos
+            : todos.filter(x => x && meus.has(String(x.cliente_cod)));
+          return new Response(JSON.stringify({
+            casos, registros,
+            geradoEm: String(a.geradoEm || ""),
+            conferencia: String(cad.alertaConferencia || "")
+          }), { status: 200, headers: corsHeaders });
+        }
+
+        // responderAlertaCarteira { cliente_cod, acao, respondido_por }
+        // acao = "visto" (o aviso apareceu) ou "resolvendo" (ele disse que
+        // esta cuidando). Sempre acrescenta uma linha; nunca altera nem
+        // apaga as que existem. O vendedor da linha vem do ARQUIVO, nao de
+        // quem manda: a CMS pode registrar pelo vendedor e a linha continua
+        // sendo daquele codigo.
+        if (body.action === "responderAlertaCarteira") {
+          const recusa = (error) => new Response(JSON.stringify({ success: false, error }),
+            { status: 400, headers: corsHeaders });
+          const cod = String(body.cliente_cod || "").trim();
+          const acao = String(body.acao || "").trim();
+          const quem = String(body.respondido_por || "").trim().slice(0, 80);
+          if (!quem) return recusa("Entre no Portal de novo para registrar.");
+          if (acao !== "visto" && acao !== "resolvendo") {
+            return recusa("Só sei registrar \"visto\" ou \"resolvendo\".");
+          }
+          const { content: cad } = await getFile(GITHUB_CLIENTES_EBM);
+          const a = (cad && cad.alertaCarteira) || {};
+          let vendedor = null, nome = "", achou = false;
+          for (const [v, lista] of Object.entries(a.porVendedor || {})) {
+            const achado = (lista || []).find(x => String(x.cod) === cod);
+            if (achado) { vendedor = v; nome = achado.nome || ""; achou = true; break; }
+          }
+          if (!achou) {
+            const achado = (a.semDono || []).find(x => String(x.cod) === cod);
+            if (achado) { nome = achado.nome || ""; achou = true; }
+          }
+          if (!achou) return recusa("Este cliente não está no aviso. Atualize a tela.");
+          const linha = {
+            id_origem: crypto.randomUUID(),
+            cliente_cod: cod,
+            cliente_nome: nome,
+            vendedor_cod: vendedor,
+            respondido_por: quem,
+            acao,
+            registrado_em: new Date().toISOString()
+          };
+          // Cada tentativa rele o arquivo: dois registros ao mesmo tempo nao
+          // podem apagar um ao outro.
+          await comRetry(async () => {
+            const { content, sha } = await getFile(GITHUB_ALERTA_REGISTROS);
+            const lista = Array.isArray(content) ? content : [];
+            lista.push(linha);
+            await saveFile(GITHUB_ALERTA_REGISTROS, lista, sha,
+              `alerta inativo: ${nome || cod} - ${acao}`, true);
+          });
+          return new Response(JSON.stringify({ success: true, registro: linha }),
+            { status: 200, headers: corsHeaders });
         }
 
         // ── sacola do vendedor (CMS PASS) ──────────────────────────────
@@ -3166,6 +3254,19 @@ export default {
             atualizadoEm: new Date().toISOString(),
             por: String(body.por || "")
           };
+
+          // O aviso de cliente inativo com carteira viaja aqui dentro: o
+          // relogio da inatividade e os casos do dia, montados pelo robo.
+          // Quem publicar sem eles (robo velho, outra ferramenta) NAO os
+          // apaga: perder o relogio custa mais que um dia sem aviso, porque
+          // ninguem mais sabe desde quando o cliente esta inativo.
+          const relogio = body.cadastro.inativosDesde ?? (atual && atual.inativosDesde);
+          const alerta = body.cadastro.alertaCarteira ?? (atual && atual.alertaCarteira);
+          const confAlerta = body.cadastro.alertaConferencia ?? (atual && atual.alertaConferencia);
+          if (relogio) payload.inativosDesde = relogio;
+          if (alerta) payload.alertaCarteira = alerta;
+          if (confAlerta) payload.alertaConferencia = String(confAlerta);
+
           await saveFile(GITHUB_CLIENTES_EBM, payload, sha,
             `clientes EBM: ${agora} (${inativos.length} inativos) por ${payload.por || "?"}`, true);
           return new Response(JSON.stringify({ success: true, total: agora, inativos: inativos.length }), { status: 200, headers: corsHeaders });
