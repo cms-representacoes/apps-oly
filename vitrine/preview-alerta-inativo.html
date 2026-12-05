@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia — aviso de cliente inativo com carteira</title>
+<style>
+  /* As cores e a letra são as mesmas do aviso de clientes sem compra
+     (js/sem-compra.css): o vendedor vê os dois no mesmo Portal. */
+  :root{
+    --papel:#E8EBF1; --carta:#FFFFFF; --tinta:#0F172A; --texto:#1E293B;
+    --fraco:#6B7280; --tenue:#94A3B8; --linha:#E5E7EB; --linha-forte:#D6DAE1;
+    --suave:#EEF0F5; --marca:#2c39e2; --marca-claro:#5B69E8; --marca-escuro:#1B27B0;
+    --alerta:#B45309; --alerta-fundo:#FEF3C7; --alerta-linha:#FDE68A;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--papel); color:var(--texto);
+    font-family:Inter,"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+
+  .guia{ max-width:1180px; margin:0 auto; padding:26px 16px 50px; }
+  .guia > h1{ font-family:"Plus Jakarta Sans",Inter,sans-serif; font-weight:800;
+    font-size:23px; color:var(--tinta); margin:0 0 6px; }
+  .guia > p.sub{ margin:0 0 4px; color:var(--fraco); font-size:14px; max-width:70ch; }
+  .nota{ background:var(--carta); border:1px solid var(--linha); border-radius:14px;
+    padding:12px 14px; margin:16px 0 26px; font-size:13.5px; color:var(--texto); max-width:80ch; }
+  .nota b{ color:var(--tinta); }
+
+  .fileira{ display:flex; flex-wrap:wrap; gap:26px; align-items:flex-start; }
+  .caso{ flex:1 1 330px; max-width:420px; }
+  .caso > h2{ font-size:14px; font-weight:800; color:var(--tinta); margin:0 0 3px;
+    text-transform:uppercase; letter-spacing:.4px; }
+  .caso > p{ margin:0 0 12px; font-size:13px; color:var(--fraco); }
+
+  /* ── o modal ─────────────────────────────────────────────────── */
+  .palco{ background:rgba(16,18,20,.5); border-radius:20px; padding:22px 14px;
+    display:flex; justify-content:center; }
+  .modal{ background:var(--carta); border-radius:22px; width:100%; max-width:390px;
+    padding:22px 20px 18px; box-shadow:0 24px 60px rgba(0,0,0,.35); text-align:left; }
+
+  .selo{ display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:800;
+    color:var(--alerta); background:var(--alerta-fundo); border:1px solid var(--alerta-linha);
+    border-radius:999px; padding:3px 10px; text-transform:uppercase; letter-spacing:.3px; }
+  .modal h3{ font-family:"Plus Jakarta Sans",Inter,sans-serif; font-weight:800;
+    margin:12px 0 2px; font-size:20px; color:var(--tinta); line-height:1.25; }
+  .modal .quando{ font-size:13.5px; color:var(--fraco); margin:0 0 14px; }
+  .modal .quando b{ color:var(--alerta); }
+
+  .cart{ background:var(--suave); border-radius:16px; padding:13px 14px; margin-bottom:12px; }
+  .cart .l1{ display:flex; align-items:baseline; gap:7px; }
+  .cart .l1 .n{ font-family:"Plus Jakarta Sans",Inter,sans-serif; font-weight:900;
+    font-size:30px; line-height:1; color:var(--tinta); font-variant-numeric:tabular-nums; }
+  .cart .l1 .r{ font-size:13.5px; color:var(--fraco); }
+  .cart .prox{ margin-top:10px; padding-top:10px; border-top:1px solid var(--linha-forte);
+    font-size:13.5px; color:var(--texto); }
+  .cart .prox b{ color:var(--tinta); }
+  .cart .prox .dias{ color:var(--fraco); }
+  .cart .entregas{ margin-top:8px; font-size:12.5px; color:var(--fraco); }
+  .cart .entregas span{ white-space:nowrap; }
+
+  .reta{ margin:0 0 14px; font-size:13.5px; color:var(--texto); }
+  .reta b{ color:var(--tinta); }
+
+  .bt{ width:100%; display:block; min-height:50px; border-radius:14px; font:inherit;
+    font-weight:800; font-size:15.5px; cursor:pointer; margin-top:8px; }
+  .bt.pri{ border:0; color:#fff;
+    background:linear-gradient(135deg,var(--marca-claro),var(--marca) 55%,var(--marca-escuro));
+    box-shadow:0 8px 20px -8px rgba(44,57,226,.7); }
+  .bt.sec{ background:var(--carta); color:var(--tinta); border:1.5px solid var(--linha-forte); }
+
+  /* vários clientes */
+  .lista{ margin:0 0 12px; }
+  .cli{ display:flex; align-items:center; gap:11px; padding:11px 12px; border:1px solid var(--linha);
+    border-radius:14px; margin-bottom:8px; background:var(--carta); }
+  .cli .ic{ width:34px; height:34px; flex:none; border-radius:10px; background:var(--alerta-fundo);
+    color:var(--alerta); display:grid; place-items:center; font-weight:900; font-size:15px; }
+  .cli .tx{ flex:1; min-width:0; }
+  .cli .tx .nm{ font-weight:700; color:var(--tinta); font-size:14.5px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cli .tx .de{ font-size:12.5px; color:var(--fraco); }
+  .cli .pr{ text-align:right; flex:none; }
+  .cli .pr b{ display:block; font-weight:800; color:var(--tinta); font-size:15px;
+    font-variant-numeric:tabular-nums; }
+  .cli .pr span{ font-size:11.5px; color:var(--fraco); }
+
+  .num{ font-family:"Plus Jakarta Sans",Inter,sans-serif; font-weight:900; font-size:46px;
+    line-height:1; color:var(--marca); text-align:center; }
+  .centro{ text-align:center; }
+
+  .legenda{ margin-top:12px; font-size:12.5px; color:var(--fraco); max-width:420px; }
+  .legenda b{ color:var(--tinta); }
+
+  @media (max-width:760px){ .caso{ max-width:none; } }
+</style>
+</head>
+<body>
+<div class="guia">
+  <h1>Aviso de cliente inativo com pedido para faturar</h1>
+  <p class="sub">Prévia para decidir a cara — ainda não está ligado em lugar nenhum.</p>
+
+  <div class="nota">
+    <b>Os números são reais</b>, tirados da carteira da Detalhada de 04/12: a FIT STORE BY COMBATE
+    tem <b>264 pares em 7 entregas</b>, a primeira em 31/01/2027. Ela aparece aqui só como exemplo —
+    no aviso de verdade entram apenas os clientes que ficarem inativos <b>de 05/12 em diante</b>.
+  </div>
+
+  <div class="fileira">
+
+    <!-- ── 1 ─────────────────────────────────────────────────── -->
+    <section class="caso">
+      <h2>Um cliente</h2>
+      <p>O caso comum. Põe no aviso tudo o que o vendedor precisa para agir.</p>
+      <div class="palco">
+        <div class="modal" role="alertdialog" aria-modal="true">
+          <span class="selo">● cliente inativo</span>
+          <h3>FIT STORE BY COMBATE</h3>
+          <p class="quando">Ficou inativo <b>hoje</b> · código 2245855</p>
+
+          <div class="cart">
+            <div class="l1"><span class="n">264</span><span class="r">pares em carteira</span></div>
+            <div class="prox">Próximo faturamento: <b>31/01/2027</b> · 36 pares
+              <span class="dias">(em 57 dias)</span></div>
+            <div class="entregas">7 entregas até julho/27 ·
+              <span>fev 6</span> · <span>mar 48</span> · <span>abr 36</span> ·
+              <span>mai 72</span> · <span>jun 36</span> · <span>jul 30</span></div>
+          </div>
+
+          <p class="reta">Enquanto estiver inativo, <b>esse pedido não fatura</b>.
+            Dá tempo de resolver — fale com o cliente e avise o escritório.</p>
+
+          <button class="bt pri">Copiar recado para o escritório</button>
+          <button class="bt sec">Lembrar depois</button>
+        </div>
+      </div>
+      <p class="legenda">O botão azul copia um recado pronto com cliente, código, pares e data —
+        o mesmo jeito da trava de pedido do cliente inativo.</p>
+    </section>
+
+    <!-- ── 2 ─────────────────────────────────────────────────── -->
+    <section class="caso">
+      <h2>Mais de um cliente</h2>
+      <p>Quando cai mais de um no mesmo dia, ou quando o aviso volta depois de 7 dias.</p>
+      <div class="palco">
+        <div class="modal" role="alertdialog" aria-modal="true">
+          <div class="num">3</div>
+          <h3 class="centro">clientes inativos com pedido para faturar</h3>
+          <p class="quando centro">Nenhum deles fatura enquanto estiver assim</p>
+
+          <div class="lista">
+            <div class="cli">
+              <div class="ic">!</div>
+              <div class="tx">
+                <div class="nm">FIT STORE BY COMBATE</div>
+                <div class="de">inativo hoje · fatura 31/01</div>
+              </div>
+              <div class="pr"><b>264</b><span>pares</span></div>
+            </div>
+            <div class="cli">
+              <div class="ic">!</div>
+              <div class="tx">
+                <div class="nm">ARAUTO CALCADOS</div>
+                <div class="de">inativo há 6 dias · fatura 15/01</div>
+              </div>
+              <div class="pr"><b>114</b><span>pares</span></div>
+            </div>
+            <div class="cli">
+              <div class="ic">!</div>
+              <div class="tx">
+                <div class="nm">VESTUARIO MAGAZINE</div>
+                <div class="de">inativo há 13 dias · fatura 02/02</div>
+              </div>
+              <div class="pr"><b>71</b><span>pares</span></div>
+            </div>
+          </div>
+
+          <button class="bt pri">Ver um por um</button>
+          <button class="bt sec">Lembrar depois</button>
+        </div>
+      </div>
+      <p class="legenda">Tocar num cliente abre o cartão de cima, com a carteira dele
+        e o recado pronto.</p>
+    </section>
+
+    <!-- ── 3 ─────────────────────────────────────────────────── -->
+    <section class="caso">
+      <h2>Voltando depois de 7 dias</h2>
+      <p>O mesmo cliente, ainda sem solução. O aviso muda de tom em vez de repetir igual.</p>
+      <div class="palco">
+        <div class="modal" role="alertdialog" aria-modal="true">
+          <span class="selo">● continua inativo</span>
+          <h3>FIT STORE BY COMBATE</h3>
+          <p class="quando">Inativo há <b>14 dias</b> · você viu este aviso em 05/12</p>
+
+          <div class="cart">
+            <div class="l1"><span class="n">264</span><span class="r">pares parados</span></div>
+            <div class="prox">Próximo faturamento: <b>31/01/2027</b>
+              <span class="dias">(em 43 dias)</span></div>
+            <div class="entregas">Duas semanas se passaram e o cliente segue inativo no EBM.</div>
+          </div>
+
+          <p class="reta">Se já falou com o escritório e está em andamento,
+            avise que o aviso para de insistir.</p>
+
+          <button class="bt pri">Copiar recado para o escritório</button>
+          <button class="bt sec">Já estou resolvendo</button>
+        </div>
+      </div>
+      <p class="legenda">"Já estou resolvendo" não apaga nada — só silencia este cliente
+        por mais 7 dias e registra que o vendedor viu.</p>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>
