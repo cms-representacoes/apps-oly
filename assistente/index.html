@@ -1731,7 +1731,7 @@ function agSistema(ctx) {
     '- resumo_cliente: o RESUMO DO CLIENTE para a visita, num cartão só (carteira em R$ e próximas previsões, faturado do semestre x o anterior, markup, grade de costume, pedidos com problema e sem grade): "me prepara para visitar a Degraus", "resumo da Talentus", "como está a Fit Store". args: {"cliente","vendedor"}.',
     '- colecao_falta: o que o cliente AINDA NÃO COMPROU da coleção (modelos do catálogo sem nenhum pedido dele), com foto e PDV, como sugestão de venda: "o que a Degraus ainda não tem de corrida", "o que falta a Talentus comprar da 1S27", "modelos UA que a Fit Store não comprou". args: {"cliente","busca": as palavras do que ele quer (corrida, feminino, tênis, vestuário…), "colecao":"1S27","marca":"OLY|UA"}. Sem coleção = a mais nova do catálogo.',
     '- preco_comparado: o MESMO PRODUTO com PREÇO DIFERENTE entre clientes: o preço do par de cada um, com tabela, campanha e pagamento: "quem paga mais barato o Corre Max 2", "preço do Tube LT por cliente". args: {"produto","cor","vendedor","marca"}.',
-    '- Pedido RESUMIDO: quando ele disser "resumido", "resumo" ou "só o total" ("me passa o pedido da mochila Prime da Degraus, resumido"), use pedido com "resumido":true: sai um cartão por produto e cor, com a quantidade somada de todas as lojas, o valor e a foto. Sem "resumido", a lista loja por loja continua. Cliente com várias lojas: o resumo pergunta antes, com botões, se é uma loja ou todas; "todas as lojas" / "junta as lojas" = "todas":true (e mantenha "resumido":true se era resumo).',
+    '- Pedido RESUMIDO: quando ele disser "resumido", "resumo", "resume", "consolida", "consolidado" ou "só o total" ("me passa o pedido da mochila Prime da Degraus, resumido"), use pedido com "resumido":true: sai um cartão por produto e cor, com a quantidade somada de todas as lojas, o valor e a foto. Sem "resumido", a lista loja por loja continua. Cliente com várias lojas: o resumo pergunta antes, com botões, se é uma loja ou todas; "todas as lojas" / "junta as lojas" = "todas":true (e mantenha "resumido":true se era resumo).',
     '- desmembramento: o DESMEMBRAMENTO do admin do Repasses (lotes da DISPO): quanto veio, quanto JÁ TEM PEDIDO (aprovado + pendente), quanto já foi DESMEMBRADO (digitado no EBM), quanto falta desmembrar, o que está sem pedido, e os lotes desmembrados por inteiro, parciais e sem começar. Use para "quanto já foi desmembrado", "quantos pares já têm pedido no GTM", "como está o desmembramento", "o que falta desmembrar de março", "desmembramento do Esfera", "desmembramento por vendedor". args: {"familia":"gtm|repasse|ambos" (Repasses e GTM - 1S27 são ABAS DIFERENTES do admin e nunca se somam; sem dizer qual, vêm as duas separadas), "mes":"AAAA-MM" (previsão de faturamento), "produto","vendedor","cliente","agrupar":"mes|produto|vendedor|cliente|lote"}. Só a CMS vê.',
     '- Quando há um vendedor ativo (o vendedor logado, ou o "Ver como" da CMS), TODO número é só dele: "eu", "meu", "minha" são ele. Se a frase citar outro vendedor, diga que a tela está filtrada em quem está ativo e mostre os dele. Sem vendedor ativo (CMS/DEV em "Todos"), vale o time inteiro.',
     'PALAVRAS QUE PARECEM IGUAIS (escolha pela frase inteira):',
@@ -2632,7 +2632,9 @@ function pedidoResumido(rows, pedido, sit, a) {
   }
   // Mochila, vestuário e acessório contam em unidades; calçado e meia, em pares (categoria do catálogo).
   const catDe = art => { const c = (CAT.rows || []).find(r => String(r.codigo) === String(art)); return c ? c.categoria : ''; };
-  const un = g => (['V&A', 'ACC'].includes(catDe(g.artigo)) ? 'unidades' : 'pares');
+  // Sem o catálogo (falhou ao carregar), o nome resolve: mochila, boné, roupa… contam em unidades.
+  const PECA = /\b(MOCHILA|BOLSA|POCHETE|BON[EÉ]|VISEIRA|CAMISET|CAMISA|REGATA|JAQUETA|BLUSA|MOLETOM|BERMUDA|SHORTS?|CAL[CÇ]A|LEGGING|TOP|SAIA|VESTIDO|CORTA.VENTO|COLETE|GARRAFA|SQUEEZE|TOALHA|LUVA)/i;
+  const un = g => { const c = catDe(g.artigo); return (c ? ['V&A', 'ACC'].includes(c) : PECA.test(g.desc)) ? 'unidades' : 'pares'; };
   const lista = [...grupos.values()].sort((x, y) => (y.cart + y.fat) - (x.cart + x.fat));
   const unTot = new Set(lista.map(un)).size === 1 ? un(lista[0]) : 'itens';
   const totP = lista.reduce((n, g) => n + g.cart + g.fat, 0), totR = lista.reduce((n, g) => n + g.valor, 0), semV = lista.reduce((n, g) => n + g.semValor, 0);
@@ -5218,7 +5220,7 @@ function corrigeFerramenta(texto, r, passo) {
   }
   // "Resumo" tem dois sentidos: com "pedido" (ou produto, carteira) é o pedido resumido; sem, é o cartão
   // de visita do cliente. A frase decide, não a escolha da IA.
-  if (passo === 1 && /\bresum(o|ir|e|id[oa])\b/i.test(texto) && ['pedido', 'resumo_cliente'].includes(r.nome)) {
+  if (passo === 1 && /\bresum(o|os|e|a|ir|i|indo|id[oa]s?)\b|\bconsolid\w*/i.test(texto) && ['pedido', 'resumo_cliente'].includes(r.nome)) {
     const a = r.args || {}, falaPedido = /\bpedidos?\b|\bcarteira\b|\bencomenda/i.test(texto) || !!a.produto;
     if (r.nome === 'resumo_cliente' && falaPedido && a.cliente) return { ...r, nome: 'pedido', args: { cliente: a.cliente, resumido: true } };
     if (r.nome === 'pedido' && !falaPedido && a.cliente && !a.nf && !a.gci && !a.oc && !a.ebm) return { ...r, nome: 'resumo_cliente', args: { cliente: a.cliente } };
@@ -5391,7 +5393,7 @@ async function agRodar(texto, aoPasso) {
         // "Pedido da mochila Prime da Degraus, resumido": soma tudo num cartão (pedidoResumido).
         // E só com a palavra dele: a IA marcava "resumido" por conta própria.
         if (r.nome === 'pedido' && r.args && typeof r.args === 'object') {
-          if (/\bresum(o|id[oa])\b/i.test(texto) && !/por loja|loja por loja|detalhad/i.test(texto)) r.args.resumido = true;
+          if (/\bresum(o|os|e|a|ir|i|indo|id[oa]s?)\b|\bconsolid\w*/i.test(texto) && !/por loja|loja por loja|detalhad/i.test(texto)) r.args.resumido = true;
           else if (!/\bjunt[ae]\w*\s+(todas\s+)?(as\s+)?lojas\b/i.test(texto)) delete r.args.resumido;
         }
         // Desmembramento: a FRASE diz a aba. Só Repasses ou só GTM vem sozinha; as duas (ou nenhuma) vêm separadas.
