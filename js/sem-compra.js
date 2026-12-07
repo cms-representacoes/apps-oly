@@ -442,16 +442,17 @@
     }).join('');
   }
 
-  // CMS e DEV: o gráfico por motivo de quem está escolhido, em cima da lista
+  // o gráfico por motivo em cima da lista: CMS e DEV veem o de quem está
+  // escolhido; o vendedor vê o dos clientes dele
   function graficoMotivos(){
-    if(!S.o.souCms) return '';
     const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
     const feitos = base().filter(c => ultimaDe(c));
     const mots = (S.lote.motivos || []).filter(m => m.ativo !== false);
     const porMot = {};
     for(const c of feitos){ const k = ultimaDe(c).motivo; porMot[k] = (porMot[k] || 0) + 1; }
     const maior = Math.max(1, ...mots.map(m => porMot[m.chave] || 0));
-    const quem = (S.vend ? primeiro((S.lote.vendedores || {})[S.vend] || S.vend) : 'todos os vendedores') + (soInativos() ? ' · só inativos' : '');
+    const quem = !S.o.souCms ? 'seus clientes'
+      : (S.vend ? primeiro((S.lote.vendedores || {})[S.vend] || S.vend) : 'todos os vendedores') + (soInativos() ? ' · só inativos' : '');
     const barras = mots.map(m => {
       const n = porMot[m.chave] || 0;
       const dica = `${m.rotulo}: ${nf(n)} cliente${n === 1 ? '' : 's'} · ${pct(n, feitos.length)}% dos respondidos`;
