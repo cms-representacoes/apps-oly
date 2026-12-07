@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Assistente da Detalhada</title>
 <meta name="theme-color" content="#A3E400">
-<link rel="icon" href="../icon-192.png">
+<link rel="icon" href="./icones/nexo-32.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icones/nexo-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nexo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
@@ -68,7 +74,7 @@ header::before{ content:''; position:absolute; inset:0; pointer-events:none;
   background:radial-gradient(ellipse at 88% 10%, rgba(245,255,215,.40) 0%, transparent 58%); }
 header > *{ position:relative; }
 header h1{ margin:0; font-size:18px; font-weight:800; letter-spacing:-.01em; }
-.robo{ width:42px; height:42px; flex:none; border-radius:50%; box-shadow:0 0 0 2px rgba(255,255,255,.55), 0 2px 6px rgba(46,74,0,.3); }
+.robo{ width:42px; height:42px; flex:none; border-radius:50%; object-fit:cover; background:#C4FA28; box-shadow:0 0 0 2px rgba(255,255,255,.55), 0 2px 6px rgba(46,74,0,.3); }
 #quem, .ver-como{ display:none !important; }
 
 main{ flex:1; overflow-y:auto; overflow-x:hidden; padding:14px 16px; }
@@ -486,26 +492,96 @@ html.escuro .det-pdv b, html.escuro .rc-v, html.escuro .pr-nome, html.escuro .pr
 html.escuro .ia .bolha{ box-shadow:none; }
 html.escuro ::highlight(nx-busca){ background:#6b5d00; color:#fff; }
 html.escuro ::highlight(nx-busca-atual){ background:#FFB020; color:#111; }
+/* ── Abertura do Nexo (07/12/2026): o robô de massinha cai, amassa, quica e assenta ── */
+#abertura{ display:none; }
+html.com-abertura #abertura{ display:flex; position:fixed; inset:0; z-index:10000; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  background:radial-gradient(circle at 50% 38%, #F3FFC9, #C4FA28 55%, #6FA300); animation:abSai .45s 2.15s ease forwards; }
+html.escuro.com-abertura #abertura{ background:radial-gradient(circle at 50% 38%, #3b5c10, #1f3309 60%, #0b141a); }
+#abertura .ab-robo{ width:min(46vw, 210px); height:min(46vw, 210px); overflow:visible; }
+#abertura .ab-corpo, #abertura .ab-sombra{ transform-box:fill-box; transform-origin:50% 100%; }
+#abertura .ab-olhos{ transform-box:fill-box; transform-origin:50% 50%; }
+#abertura .ab-corpo{ animation:abQuique 1.1s cubic-bezier(.3,.7,.4,1) both; }
+#abertura .ab-sombra{ animation:abSombra 1.1s ease both; }
+#abertura .ab-olhos{ animation:abPisca .25s 1.25s 2 ease; }
+#abertura .ab-nome{ font-weight:900; font-size:34px; color:#1d3008; opacity:0; transform:translateY(10px); animation:abSobe .5s 1.2s ease forwards; }
+#abertura .ab-frase{ font-size:14px; color:#2E4A00; opacity:0; animation:abAparece .5s 1.5s ease forwards; }
+html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase{ color:#C4FA28; }
+@keyframes abQuique{ 0%{ transform:translateY(-70vh) scale(.9,1.1) } 45%{ transform:translateY(0) scale(1,1) } 55%{ transform:translateY(0) scale(1.25,.75) }
+  68%{ transform:translateY(-34px) scale(.92,1.1) } 80%{ transform:translateY(0) scale(1.08,.92) } 90%{ transform:scale(.98,1.02) } 100%{ transform:none } }
+@keyframes abSombra{ 0%{ transform:scale(.3); opacity:0 } 45%,55%{ transform:scale(1.15); opacity:1 } 68%{ transform:scale(.8) } 100%{ transform:scale(1); opacity:1 } }
+@keyframes abPisca{ 0%,100%{ transform:scaleY(1) } 50%{ transform:scaleY(.1) } }
+@keyframes abSobe{ to{ opacity:1; transform:none } }
+@keyframes abAparece{ to{ opacity:1 } }
+@keyframes abSai{ to{ opacity:0; visibility:hidden } }
 </style>
 <script src="../js/campanhas.js"></script>
 <script src="../js/disponivel.js"></script>
 <script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
+<script>try { var hoje = new Date().toDateString();
+  if (/agente/.test(location.search) && localStorage.getItem('nexo_abertura') !== hoje && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.classList.add('com-abertura'); localStorage.setItem('nexo_abertura', hoje); } } catch (e) {}</script>
 </head>
 <body>
+<div id="abertura" aria-hidden="true"><svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- pelúcia: o contorno "felpudo" (ruído deslocando a borda) e o pelo por cima -->
+    <filter id="felpa" x="-12%" y="-12%" width="124%" height="124%">
+      <!-- borda felpuda: ruído fino desloca o contorno -->
+      <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="3" seed="11" result="ruido"/>
+      <feDisplacementMap in="SourceGraphic" in2="ruido" scale="9" xChannelSelector="R" yChannelSelector="G" result="borda"/>
+      <!-- volume: luz difusa vinda de cima à esquerda -->
+      <feGaussianBlur in="SourceAlpha" stdDeviation="9" result="alto"/>
+      <feDiffuseLighting in="alto" surfaceScale="7" diffuseConstant="1.15" lighting-color="#ffffff" result="luz"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting>
+      <feComposite in="borda" in2="luz" operator="arithmetic" k1="1.05" k2="0" k3="0" k4="0" result="iluminado"/>
+      <!-- pelo: fios claros bem finos e suaves por cima -->
+      <feTurbulence type="turbulence" baseFrequency="0.9 2.6" numOctaves="2" seed="4" result="fio"/>
+      <feColorMatrix in="fio" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 .92  0 0 0 .5 -.12" result="fios"/>
+      <feComposite in="fios" in2="borda" operator="in" result="fiosDentro"/>
+      <feMerge><feMergeNode in="iluminado"/><feMergeNode in="fiosDentro"/></feMerge>
+    </filter>
+    <!-- sombra macia embaixo do boneco -->
+    <filter id="sombra" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+    <!-- vinil: brilho especular -->
+    <filter id="brilho" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="b"/>
+      <feSpecularLighting in="b" surfaceScale="6" specularConstant=".9" specularExponent="28" lighting-color="#ffffff" result="luz"><fePointLight x="70" y="20" z="140"/></feSpecularLighting>
+      <feComposite in="luz" in2="SourceAlpha" operator="in" result="luzDentro"/>
+      <feComposite in="SourceGraphic" in2="luzDentro" operator="arithmetic" k1="0" k2="1" k3=".75" k4="0"/>
+    </filter>
+    <!-- massinha: luz difusa e grão fino -->
+    <filter id="massa" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
+      <feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1.05" lighting-color="#ffffff" result="luz"><feDistantLight azimuth="235" elevation="55"/></feDiffuseLighting>
+      <feComposite in="SourceGraphic" in2="luz" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="com"/>
+      <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="9" result="g"/>
+      <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .12 0" result="grao"/>
+      <feComposite in="grao" in2="SourceAlpha" operator="in" result="graoDentro"/>
+      <feMerge><feMergeNode in="com"/><feMergeNode in="graoDentro"/></feMerge>
+    </filter>
+    <radialGradient id="fundo" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#F3FFC9"/><stop offset=".55" stop-color="#C4FA28"/><stop offset="1" stop-color="#6FA300"/></radialGradient>
+    <radialGradient id="corpoPel" cx="40%" cy="30%" r="85%"><stop offset="0" stop-color="#FBFFE6"/><stop offset=".55" stop-color="#E6FF95"/><stop offset="1" stop-color="#B9E85A"/></radialGradient>
+    <radialGradient id="visorPel" cx="45%" cy="30%" r="80%"><stop offset="0" stop-color="#3a4f1c"/><stop offset=".7" stop-color="#1a2a08"/><stop offset="1" stop-color="#0d1603"/></radialGradient>
+    <radialGradient id="olho" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#4a5a3a"/><stop offset=".5" stop-color="#111a05"/><stop offset="1" stop-color="#000"/></radialGradient>
+    <radialGradient id="corpoVin" cx="38%" cy="28%" r="85%"><stop offset="0" stop-color="#3d5c12"/><stop offset=".7" stop-color="#18280a"/><stop offset="1" stop-color="#0a1203"/></radialGradient>
+    <radialGradient id="corpoMas" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#3a5518"/><stop offset="1" stop-color="#16260a"/></radialGradient>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb4e8"/><stop offset=".55" stop-color="#c9d9f2"/><stop offset="1" stop-color="#ffe2c2"/></linearGradient>
+    <radialGradient id="bochecha" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff9a7a" stop-opacity=".55"/><stop offset="1" stop-color="#ff9a7a" stop-opacity="0"/></radialGradient>
+  </defs>
+</svg><svg class="ab-robo" viewBox="0 0 240 240" aria-hidden="true"><ellipse class="ab-sombra" cx="120" cy="214" rx="70" ry="12" fill="#2E4A00" opacity=".35" filter="url(#sombra)"/>
+      <g class="ab-corpo"><g filter="url(#massa)">
+        <rect x="113" y="30" width="14" height="28" rx="7" fill="url(#corpoMas)"/><circle cx="120" cy="30" r="13" fill="#C4FA28"/>
+        <rect x="42" y="56" width="156" height="128" rx="50" fill="url(#corpoMas)"/>
+        <path d="M60 222c10-20 34-30 60-30s50 10 60 30z" fill="url(#corpoMas)"/>
+        <rect x="64" y="84" width="112" height="62" rx="31" fill="#C4FA28"/>
+      </g><g class="ab-olhos">
+      <circle cx="98" cy="114" r="12" fill="url(#olho)"/><circle cx="142" cy="114" r="12" fill="url(#olho)"/>
+      <circle cx="94" cy="109" r="3.5" fill="#fff"/><circle cx="138" cy="109" r="3.5" fill="#fff"/>
+      </g><ellipse cx="80" cy="132" rx="10" ry="6" fill="url(#bochecha)"/><ellipse cx="160" cy="132" rx="10" ry="6" fill="url(#bochecha)"/>
+      <path d="M112 130q8 6 16 0" fill="none" stroke="#2E4A00" stroke-width="3" stroke-linecap="round"/>
+    </g></svg><div class="ab-nome">Nexo</div><div class="ab-frase">assistente da CMS</div></div>
 <header>
   <a class="portal-btn" href="https://cms-representacoes.github.io/apps-oly/" title="Voltar ao Portal" aria-label="Voltar ao Portal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span>Portal</span></a>
-  <svg class="robo" viewBox="0 0 40 40" aria-hidden="true">
-    <circle cx="20" cy="20" r="20" fill="#132000"/>
-    <path d="M20 7.5v3.5" stroke="#C4FA28" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="20" cy="6.5" r="2.2" fill="#C4FA28"/>
-    <rect x="6.5" y="16.5" width="3" height="7" rx="1.5" fill="#A3E400"/>
-    <rect x="30.5" y="16.5" width="3" height="7" rx="1.5" fill="#A3E400"/>
-    <rect x="9" y="11" width="22" height="18" rx="6" fill="#C4FA28"/>
-    <rect x="12.5" y="15" width="15" height="9" rx="4.5" fill="#132000"/>
-    <circle cx="16.6" cy="19.5" r="2" fill="#E6FF95"/>
-    <circle cx="23.4" cy="19.5" r="2" fill="#E6FF95"/>
-    <path d="M11 36.5c1.6-3.6 5-5.5 9-5.5s7.4 1.9 9 5.5z" fill="#A3E400"/>
-  </svg>
+  <img class="robo" src="./icones/nexo-avatar.png" alt="" aria-hidden="true">
   <h1 id="titulo">Assistente da Detalhada</h1>
   <!-- quem está logado e o "Ver como" saíram da tela; ficam no código porque
        a trava por vendedor e a bateria de testes leem daqui -->
@@ -520,6 +596,8 @@ html.escuro ::highlight(nx-busca-atual){ background:#FFB020; color:#111; }
   </button>
   <div class="nx-menu" id="nxMenu" role="menu" hidden>
     <button type="button" role="menuitem" data-menu="limpar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>Limpar conversa</button>
+    <button type="button" role="menuitem" data-menu="instalar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Instalar o Nexo</button>
+    <button type="button" role="menuitem" data-menu="notif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="rotNotif">Ativar notificações</span></button>
     <button type="button" role="menuitem" data-menu="tema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span id="rotTema">Tema escuro</span></button>
     <button type="button" role="menuitem" data-menu="portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Voltar ao Portal</button>
   </div>
@@ -5884,6 +5962,64 @@ $('bcTermo').addEventListener('keydown', ev => {
 $('bcAnt').addEventListener('click', () => buscaIr(BUSCA.i - 1));
 $('bcProx').addEventListener('click', () => buscaIr(BUSCA.i + 1));
 $('bcFechar').addEventListener('click', buscaFechar);
+/* ── Notificações no celular (07/12/2026) ───────────────────────────────────────
+   O aviso sai do worker (Web Push) e quem mostra é o sw.js do Portal. No Android funciona até pelo
+   navegador; no iPhone só com o Portal instalado na tela inicial (iOS 16.4+): sem isso o Safari não
+   tem o recurso, e a tela ensina o caminho. */
+const VAPID_PUBLICA = 'BCJ0cjPSTWWB1D2W0K7e7Qovv6OaHUD_5Dp8hoFoQFYgePcCW7Q0WAVkTBPYzHtWcT2KOItxLNZNtIiA5ZR5yiY';
+const ehIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64uBytes = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+function avisoModal(titulo, texto) {
+  const d = document.createElement('div'); d.className = 'nx-modal';
+  d.innerHTML = `<div class="nx-caixa" role="dialog" aria-modal="true"><h3>${esc(titulo)}</h3><p style="white-space:pre-line">${esc(texto)}</p><div class="nx-bts"><button type="button" class="sug forte" data-ok>Entendi</button></div></div>`;
+  d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-ok]')) d.remove(); });
+  document.body.appendChild(d);
+}
+async function notifEstado() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return false;
+    const reg = await navigator.serviceWorker.getRegistration('../');
+    return !!(reg && await reg.pushManager.getSubscription());
+  } catch (e) { return false; }
+}
+async function notifPintar() { $('rotNotif').textContent = (await notifEstado()) ? 'Testar notificação' : 'Ativar notificações'; }
+async function notifAtivar() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    if (ehIphone() && !instalado()) return avisoModal('Instale o Nexo no iPhone', 'No iPhone, as notificações só funcionam com o Nexo instalado na tela de início:\n\n1. Abra o Nexo no Safari.\n2. Toque em Compartilhar (o quadrado com a seta para cima).\n3. Toque em "Adicionar à Tela de Início".\n4. Abra o Nexo pelo ícone do robozinho e ative de novo aqui.\n\nPrecisa do iOS 16.4 ou mais novo.');
+    return avisoModal('Este navegador não recebe notificações', 'Tente pelo Chrome (Android ou computador) ou pelo Portal instalado no iPhone.');
+  }
+  try {
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') return avisoModal('Notificações bloqueadas', 'O aparelho não deu permissão. Para liberar: nas configurações do navegador (ou do app Portal), procure Notificações e permita para este site. Depois toque em "Ativar notificações" de novo.');
+    const reg = await navigator.serviceWorker.register('../sw.js', { scope: '../' });
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLICA) });
+    const aparelho = `${ehIphone() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computador'}${instalado() ? ' · app' : ''}`;
+    const r1 = await chamarWorker('inscreverNotif', { codigo: String(APP.sessao.codigo || ''), nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
+    if (!r1 || !r1.success) throw new Error((r1 && r1.error) || 'o servidor não guardou');
+    const r2 = await chamarWorker('testeNotif', { codigo: String(APP.sessao.codigo || '') }, 20000);
+    notifPintar();
+    if (r2 && r2.enviados) addMsg('ia', `<div class="ag-texto">Notificações ligadas neste aparelho. Mandei um aviso de teste: ele deve aparecer em alguns segundos. ${r1.aparelhos > 1 ? `Você tem ${r1.aparelhos} aparelhos com aviso ligado.` : ''}</div>`);
+    else addMsg('ia', `<div class="ag-texto">Notificações ligadas neste aparelho, mas o aviso de teste não saiu agora${r2 && r2.erro ? ` (${esc(r2.erro)})` : ''}.</div>`);
+  } catch (e) {
+    avisoModal('Não consegui ativar', 'Deu um erro ao ligar as notificações: ' + (e.message || e) + '\n\nTente de novo em instantes.');
+  }
+}
+notifPintar();
+// A abertura sai sozinha depois de 2,6 s, ou num toque.
+{ const ab = $('abertura'); if (ab) { const tira = () => { document.documentElement.classList.remove('com-abertura'); ab.remove(); };
+  if (document.documentElement.classList.contains('com-abertura')) { ab.addEventListener('click', tira); setTimeout(tira, 2600); } else ab.remove(); } }
+// Instalar o Nexo como aplicativo: no Android e no computador o próprio navegador instala; no iPhone, o passo a passo.
+let _pedidoInstalar = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _pedidoInstalar = e; });
+window.addEventListener('appinstalled', () => { _pedidoInstalar = null; const b = document.querySelector('[data-menu="instalar"]'); if (b) b.hidden = true; });
+async function instalarNexo() {
+  if (instalado()) return avisoModal('O Nexo já está instalado', 'Você já está usando o Nexo como aplicativo.');
+  if (_pedidoInstalar) { _pedidoInstalar.prompt(); const r = await _pedidoInstalar.userChoice; _pedidoInstalar = null; if (r && r.outcome === 'accepted') return; return; }
+  if (ehIphone()) return avisoModal('Instalar o Nexo no iPhone', '1. Abra o Nexo no Safari.\n2. Toque em Compartilhar (o quadrado com a seta para cima).\n3. Toque em "Adicionar à Tela de Início" e depois em Adicionar.\n\nO ícone do robozinho aparece na sua tela, e o Nexo abre como aplicativo.');
+  avisoModal('Instalar o Nexo', 'No Chrome: toque nos três pontinhos do navegador e escolha "Instalar app" (ou "Adicionar à tela inicial").\nNo computador: clique no ícone de instalar na barra de endereço.');
+}
 // Tema escuro: guardado no aparelho; a barra do navegador acompanha a cor do cabeçalho.
 function temaPintar() {
   const escuro = document.documentElement.classList.contains('escuro');
@@ -5904,6 +6040,8 @@ $('nxMenu').addEventListener('click', ev => {
   menuFechar();
   if (b.dataset.menu === 'limpar') limparConversa();
   else if (b.dataset.menu === 'tema') temaTrocar();
+  else if (b.dataset.menu === 'notif') notifAtivar();
+  else if (b.dataset.menu === 'instalar') instalarNexo();
   else location.href = document.querySelector('header .portal-btn').href;
 });
 document.addEventListener('click', ev => { if (!$('nxMenu').hidden && !ev.target.closest('#nxMenu')) menuFechar(); });

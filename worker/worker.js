@@ -1786,6 +1786,55 @@ export default {
             { status: 200, headers: corsHeaders });
         }
 
+        // ── notificações do Nexo no celular (07/12/2026) ───────────────
+        // Web Push sem conteúdo: o aviso chega vazio e o service worker do
+        // Portal (sw.js) busca o texto aqui, em pegarNotif. Assim não precisa
+        // cifrar a mensagem, só assinar (VAPID). A chave privada mora no
+        // segredo VAPID_PRIVATE (JWK); a pública está no código, de propósito.
+        if (["inscreverNotif", "desinscreverNotif", "testeNotif", "pegarNotif", "enviarNotif"].includes(body.action)) {
+          if (!env.SACOLAS) {
+            return new Response(JSON.stringify({ success: false, error: "Armazenamento nao configurado." }), { status: 501, headers: corsHeaders });
+          }
+          const resp = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: corsHeaders });
+          if (body.action === "pegarNotif") {
+            const endpoint = String(body.endpoint || "");
+            if (!endpoint) return resp({ msgs: [] });
+            const k = "notif:fila:" + await notifId(endpoint);
+            const fila = (await env.SACOLAS.get(k, { type: "json" })) || [];
+            if (fila.length) await env.SACOLAS.delete(k);
+            return resp({ msgs: fila });
+          }
+          if (body.action === "enviarNotif") {
+            // Mandar para outra pessoa só com o token do admin (não vira canal de spam).
+            if (!env.ADMIN_TOKEN || request.headers.get("X-Admin-Token") !== env.ADMIN_TOKEN) return resp({ success: false, error: "Sem permissao." }, 403);
+            const para = Array.isArray(body.para) ? body.para : [body.para];
+            const r = [];
+            for (const c of para) r.push({ codigo: c, ...(await enviarNotif(env, String(c), { titulo: body.titulo, texto: body.texto, url: body.url, tag: body.tag })) });
+            return resp({ success: true, resultado: r });
+          }
+          const codigo = String(body.codigo || "").trim();
+          if (!/^[0-9A-Za-z_-]{1,32}$/.test(codigo)) return resp({ success: false, error: "Codigo invalido." }, 400);
+          const chave = `notif:subs:${codigo}`;
+          let subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
+          if (body.action === "inscreverNotif") {
+            const sub = body.sub || {};
+            if (!sub.endpoint || !/^https:\/\//.test(sub.endpoint)) return resp({ success: false, error: "Inscricao invalida." }, 400);
+            subs = subs.filter(x => x.endpoint !== sub.endpoint);
+            subs.push({ endpoint: sub.endpoint, em: new Date().toISOString(), nome: String(body.nome || "").slice(0, 60), aparelho: String(body.aparelho || "").slice(0, 120) });
+            subs = subs.slice(-10);
+            await env.SACOLAS.put(chave, JSON.stringify(subs));
+            return resp({ success: true, aparelhos: subs.length });
+          }
+          if (body.action === "desinscreverNotif") {
+            subs = subs.filter(x => x.endpoint !== String(body.endpoint || ""));
+            await env.SACOLAS.put(chave, JSON.stringify(subs));
+            return resp({ success: true, aparelhos: subs.length });
+          }
+          // testeNotif: só para o próprio código.
+          const r = await enviarNotif(env, codigo, { titulo: "Nexo", texto: body.texto || "Notificações ligadas! É assim que os avisos do Nexo vão chegar.", url: "./assistente/?agente=1", tag: "teste" });
+          return resp({ success: true, ...r });
+        }
+
         // ── histórico da conversa do Nexo (07/12/2026) ─────────────────
         // Uma conversa só por pessoa (pelo código do login), vista em
         // qualquer aparelho. Fica no mesmo KV das sacolas, NUNCA espelhada
@@ -5376,3 +5425,50 @@ export default {
     }
   }
 };
+// ── notificações (Web Push com VAPID) ─────────────────────────────────────
+// A chave pública vai no Nexo (assistente/index.html, VAPID_PUBLICA) e aqui;
+// a privada é o segredo VAPID_PRIVATE do Cloudflare, em JWK.
+const VAPID_PUBLICA = "BCJ0cjPSTWWB1D2W0K7e7Qovv6OaHUD_5Dp8hoFoQFYgePcCW7Q0WAVkTBPYzHtWcT2KOItxLNZNtIiA5ZR5yiY";
+const VAPID_ASSUNTO = "https://cms-representacoes.github.io/apps-oly/";
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+async function notifId(endpoint) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function vapidCabecalho(env, endpoint) {
+  const jwk = JSON.parse(env.VAPID_PRIVATE);
+  const chave = await crypto.subtle.importKey("jwk", { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d },
+    { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const enc = o => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const cab = enc({ typ: "JWT", alg: "ES256" });
+  const corpo = enc({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: VAPID_ASSUNTO });
+  const assinatura = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, chave, new TextEncoder().encode(cab + "." + corpo));
+  return `vapid t=${cab}.${corpo}.${b64u(assinatura)}, k=${VAPID_PUBLICA}`;
+}
+
+// Põe a mensagem na fila de cada aparelho da pessoa e acorda o aparelho (push vazio).
+// Aparelho que o serviço de push diz que não existe mais (404/410) sai da lista.
+async function enviarNotif(env, codigo, msg) {
+  if (!env.VAPID_PRIVATE) return { enviados: 0, falhas: 0, erro: "Falta o segredo VAPID_PRIVATE no Cloudflare." };
+  const chave = `notif:subs:${codigo}`;
+  const subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
+  if (!subs.length) return { enviados: 0, falhas: 0, erro: "Nenhum aparelho com notificação ativada." };
+  const m = { titulo: String(msg.titulo || "Nexo").slice(0, 80), texto: String(msg.texto || "").slice(0, 300), url: String(msg.url || "./assistente/?agente=1").slice(0, 300), tag: String(msg.tag || "").slice(0, 40), em: new Date().toISOString() };
+  let enviados = 0, falhas = 0; const vivos = [];
+  for (const s of subs) {
+    const kf = "notif:fila:" + await notifId(s.endpoint);
+    const fila = (await env.SACOLAS.get(kf, { type: "json" })) || [];
+    fila.push(m);
+    await env.SACOLAS.put(kf, JSON.stringify(fila.slice(-10)), { expirationTtl: 60 * 60 * 48 });
+    try {
+      const r = await fetch(s.endpoint, { method: "POST", headers: { TTL: "86400", Urgency: "high", Authorization: await vapidCabecalho(env, s.endpoint) } });
+      if (r.status === 404 || r.status === 410) { falhas++; continue; }
+      if (r.ok) enviados++; else falhas++;
+    } catch (e) { falhas++; }
+    vivos.push(s);
+  }
+  if (vivos.length !== subs.length) await env.SACOLAS.put(chave, JSON.stringify(vivos));
+  return { enviados, falhas, aparelhos: vivos.length };
+}
