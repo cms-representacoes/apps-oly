@@ -6020,12 +6020,15 @@ window.addEventListener('appinstalled', () => { _pedidoInstalar = null; const b 
 // O ícone do Nexo abre com "app=nexo" no endereço (manifesto): só assim dá para saber que é o app do Nexo, e não o
 // Nexo aberto de dentro do app do Portal (os dois rodam "como aplicativo"). A marca vale até fechar o app.
 try { if (/[?&]app=nexo\b/.test(location.search)) sessionStorage.setItem('nexo_app', '1'); } catch (e) {}
-const ehAppNexo = () => instalado() && (/[?&]app=nexo\b/.test(location.search) || (() => { try { return sessionStorage.getItem('nexo_app') === '1'; } catch (e) { return false; } })());
+// Desde 07/12/2026 o app do Nexo é a "porta" em /apps-oly-v2/nexo/, que abre esta tela dentro dela: emoldurado, é o app.
+const NEXO_APP_URL = 'https://cms-representacoes.github.io/apps-oly-v2/nexo/';
+const emoldurado = (() => { try { return window.top !== window; } catch (e) { return true; } })();
+const ehAppNexo = () => emoldurado || instalado() && (/[?&]app=nexo\b/.test(location.search) || (() => { try { return sessionStorage.getItem('nexo_app') === '1'; } catch (e) { return false; } })());
 async function instalarNexo() {
   if (ehAppNexo()) return avisoModal('O Nexo já está instalado', 'Você já está usando o Nexo pelo ícone dele.');
   // Dentro do app do Portal o navegador não instala outro app: ensina a abrir no navegador.
   if (instalado()) {
-    const url = 'https://cms-representacoes.github.io/apps-oly/assistente/?agente=1';
+    const url = NEXO_APP_URL;
     const d = document.createElement('div'); d.className = 'nx-modal';
     d.innerHTML = `<div class="nx-caixa" role="dialog" aria-modal="true"><h3>Você está no app do Portal</h3><p style="white-space:pre-line">Para o Nexo ter o ícone dele na tela, ele precisa ser instalado pelo navegador:\n\n1. Copie o endereço abaixo.\n2. Abra o ${ehIphone() ? 'Safari' : 'Chrome'} e cole na barra de endereço.\n3. ${ehIphone() ? 'Toque em Compartilhar e em "Adicionar à Tela de Início"' : 'Toque nos três pontinhos do Chrome e em "Instalar app"'}.</p>` +
       `<div class="nx-bts"><button type="button" class="btn-sec" data-copiar="${esc(url)}">Copiar endereço</button><button type="button" class="sug forte" data-ok>Entendi</button></div></div>`;
@@ -6033,6 +6036,8 @@ async function instalarNexo() {
     document.body.appendChild(d);
     return;
   }
+  // No navegador, quem instala é a porta do Nexo (fora da área do Portal, senão o Chrome só cria atalho).
+  if (!ehIphone()) { location.href = NEXO_APP_URL; return; }
   if (_pedidoInstalar) { _pedidoInstalar.prompt(); const r = await _pedidoInstalar.userChoice; _pedidoInstalar = null; if (r && r.outcome === 'accepted') return; return; }
   if (ehIphone()) return avisoModal('Instalar o Nexo no iPhone', '1. Abra o Nexo no Safari.\n2. Toque em Compartilhar (o quadrado com a seta para cima).\n3. Toque em "Adicionar à Tela de Início" e depois em Adicionar.\n\nO ícone do robozinho aparece na sua tela, e o Nexo abre como aplicativo.');
   avisoModal('Instalar o Nexo', 'No Chrome: toque nos três pontinhos do navegador e escolha "Instalar app" (ou "Adicionar à tela inicial").\nNo computador: clique no ícone de instalar na barra de endereço.');

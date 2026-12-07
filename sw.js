@@ -4,7 +4,7 @@
    atalho com o selo do Chrome, aberto dentro do navegador); sem internet, mostra um aviso simples.
    O aviso de notificação chega vazio do worker (Web Push) e o texto é buscado em pegarNotif. */
 const WORKER_URL = 'https://repasse-worker-cms.marcosrep-cms.workers.dev/';
-const NEXO = './assistente/?agente=1';
+const NEXO = 'https://cms-representacoes.github.io/apps-oly-v2/nexo/';  // a porta do app do Nexo (07/12/2026)
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -42,7 +42,7 @@ self.addEventListener('notificationclick', e => {
   const alvo = new URL((e.notification.data && e.notification.data.url) || NEXO, self.registration.scope).href;
   e.waitUntil((async () => {
     const abertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const nexo = abertas.find(c => c.url.includes('/assistente/'));
+    const nexo = abertas.find(c => c.frameType !== 'nested' && (c.url.includes('/apps-oly-v2/nexo/') || c.url.includes('/assistente/')));
     if (nexo) { await nexo.focus(); return; }
     await self.clients.openWindow(alvo);
   })());
