@@ -1786,6 +1786,53 @@ export default {
             { status: 200, headers: corsHeaders });
         }
 
+        // ── histórico da conversa do Nexo (07/12/2026) ─────────────────
+        // Uma conversa só por pessoa (pelo código do login), vista em
+        // qualquer aparelho. Fica no mesmo KV das sacolas, NUNCA espelhada
+        // no GitHub (o repositório é público). O que tem mais de 30 dias sai
+        // a cada leitura/gravação, e a chave inteira expira em 30 dias sem uso.
+        if (body.action === "getConversaNexo" || body.action === "addConversaNexo" || body.action === "limparConversaNexo") {
+          if (!env.SACOLAS) {
+            return new Response(JSON.stringify({ success: false, error: "Historico no servidor nao configurado." }),
+              { status: 501, headers: corsHeaders });
+          }
+          const codigo = String(body.codigo || "").trim();
+          if (!/^[0-9A-Za-z_-]{1,32}$/.test(codigo)) {
+            return new Response(JSON.stringify({ success: false, error: "Codigo invalido." }),
+              { status: 400, headers: corsHeaders });
+          }
+          const chave = `nexo:conversa:${codigo}`;
+          const TTL = 60 * 60 * 24 * 30, corte = Date.now() - TTL * 1000;
+          const podar = g => ({ itens: (Array.isArray(g && g.itens) ? g.itens : []).filter(x => Date.parse(x.em) >= corte),
+                                msgs: Array.isArray(g && g.msgs) ? g.msgs : [] });
+
+          if (body.action === "limparConversaNexo") {
+            await env.SACOLAS.delete(chave);
+            return new Response(JSON.stringify({ success: true }), { status: 200, headers: corsHeaders });
+          }
+          const g = podar(await env.SACOLAS.get(chave, { type: "json" }));
+          if (body.action === "getConversaNexo") {
+            return new Response(JSON.stringify(g), { status: 200, headers: corsHeaders });
+          }
+
+          // addConversaNexo: acrescenta (nunca troca), para dois aparelhos não apagarem um ao outro.
+          const novos = Array.isArray(body.novos) ? body.novos : [];
+          const ids = new Set(g.itens.map(x => x.id));
+          for (const n of novos.slice(0, 20)) {
+            if (!n || typeof n.html !== "string" || !n.id || ids.has(String(n.id))) continue;
+            g.itens.push({ id: String(n.id).slice(0, 40), em: String(n.em || new Date().toISOString()).slice(0, 30),
+                           quem: n.quem === "eu" ? "eu" : "ia", html: n.html.slice(0, 300000) });
+            ids.add(String(n.id));
+          }
+          g.itens.sort((x, y) => String(x.em).localeCompare(String(y.em)));
+          if (Array.isArray(body.msgs)) g.msgs = body.msgs.slice(-16).map(m => ({ role: m && m.role === "assistant" ? "assistant" : "user", content: String(m && m.content || "").slice(0, 6000) }));
+          // Teto de tamanho: sai o mais antigo primeiro.
+          let valor = JSON.stringify(g);
+          while (valor.length > 4e6 && g.itens.length > 2) { g.itens.splice(0, 2); valor = JSON.stringify(g); }
+          await env.SACOLAS.put(chave, valor, { expirationTtl: TTL });
+          return new Response(JSON.stringify({ success: true, n: g.itens.length }), { status: 200, headers: corsHeaders });
+        }
+
         // ── sacola do vendedor (CMS PASS) ──────────────────────────────
         // A sacola vivia so no aparelho: trocar de celular ou limpar o
         // navegador jogava fora a grade montada. Aqui ela fica no KV, uma
