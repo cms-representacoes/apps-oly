@@ -453,9 +453,43 @@ textarea:focus{ outline:2px solid var(--lima-forte); outline-offset:0; }
   .det-foto{ height:130px; }
   .ag-tab{ padding:0 5px; }
 }
+/* ── Tema escuro (07/12/2026): as cores do WhatsApp escuro, com o limão da marca nos destaques ── */
+html.escuro{
+  --papel:#0b141a; --branco:#1f2c34; --balao-eu:#2c4314;
+  --tinta:#e9edef; --tinta-2:#b4c0c6; --tinta-3:#8696a0; --linha:#2f3d45;
+  --lima-fundo:#1d2a14; --lima-claro:#34501a; --oliva-escuro:#C4FA28; --oliva:#7fae1c;
+  color-scheme:dark;
+}
+html.escuro body::before{ background-color:color-mix(in srgb, #9BD000 7%, transparent); }
+html.escuro header{ background:linear-gradient(112deg,#24361a 0%,#2c4512 45%,#1f3309 100%); color:#E6FF95; border-bottom-color:#2f3d45; }
+html.escuro .limpar-conversa, html.escuro .limpar-conversa:hover{ background:rgba(255,255,255,.1); color:#E6FF95; box-shadow:none; }
+html.escuro footer{ background:#111b21; border-top-color:#2f3d45; }
+html.escuro textarea{ background:#2a3942; color:var(--tinta); }
+html.escuro th{ background:#1a252c; color:var(--tinta-2); }
+html.escuro td{ border-bottom-color:#26333b; }
+html.escuro .det-grade{ background:#1f2c34; }
+html.escuro .det-grade th, html.escuro .det-grade td{ border-color:#3a4a2a; }
+html.escuro .det-grade th{ background:#2c4314; color:var(--tinta); }
+html.escuro .gr-bloco, html.escuro .cat-linha, html.escuro .pr-item, html.escuro .resumo-cli, html.escuro .nx-menu, html.escuro .nx-caixa,
+html.escuro .btn-sec, html.escuro .aj, html.escuro .ver-det, html.escuro .ebm-wrap, html.escuro .ebm-tab .dt, html.escuro .cartao-link .lk-url,
+html.escuro .cartao-tri .ct-m, html.escuro .arq, html.escuro .visor-planilha{ background:#1f2c34; border-color:#2f3d45; color:var(--tinta); }
+html.escuro .busca-conversa{ background:#1f2c34; box-shadow:0 0 0 5px rgba(196,250,40,.12), 0 8px 24px rgba(0,0,0,.5); }
+html.escuro .busca-conversa input{ color:var(--tinta); }
+html.escuro .busca-conversa input::placeholder{ color:#8696a0; }
+html.escuro .busca-conversa .bc-n{ background:#2c4314; color:#E6FF95; }
+html.escuro .busca-conversa #bcFechar{ background:#2a3942; color:#e9edef; }
+html.escuro .hist-dia{ background:#1f2c34; color:var(--tinta-2); }
+html.escuro .hist-dia.agora{ background:#2c4314; color:#E6FF95; }
+html.escuro .nx-menu button{ color:var(--tinta); }
+html.escuro .nx-menu button svg{ color:#C4FA28; }
+html.escuro .det-pdv b, html.escuro .rc-v, html.escuro .pr-nome, html.escuro .pr-num{ color:var(--tinta); }
+html.escuro .ia .bolha{ box-shadow:none; }
+html.escuro ::highlight(nx-busca){ background:#6b5d00; color:#fff; }
+html.escuro ::highlight(nx-busca-atual){ background:#FFB020; color:#111; }
 </style>
 <script src="../js/campanhas.js"></script>
 <script src="../js/disponivel.js"></script>
+<script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
 </head>
 <body>
 <header>
@@ -486,6 +520,7 @@ textarea:focus{ outline:2px solid var(--lima-forte); outline-offset:0; }
   </button>
   <div class="nx-menu" id="nxMenu" role="menu" hidden>
     <button type="button" role="menuitem" data-menu="limpar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>Limpar conversa</button>
+    <button type="button" role="menuitem" data-menu="tema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span id="rotTema">Tema escuro</span></button>
     <button type="button" role="menuitem" data-menu="portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Voltar ao Portal</button>
   </div>
   <div id="quem" hidden></div>
@@ -5849,6 +5884,18 @@ $('bcTermo').addEventListener('keydown', ev => {
 $('bcAnt').addEventListener('click', () => buscaIr(BUSCA.i - 1));
 $('bcProx').addEventListener('click', () => buscaIr(BUSCA.i + 1));
 $('bcFechar').addEventListener('click', buscaFechar);
+// Tema escuro: guardado no aparelho; a barra do navegador acompanha a cor do cabeçalho.
+function temaPintar() {
+  const escuro = document.documentElement.classList.contains('escuro');
+  $('rotTema').textContent = escuro ? 'Tema claro' : 'Tema escuro';
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = escuro ? '#1f3309' : '#A3E400';
+}
+function temaTrocar() {
+  const escuro = document.documentElement.classList.toggle('escuro');
+  try { localStorage.setItem('nexo_tema', escuro ? 'escuro' : 'claro'); } catch (e) {}
+  temaPintar();
+}
+temaPintar();
 // O menu ⋮ do celular e do tablet: Limpar conversa e Portal, como a lista do WhatsApp.
 function menuFechar() { $('nxMenu').hidden = true; $('maisMenu').setAttribute('aria-expanded', 'false'); }
 $('maisMenu').addEventListener('click', ev => { ev.stopPropagation(); const abrir = $('nxMenu').hidden; $('nxMenu').hidden = !abrir; $('maisMenu').setAttribute('aria-expanded', String(abrir)); });
@@ -5856,6 +5903,7 @@ $('nxMenu').addEventListener('click', ev => {
   const b = ev.target.closest('[data-menu]'); if (!b) return;
   menuFechar();
   if (b.dataset.menu === 'limpar') limparConversa();
+  else if (b.dataset.menu === 'tema') temaTrocar();
   else location.href = document.querySelector('header .portal-btn').href;
 });
 document.addEventListener('click', ev => { if (!$('nxMenu').hidden && !ev.target.closest('#nxMenu')) menuFechar(); });
