@@ -1,11 +1,22 @@
-/* Service worker do Portal CMS (07/12/2026) — só notificações.
-   Ele NÃO intercepta páginas (não há "fetch" aqui): o site continua carregando como sempre,
-   sem cache velho. O aviso chega vazio do worker (Web Push) e o texto é buscado em pegarNotif. */
+/* Service worker do Portal CMS (07/12/2026): notificações e o "abrir como aplicativo".
+   NÃO guarda cache: as páginas vêm sempre da rede, como antes. Ele só responde à abertura de página
+   (navegação) para o Chrome reconhecer o Nexo como app instalável (sem isso, o "instalar" virava um
+   atalho com o selo do Chrome, aberto dentro do navegador); sem internet, mostra um aviso simples.
+   O aviso de notificação chega vazio do worker (Web Push) e o texto é buscado em pegarNotif. */
 const WORKER_URL = 'https://repasse-worker-cms.marcosrep-cms.workers.dev/';
 const NEXO = './assistente/?agente=1';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+const SEM_REDE = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+  + '<title>Sem internet</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;'
+  + 'font-family:system-ui,sans-serif;background:#C4FA28;color:#132000"><div style="padding:24px"><h2 style="margin:0 0 8px">Sem internet</h2>'
+  + '<p style="margin:0">Confira a conexão e abra de novo.</p></div></body></html>';
+self.addEventListener('fetch', e => {
+  if (e.request.mode !== 'navigate') return;   // o resto (worker, fotos, dados) segue direto, sem passar por aqui
+  e.respondWith(fetch(e.request).catch(() => new Response(SEM_REDE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+});
 
 self.addEventListener('push', e => e.waitUntil((async () => {
   let msgs = [];

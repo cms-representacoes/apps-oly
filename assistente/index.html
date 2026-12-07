@@ -518,7 +518,7 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
 <script src="../js/disponivel.js"></script>
 <script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
 <script>try { var hoje = new Date().toDateString();
-  if (/agente/.test(location.search) && localStorage.getItem('nexo_abertura') !== hoje && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (/agente/.test(location.search) && (/[?&]app=nexo\b/.test(location.search) || localStorage.getItem('nexo_abertura') !== hoje) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.documentElement.classList.add('com-abertura'); localStorage.setItem('nexo_abertura', hoje); } } catch (e) {}</script>
 </head>
 <body>
@@ -6007,6 +6007,9 @@ async function notifAtivar() {
   }
 }
 notifPintar();
+// O service worker do Portal liga já na abertura: é ele que faz o Chrome instalar o Nexo como aplicativo (tela cheia,
+// sem o selo do Chrome). Antes ele só ligava ao ativar as notificações.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
 // A abertura sai sozinha depois de 2,6 s, ou num toque.
 { const ab = $('abertura'); if (ab) { const tira = () => { document.documentElement.classList.remove('com-abertura'); ab.remove(); };
   if (document.documentElement.classList.contains('com-abertura')) { ab.addEventListener('click', tira); setTimeout(tira, 2600); } else ab.remove(); } }
