@@ -1930,7 +1930,7 @@ function agSistema(ctx) {
     '- colecao_falta: o que o cliente AINDA NÃO COMPROU da coleção (modelos do catálogo sem nenhum pedido dele), com foto e PDV, como sugestão de venda: "o que a Degraus ainda não tem de corrida", "o que falta a Talentus comprar da 1S27", "modelos UA que a Fit Store não comprou". args: {"cliente","busca": as palavras do que ele quer (corrida, feminino, tênis, vestuário…), "colecao":"1S27","marca":"OLY|UA"}. Sem coleção = a mais nova do catálogo.',
     '- preco_comparado: o MESMO PRODUTO com PREÇO DIFERENTE entre clientes: o preço do par de cada um, com tabela, campanha e pagamento: "quem paga mais barato o Corre Max 2", "preço do Tube LT por cliente". args: {"produto","cor","vendedor","marca"}.',
     '- Pedido RESUMIDO: quando ele disser "resumido", "resumo", "resume", "consolida", "consolidado" ou "só o total" ("me passa o pedido da mochila Prime da Degraus, resumido"), use pedido com "resumido":true: sai um cartão por produto e cor, com a quantidade somada de todas as lojas, o valor e a foto. Sem "resumido", a lista loja por loja continua. Cliente com várias lojas: o resumo pergunta antes, com botões, se é uma loja ou todas; "todas as lojas" / "junta as lojas" = "todas":true (e mantenha "resumido":true se era resumo).',
-    '- desmembramento: o DESMEMBRAMENTO do admin do Repasses (lotes da DISPO): quanto veio, quanto JÁ TEM PEDIDO (aprovado + pendente), quanto já foi DESMEMBRADO (digitado no EBM), quanto falta desmembrar, o que está sem pedido, e os lotes desmembrados por inteiro, parciais e sem começar. Use para "quanto já foi desmembrado", "quantos pares já têm pedido no GTM", "como está o desmembramento", "o que falta desmembrar de março", "desmembramento do Esfera", "desmembramento por vendedor". args: {"familia":"gtm|repasse|ambos" (Repasses e GTM - 1S27 são ABAS DIFERENTES do admin e nunca se somam; sem dizer qual, vêm as duas separadas), "mes":"AAAA-MM" (previsão de faturamento), "produto","vendedor","cliente","agrupar":"mes|produto|vendedor|cliente|lote"}. Só a CMS vê.',
+    '- desmembramento: o DESMEMBRAMENTO do admin do Repasses (lotes da DISPO): quanto veio, quanto JÁ TEM PEDIDO (aprovado + pendente), quanto já foi DESMEMBRADO (digitado no EBM), quanto falta desmembrar, o que está sem pedido, e os lotes desmembrados por inteiro, parciais e sem começar. Use para "quanto já foi desmembrado", "quantos pares já têm pedido no GTM", "como está o desmembramento", "o que falta desmembrar de março", "desmembramento do Esfera", "desmembramento por vendedor". args: {"familia":"gtm|repasse|ambos" (Repasses e GTM - 1S27 são ABAS DIFERENTES do admin e nunca se somam; sem dizer qual, vêm as duas separadas), "mes":"AAAA-MM" (previsão de faturamento), "produto","vendedor","cliente","agrupar":"mes|produto|vendedor|cliente|lote"}. QUANTO FOI DESMEMBRADO NUM DIA OU PERÍODO ("quantos pares foram desmembrados hoje", "ontem", "nesta semana", "por dia", "no dia 03/12", "de 01/12 a 05/12"): mande "de":"AAAA-MM-DD" e "ate":"AAAA-MM-DD" (um dia só: de = ate; até 31 dias) — vem o total do período, o dia a dia e os maiores por produto (ou "agrupar":"vendedor|cliente"). Só a CMS vê.',
     '- Quando há um vendedor ativo (o vendedor logado, ou o "Ver como" da CMS), TODO número é só dele: "eu", "meu", "minha" são ele. Se a frase citar outro vendedor, diga que a tela está filtrada em quem está ativo e mostre os dele. Sem vendedor ativo (CMS/DEV em "Todos"), vale o time inteiro.',
     'PALAVRAS QUE PARECEM IGUAIS (escolha pela frase inteira):',
     '- "Quanto GANHA": o VENDEDOR ("quanto eu ganho se bater a meta", "quanto recebo da carta") = carta. O CLIENTE ("quanto a Fit Store ganha no Corre", "margem", "markup") = margem.',
@@ -4435,6 +4435,7 @@ async function agDesmembramento(a) {
     && (!qProd || norm(`${r.produto} ${r.codigo}`).includes(qProd)) && (!qMes || desmMes(r.dataEntrega) === qMes));
   const porNum = new Map(rows.map(r => [desmTxt(r.num), r])), primeiraDoGci = new Map();
   for (const r of rows) { const g = desmTxt(r.gci); if (g && !primeiraDoGci.has(g)) primeiraDoGci.set(g, desmTxt(r.num)); }
+  if (a.de) return desmFeitoPorDia(a, B, porNum, gtm, qVend, qCli, qProd);
   // Os pedidos: vendedor e cliente filtram AQUI (no pedido), não no lote.
   const lote = new Map(), grupo = new Map(), vendSet = new Set();
   const L = num => { if (!lote.has(num)) lote.set(num, { pend: 0, aprov: 0, linhas: 0, prontas: 0, feitos: 0, fora: 0 }); return lote.get(num); };
@@ -4507,6 +4508,108 @@ async function agDesmembramento(a) {
     `. Lotes: ${T.inteiros} desmembrados por inteiro, ${T.parciais} parciais, ${T.semComecar} com pedido sem começar${filtraPedido ? '' : `, ${T.semPedido} sem pedido`}.\n` +
     lista.filter(g => g.pend + g.aprov > 0 || !filtraPedido).slice(0, 12).map(g => `${g.rot}: ${porPedido ? '' : `veio ${fmt(g.veio)}, `}com pedido ${fmt(g.pend + g.aprov)}, desmembrado ${fmt(g.feitos)}, a desmembrar ${fmt(Math.max(0, g.pend + g.aprov - g.feitos))}`).join('\n') +
     '\nO cartão e a tabela já apareceram. Responda o que ele perguntou com esses números (desmembrado é o que já foi DIGITADO no EBM; "já tem pedido" soma aprovado e pendente). Não copie a tabela.' };
+}
+/* ── Desmembrado POR DIA (07/12/2026) ────────────────────────────────────────────────────
+   "Quantos pares foram desmembrados hoje?" A marca "Desmembrado" não guarda a data, mas o
+   arquivo data/desmembramentos.json é gravado no GitHub a cada rodada do robô (e a cada clique
+   no admin): o histórico de commits é o relógio. O feito num dia = linhas que estão marcadas
+   no fim do dia e NÃO estavam no fim do dia anterior. Hoje termina no estado atual (o mesmo
+   que o admin mostra). Pares pela mesma régua do agDesmembramento (desmUnid do item do pedido). */
+const DESM_REPO = 'cms-representacoes/apps-oly', DESM_ARQ = 'data/desmembramentos.json';
+const DESM_HIST = { fotos: new Map(), listas: new Map() };
+const desmFeita = m => { const s = String(m || '').toLowerCase(); return s === 'desmembrado' || s === 'finalizado'; };
+const desmInicioDia = iso => new Date(`${iso}T00:00:00-03:00`);
+const desmIsoDe = dia => new Date(dia * 86400000).toISOString().slice(0, 10);
+async function desmCommits(params) {
+  const k = params; if (DESM_HIST.listas.has(k) && Date.now() - DESM_HIST.listas.get(k).em < 5 * 60000) return DESM_HIST.listas.get(k).v;
+  const out = [];
+  for (let pg = 1; pg <= 5; pg++) {
+    const r = await fetch(`https://api.github.com/repos/${DESM_REPO}/commits?path=${encodeURIComponent(DESM_ARQ)}&per_page=100&page=${pg}&${params}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 403 ? 'o GitHub limitou as consultas por agora (tente daqui a alguns minutos)' : 'GitHub respondeu ' + r.status);
+    const l = await r.json(); out.push(...l.map(c => ({ sha: c.sha, em: new Date(c.commit.committer.date) })));
+    if (l.length < 100 || params.includes('per_page=1')) break;
+  }
+  DESM_HIST.listas.set(k, { em: Date.now(), v: out });
+  return out;
+}
+async function desmFoto(sha) {
+  if (!DESM_HIST.fotos.has(sha)) DESM_HIST.fotos.set(sha, fetch(`https://raw.githubusercontent.com/${DESM_REPO}/${sha}/${DESM_ARQ}`).then(r => { if (!r.ok) throw new Error('arquivo ' + r.status); return r.json(); }));
+  try { return await DESM_HIST.fotos.get(sha); } catch (e) { DESM_HIST.fotos.delete(sha); throw e; }
+}
+async function desmFeitoPorDia(a, B, porNum, gtm, qVend, qCli, qProd) {
+  const hoje = hojeIso();
+  let de = String(a.de).slice(0, 10), ate = String(a.ate || a.de).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(de)) return { erro: 'Não entendi a data: use AAAA-MM-DD.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ate) || ate > hoje) ate = hoje;
+  if (de > ate) [de, ate] = [ate, de];
+  if (diaDe(ate) - diaDe(de) > 30) de = desmIsoDe(diaDe(ate) - 30);   // no máximo 31 dias por consulta
+  // Pares de cada linha (lote + chave da marca), só da família e dos filtros pedidos.
+  const linha = new Map();
+  for (const o of B.orders) {
+    if (desmStatus(o.status) === 'Cancelado') continue;
+    const vend = desmTxt(o.preposto && (o.preposto.nome || o.preposto)), cli = desmTxt(o.clienteNome), cliCod = desmTxt(o.clienteCodigo);
+    if (qVend && !norm(vend).includes(qVend)) continue;
+    if (qCli && !norm(`${cli} ${cliCod}`).includes(qCli)) continue;
+    for (const it of o.items || []) {
+      const num = desmTxt(it.num); if (!num || !porNum.has(num)) continue;
+      const r = porNum.get(num);
+      linha.set(`lote:${num}|${o.id}||${num}||${it.cor}`, { u: desmUnid(it), vend: vend || 'sem vendedor', cli: `${cli || 'sem nome'}${cliCod ? ' · ' + cliCod : ''}`, prod: `${desmTxt(r.produto)} ${desmTxt(r.cor)}`.trim() });
+    }
+  }
+  // O estado no FIM de cada dia: o último commit antes da meia-noite seguinte (hoje = estado atual).
+  let antes, lista;
+  try {
+    [antes, lista] = await Promise.all([
+      desmCommits(`until=${desmInicioDia(de).toISOString()}&per_page=1`),
+      desmCommits(`since=${desmInicioDia(de).toISOString()}&until=${desmInicioDia(desmIsoDe(diaDe(ate) + 1)).toISOString()}`)]);
+  } catch (e) { return { erro: 'Não consegui ler o histórico do desmembramento: ' + (e.message || e) }; }
+  const fotoAte = async limite => { const c = [...lista, ...antes].filter(x => x.em < limite).sort((x, y) => y.em - x.em)[0]; return c ? desmFoto(c.sha) : {}; };
+  const dias = [], tot = { u: 0, linhas: 0 }, grupos = new Map(), ag = ['vendedor', 'cliente', 'produto'].includes(a.agrupar) ? a.agrupar : 'produto';
+  let anterior;
+  try { anterior = await fotoAte(desmInicioDia(de)); } catch (e) { return { erro: 'Não consegui ler o histórico do desmembramento: ' + (e.message || e) }; }
+  for (let d = diaDe(de); d <= diaDe(ate); d++) {
+    const iso = desmIsoDe(d), fim = desmInicioDia(desmIsoDe(d + 1));
+    const mexeu = lista.some(c => c.em >= desmInicioDia(iso) && c.em < fim);
+    let atual;
+    try { atual = iso === hoje ? B.marcas : mexeu ? await fotoAte(fim) : anterior; } catch (e) { return { erro: 'Não consegui ler o histórico do desmembramento: ' + (e.message || e) }; }
+    const dia = { iso, u: 0, linhas: 0 };
+    for (const [lote, ms] of Object.entries(atual || {})) {
+      if (!ms || typeof ms !== 'object') continue;
+      const ant = (anterior || {})[lote] || {};
+      for (const [chave, m] of Object.entries(ms)) {
+        if (!desmFeita(m) || desmFeita(ant[chave])) continue;
+        const x = linha.get(`${lote}|${chave}`); if (!x) continue;
+        dia.u += x.u; dia.linhas++;
+        const gk = x[{ vendedor: 'vend', cliente: 'cli', produto: 'prod' }[ag]], g = grupos.get(gk) || { rot: gk, u: 0, linhas: 0 };
+        g.u += x.u; g.linhas++; grupos.set(gk, g);
+      }
+    }
+    tot.u += dia.u; tot.linhas += dia.linhas; dias.push(dia); anterior = atual;
+  }
+  const dRot = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}${y !== hoje.slice(0, 4) ? '/' + y : ''}${iso === hoje ? ' (hoje)' : ''}`; };
+  const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const fam = gtm ? 'GTM - 1S27 (bolsão da coleção)' : 'Repasse';
+  const periodo = de === ate ? dRot(de) : `${dRot(de)} a ${dRot(ate)}`;
+  const quem = [fam, periodo, qProd && 'produto ' + a.produto, qVend && 'vendedor ' + a.vendedor, qCli && 'cliente ' + a.cliente].filter(Boolean).join(' · ');
+  const varios = dias.length > 1, topo = [...grupos.values()].sort((x, y) => y.u - x.u);
+  const bloco = (t, v, sub) => `<div class="rc-b"><div class="rc-t">${t}</div><div class="rc-v">${v}</div>${sub ? `<div class="rc-s">${sub}</div>` : ''}</div>`;
+  const comMov = dias.filter(d => d.u > 0), pico = comMov.slice().sort((x, y) => y.u - x.u)[0];
+  const cartao = `<div class="resumo-cli"><div class="rc-nome">Desmembrado no período <span>${esc(quem)}</span></div><div class="rc-grade">` +
+    bloco('Desmembrado (no EBM)', `${fmt(tot.u)} pares`, `${fmt(tot.linhas)} linha(s) de pedido`) +
+    (varios ? bloco('Média por dia com movimento', comMov.length ? `${fmt(Math.round(tot.u / comMov.length))} pares` : '—', `${fmt(comMov.length)} de ${fmt(dias.length)} dias`) +
+      (pico ? bloco('Dia mais forte', `${dRot(pico.iso)}`, `${fmt(pico.u)} pares`) : '') : '') +
+    (topo[0] ? bloco({ vendedor: 'Vendedor com mais', cliente: 'Cliente com mais', produto: 'Produto com mais' }[ag], esc(topo[0].rot), `${fmt(topo[0].u)} pares`) : '') +
+    `</div></div>`;
+  const res = varios
+    ? { entendi: ['<b>Desmembrado por dia</b>', esc(quem)], cols: ['Dia', 'Pares', 'Linhas'], num: [1, 2], data: [], totais: null, resumo: '',
+        rows: dias.map(d => [`${dRot(d.iso)} · ${SEM[new Date(d.iso + 'T12:00:00').getDay()]}`, d.u, d.linhas]) }
+    : { entendi: ['<b>Desmembrado no dia</b>', esc(quem)], cols: [{ vendedor: 'Vendedor', cliente: 'Cliente', produto: 'Produto' }[ag], 'Pares', 'Linhas'], num: [1, 2], data: [], totais: null, resumo: '',
+        rows: topo.map(g => [g.rot, g.u, g.linhas]) };
+  if (!tot.linhas) return { cartao, texto: `Desmembrado — ${quem}: nenhum par foi marcado como desmembrado nesse período. O cartão já apareceu. Quem digita no EBM é o escritório (robô ou à mão): com vendedor ou cliente, diga "nenhum pedido dele foi desmembrado", nunca que ele desmembrou.` };
+  return { res, cartao, texto: `Desmembrado — ${quem}: ${fmt(tot.u)} pares em ${fmt(tot.linhas)} linha(s) de pedido digitadas no EBM.` +
+    (varios ? `\nPor dia: ${dias.filter(d => d.u).map(d => `${dRot(d.iso)} ${fmt(d.u)}`).join('; ')}.` : '') +
+    `\n${{ vendedor: 'Por vendedor', cliente: 'Por cliente', produto: 'Por produto' }[ag]} (maiores): ${topo.slice(0, 8).map(g => `${g.rot} ${fmt(g.u)}`).join('; ')}.` +
+    '\nO cartão e a tabela já apareceram. Responda com o total do período (é o que foi DIGITADO no EBM naquele dia, pelo robô ou à mão). Não copie a tabela.' };
 }
 /* ── Resumo antes da visita, o que falta da coleção e preço entre clientes (30/11/2026) ── */
 const semestreDe = dia => { const d = new Date(dia * 86400000), y = d.getUTCFullYear(), s2 = d.getUTCMonth() >= 6;
@@ -5557,7 +5660,28 @@ document.addEventListener('click', async ev => {
   } catch (e) { if (e && e.name !== 'AbortError') window.open(img.currentSrc, '_blank'); }
 });
 
+// As datas de "quanto foi desmembrado …" lidas da frase; null quando a frase não fala de dia (07/12/2026).
+function desmDatasDaFrase(texto) {
+  const h = hojeIso(), hd = diaDe(h), iso = d => new Date(d * 86400000).toISOString().slice(0, 10);
+  const sem = (new Date(h + 'T12:00:00').getDay() + 6) % 7;   // dias desde a segunda
+  const dm = (d, m) => { const y = Number(h.slice(0, 4)), x = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return x > h ? `${y - 1}${x.slice(4)}` : x; };
+  let m;
+  if ((m = /(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\s+(?:a|at[eé])\s+(?:o\s+dia\s+)?(\d{1,2})\/(\d{1,2})/i.exec(texto))) return { de: dm(m[1], m[2]), ate: dm(m[3], m[4]) };
+  if ((m = /\b(?:dia|em|no)\s+(\d{1,2})\/(\d{1,2})\b/i.exec(texto))) { const d = dm(m[1], m[2]); return { de: d, ate: d }; }
+  if (/\bhoje\b/i.test(texto)) return { de: h, ate: h };
+  if (/\banteontem\b/i.test(texto)) return { de: iso(hd - 2), ate: iso(hd - 2) };
+  if (/\bontem\b/i.test(texto)) return { de: iso(hd - 1), ate: iso(hd - 1) };
+  if (/\bsemana\s+passada\b/i.test(texto)) return { de: iso(hd - sem - 7), ate: iso(hd - sem - 1) };
+  if (/\b(n?essa|n?esta)\s+semana\b|\bna\s+semana\b/i.test(texto)) return { de: iso(hd - sem), ate: h };
+  if ((m = /[uú]ltimos?\s+(\d+)\s+dias/i.exec(texto))) { const n = Math.min(31, Number(m[1]) || 7); return { de: iso(hd - n + 1), ate: h }; }
+  if (/\bpor\s+dia\b|\bdia\s+a\s+dia\b|\bcada\s+dia\b|\bpor\s+data\b/i.test(texto)) return { de: iso(hd - 6), ate: h };
+  return null;
+}
 function corrigeFerramenta(texto, r, passo) {
+  // "Quantos pares foram desmembrados hoje / ontem / por dia": a IA dizia que não sabia. Vai direto ao
+  // desmembramento; as datas saem da frase no gancho antes da chamada.
+  if (passo === 1 && /\bdesmembr/i.test(texto) && r.nome !== 'desmembramento' && desmDatasDaFrase(texto))
+    return { ok: true, acao: 'ferramenta', nome: 'desmembramento', args: { produto: r.args && r.args.produto, vendedor: r.args && r.args.vendedor, cliente: r.args && r.args.cliente } };
   { const m = /\btabela\s+(?:de\s+pre[cç]o\s+)?([A-Z]{1,3}\d{3,5})\b/i.exec(texto) || /\b(E\d{4})\b/i.exec(texto);
     if (passo === 1 && m && /\b(dispo|disponi|showroom|estoque|tem\b|cat[aá]logo|produtos?|oportunidad)/i.test(texto) && !/\bpedidos?\b|\bcarteira\b|\bfatur/i.test(texto)
         && ['disponivel', 'consultar', 'catalogo_produtos', 'detalhe_pedido', 'colecao_falta'].includes(r.nome)) {
@@ -5772,6 +5896,11 @@ async function agRodar(texto, aoPasso) {
         if ((r.nome === 'desmembramento' || r.nome === 'resumo_repasses') && r.args && typeof r.args === 'object') {
           const rep = /\brepass/i.test(texto), gtm = /\bgtm\b|\bbols[aã]o|\b1s27\b|\bcole[cç][aã]o/i.test(texto);
           r.args.familia = rep && !gtm ? 'repasse' : gtm && !rep ? 'gtm' : 'ambos';
+        }
+        // Desmembrado num dia: "hoje", "ontem", "nesta semana", "dia 03/12" decidem a data pela FRASE (07/12/2026).
+        if (r.nome === 'desmembramento' && r.args && typeof r.args === 'object') {
+          const dt = desmDatasDaFrase(texto); if (dt) Object.assign(r.args, dt);
+          if (r.args.de && !/\bdesmembr|\bdigitad/i.test(texto)) { delete r.args.de; delete r.args.ate; }
         }
         // "Qual a grade do GCI X" é a grade do pedido; o resumo por grades só quando ele fala "as grades".
         if (r.nome === 'detalhe_pedido' && r.args && r.args.ver === 'grades' && !/\bgrades\b/i.test(texto)) delete r.args.ver;
