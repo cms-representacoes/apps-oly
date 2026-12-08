@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Exemplo • Aviso de versão nova</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<style>
+  /* As mesmas variaveis do admin/index.html, para o aviso nascer com a cara
+     da tela onde vai morar. */
+  :root{
+    --bg:#d9e0ee; --card:#ffffff; --text:#0e1526; --line:#e6e9f3;
+    --brand:#2c39e2; --brand-soft:rgba(44,57,226,.09);
+    --muted:#5c6675; --muted-soft:#eaedf5;
+    --success:#15803d; --success-soft:#e6f6ec;
+    --info:#1d4ed8; --info-soft:#e8effd;
+  }
+  .dark{
+    --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --line:#334155;
+    --brand:#818cf8; --brand-soft:rgba(129,140,248,.15);
+    --muted:#94a3b8; --muted-soft:#1e293b;
+    --success:#4ade80; --success-soft:#14532d;
+    --info:#60a5fa; --info-soft:#1e3a5f;
+  }
+  *{ box-sizing:border-box; }
+  body{ font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+        background:var(--bg); color:var(--text); margin:0; min-height:100vh; }
+  .focus-ring:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+
+  /* ── a caixa do aviso ───────────────────────────────────────────────── */
+  #novoAviso{ position:fixed; inset:0; z-index:200; background:rgba(2,6,23,.45);
+              padding:16px; display:none; }
+  #novoAviso.aberto{ display:block; }
+  #novoAviso .centro{ display:flex; min-height:100%; align-items:center; justify-content:center; }
+  #novoAviso .cx{
+    width:100%; max-width:30rem; border-radius:28px; border:1px solid var(--line);
+    background:var(--card); padding:20px;
+    box-shadow:0 30px 80px rgba(15,23,42,.24);
+    animation:sobe .18s ease-out;
+    /* Em tela baixa (celular deitado) a caixa inteira rola, para o botao de
+       atualizar nunca ficar fora do alcance. */
+    max-height:calc(100vh - 32px); display:flex; flex-direction:column;
+  }
+  @keyframes sobe{ from{ transform:translateY(10px); opacity:0 } to{ transform:none; opacity:1 } }
+  @media (prefers-reduced-motion:reduce){ #novoAviso .cx{ animation:none } }
+
+  .selo{ display:inline-flex; align-items:center; gap:6px; border-radius:999px;
+         padding:4px 10px; font-size:11px; font-weight:800; letter-spacing:.02em;
+         background:var(--brand-soft); color:var(--brand); }
+  .selo-velha{ background:var(--muted-soft); color:var(--muted); }
+
+  /* A lista rola dentro da caixa; o cabecalho e os botoes ficam parados. */
+  #novoLista{ overflow-y:auto; -webkit-overflow-scrolling:touch; margin:0 -4px; padding:0 4px; }
+  #novoLista.dobrada{ max-height:168px; overflow:hidden; position:relative; }
+  #novoLista.dobrada::after{
+    content:''; position:absolute; left:0; right:0; bottom:0; height:52px;
+    background:linear-gradient(to bottom,transparent,var(--card));
+    pointer-events:none;
+  }
+  .ver{ border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .ver:first-child{ border-top:0; padding-top:0; margin-top:0; }
+  .ver h4{ margin:0 0 6px; font-size:12px; font-weight:800; color:var(--muted);
+           text-transform:uppercase; letter-spacing:.04em; }
+  .ver ul{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; }
+  .ver li{ display:flex; gap:8px; font-size:13px; font-weight:600; line-height:1.45; }
+  .ver li i{ color:var(--brand); font-size:11px; margin-top:4px; flex:none; }
+
+  .bt{ border-radius:16px; padding:12px 20px; font-size:14px; font-weight:800;
+       border:1px solid transparent; cursor:pointer; }
+  .bt-fim{ background:var(--brand); color:#fff; }
+  .bt-sec{ background:transparent; color:var(--muted); border-color:var(--line); font-weight:700; }
+  .bt-exp{ width:100%; margin-top:10px; background:var(--muted-soft); color:var(--text);
+           border-radius:14px; padding:10px; font-size:13px; font-weight:800; cursor:pointer;
+           border:1px solid var(--line); }
+
+  /* ── só da página de exemplo ────────────────────────────────────────── */
+  .painel{ max-width:860px; margin:0 auto; padding:28px 20px 60px; }
+  /* A barra fica ACIMA do escurecido do aviso (z 300 contra 200): sem isso,
+     com o aviso aberto nao era possivel trocar entre pouca e muita novidade
+     sem fechar antes - o proprio aviso cobria os botoes. */
+  .barra{ position:sticky; top:0; z-index:300; background:var(--card);
+          border-bottom:1px solid var(--line); padding:12px 20px;
+          box-shadow:0 8px 24px -16px rgba(15,23,42,.35); }
+  .barra-in{ max-width:860px; margin:0 auto; display:flex; flex-wrap:wrap;
+             align-items:center; gap:8px; }
+  .barra .rot{ font-size:12px; font-weight:800; color:var(--muted);
+               text-transform:uppercase; letter-spacing:.04em; margin-right:4px; }
+  .painel h1{ font-size:22px; font-weight:800; margin:0 0 6px; }
+  .painel p{ color:var(--muted); font-weight:600; font-size:14px; margin:0 0 18px; }
+  .controles{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px; }
+  .controles button{ border-radius:999px; border:1px solid var(--line); background:var(--card);
+                     color:var(--text); font-weight:700; font-size:13px; padding:9px 16px; cursor:pointer; }
+  .controles button.on{ background:var(--brand); color:#fff; border-color:transparent; }
+  .nota{ background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px 18px;
+         font-size:13px; font-weight:600; line-height:1.6; color:var(--muted); }
+  .nota b{ color:var(--text); }
+</style>
+</head>
+<body>
+
+<div class="barra">
+  <div class="barra-in controles">
+    <span class="rot">exemplo</span>
+    <button id="btAbrir"><i class="fa-solid fa-play"></i> Abrir o aviso</button>
+    <button id="btCurto">Pouca novidade (1 versão)</button>
+    <button id="btLongo">Muita novidade (3 versões)</button>
+    <button id="btTema"><i class="fa-solid fa-moon"></i> Escuro</button>
+  </div>
+</div>
+
+<div class="painel">
+  <h1>Aviso de versão nova — exemplo</h1>
+  <p>Isto é só um exemplo para você olhar. Nada está ligado no admin ainda.
+     Os botões da barra de cima trocam o que o aviso mostra.</p>
+
+  <div class="nota">
+    <b>Como funcionaria:</b> a tela do admin pergunta de minuto em minuto qual é a versão
+    publicada. Se for diferente da que está aberta, este aviso sobe — sem recarregar nada
+    por conta própria, para não derrubar o que o Chris estiver no meio de fazer.
+    <b>Atualizar agora</b> recarrega na versão nova; <b>Depois</b> fecha e o aviso volta na
+    próxima vez que a versão mudar.
+  </div>
+</div>
+
+<!-- ── o aviso ─────────────────────────────────────────────────────────── -->
+<div id="novoAviso" role="dialog" aria-modal="true" aria-labelledby="novoTit">
+  <div class="centro">
+    <div class="cx">
+      <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px">
+        <div style="width:40px;height:40px;border-radius:999px;flex:none;display:flex;
+                    align-items:center;justify-content:center;
+                    background:var(--brand-soft);color:var(--brand);font-size:16px">
+          <i class="fa-solid fa-arrows-rotate"></i>
+        </div>
+        <div style="min-width:0;flex:1">
+          <div id="novoTit" style="font-size:16px;font-weight:800">Tem uma versão nova do admin</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+            <span class="selo" id="novoSeloNova">nova 2026.12.08-c</span>
+            <span class="selo selo-velha" id="novoSeloVelha">você está na 2026.12.05-a</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="novoLista"></div>
+      <button id="novoExpandir" class="bt-exp focus-ring" hidden></button>
+
+      <div style="display:flex;flex-direction:column-reverse;gap:8px;margin-top:18px"
+           id="novoBotoes">
+        <button id="novoDepois" class="bt bt-sec focus-ring">Depois</button>
+        <button id="novoAtualizar" class="bt bt-fim focus-ring">
+          <i class="fa-solid fa-arrows-rotate"></i> Atualizar agora
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* O que viria do servidor: a versão publicada e o que mudou em cada uma.
+   Aqui está no código só porque é um exemplo. */
+const VERSOES = [
+  { v:'2026.12.08-c', dia:'8 de dezembro', itens:[
+      'Nexo: janela de Notificações com interruptor por aviso',
+      'Repasses: cancelamento de lote registra os pares e zera o saldo',
+      'Clientes sem compra: o vendedor também exporta em PDF e XLSX',
+  ]},
+  { v:'2026.12.07-b', dia:'7 de dezembro', itens:[
+      'Boletos: prazo de banco de 7 dias, recuando no fim de semana',
+      'Pedido em PDF sem depender do EBM, desenhado pela grade',
+      'Cancelamento parcial: a lixeira do item resolve, sem fluxo novo',
+  ]},
+  { v:'2026.12.05-b', dia:'5 de dezembro', itens:[
+      'Aviso de cliente inativo com pedido para faturar, nas duas telas',
+      'Desmembramento: o estado "fora da fila", que volta num clique',
+      'Estoque: o chip roxo filtra os lotes já desmembrados',
+  ]},
+];
+
+const $ = id => document.getElementById(id);
+let DOBRADA = true, QUANTAS = 1;
+
+function desenhar(){
+  const lista = VERSOES.slice(0, QUANTAS);
+  const total = lista.reduce((s,v) => s + v.itens.length, 0);
+  $('novoSeloNova').textContent = 'nova ' + VERSOES[0].v;
+  $('novoSeloVelha').textContent = 'você está na ' + (VERSOES[QUANTAS-1].v);
+  $('novoLista').innerHTML = lista.map(v => `
+    <div class="ver">
+      <h4>${v.v} · ${v.dia}</h4>
+      <ul>${v.itens.map(t => `<li><i class="fa-solid fa-circle"></i><span>${t}</span></li>`).join('')}</ul>
+    </div>`).join('');
+
+  /* O expandir só aparece quando a lista não cabe. Com uma novidade só,
+     um botão "ver tudo" que não revela nada é ruído. */
+  const alto = $('novoLista').scrollHeight > 168;
+  $('novoExpandir').hidden = !alto;
+  DOBRADA = alto;
+  aplicarDobra(total);
+}
+
+function aplicarDobra(total){
+  $('novoLista').classList.toggle('dobrada', DOBRADA);
+  $('novoExpandir').innerHTML = DOBRADA
+    ? `<i class="fa-solid fa-chevron-down"></i> Ver tudo (${total} novidades)`
+    : `<i class="fa-solid fa-chevron-up"></i> Mostrar menos`;
+}
+
+$('novoExpandir').onclick = () => {
+  DOBRADA = !DOBRADA;
+  aplicarDobra(VERSOES.slice(0, QUANTAS).reduce((s,v) => s + v.itens.length, 0));
+};
+$('novoDepois').onclick = () => $('novoAviso').classList.remove('aberto');
+$('novoAtualizar').onclick = () => {
+  $('novoAtualizar').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Atualizando…';
+  setTimeout(() => {
+    $('novoAtualizar').innerHTML = '<i class="fa-solid fa-arrows-rotate"></i> Atualizar agora';
+    $('novoAviso').classList.remove('aberto');
+    alert('No admin, aqui ele recarregaria na versão nova.');
+  }, 900);
+};
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape') $('novoAviso').classList.remove('aberto');
+});
+$('novoAviso').addEventListener('click', e => {
+  if(e.target === $('novoAviso')) $('novoAviso').classList.remove('aberto');
+});
+
+function abrir(){ $('novoAviso').classList.add('aberto'); desenhar(); }
+$('btAbrir').onclick = abrir;
+$('btCurto').onclick = () => { QUANTAS = 1; $('btCurto').classList.add('on');
+  $('btLongo').classList.remove('on'); abrir(); };
+$('btLongo').onclick = () => { QUANTAS = 3; $('btLongo').classList.add('on');
+  $('btCurto').classList.remove('on'); abrir(); };
+$('btTema').onclick = () => {
+  const esc = document.documentElement.classList.toggle('dark');
+  $('btTema').innerHTML = esc
+    ? '<i class="fa-solid fa-sun"></i> Claro' : '<i class="fa-solid fa-moon"></i> Escuro';
+};
+
+QUANTAS = 1; $('btCurto').classList.add('on');
+abrir();
+</script>
+</body>
+</html>
