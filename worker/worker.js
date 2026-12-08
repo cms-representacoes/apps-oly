@@ -1825,7 +1825,7 @@ export default {
           if (!env.SACOLAS) return resp({ success: false, error: "Armazenamento nao configurado." }, 501);
           const lotes = (await env.SACOLAS.get("notif:showroom:lotes", { type: "json" })) || [];
           if (body.action === "getNovidadesShowroom") return resp({ success: true, lotes });
-          if (!env.ADMIN_TOKEN || request.headers.get("X-Admin-Token") !== env.ADMIN_TOKEN) return resp({ success: false, error: "Sem permissao." }, 403);
+          if (!tokenDosAvisos(env, request)) return resp({ success: false, error: "Sem permissao." }, 403);
           if (body.etapa === "ler") return resp({ success: true, snap: (await env.SACOLAS.get("notif:showroom:snap", { type: "json" })) || null });
           if (body.etapa !== "gravar" || !body.snap || typeof body.snap !== "object") return resp({ success: false, error: "etapa invalida" }, 400);
           await env.SACOLAS.put("notif:showroom:snap", JSON.stringify(body.snap));
@@ -1868,7 +1868,7 @@ export default {
           }
           if (body.action === "enviarNotif") {
             // Mandar para outra pessoa só com o token do admin (não vira canal de spam).
-            if (!env.ADMIN_TOKEN || request.headers.get("X-Admin-Token") !== env.ADMIN_TOKEN) return resp({ success: false, error: "Sem permissao." }, 403);
+            if (!tokenDosAvisos(env, request)) return resp({ success: false, error: "Sem permissao." }, 403);
             const para = Array.isArray(body.para) ? body.para : [body.para];
             const r = [];
             for (const c of para) r.push({ codigo: c, ...(await enviarNotif(env, String(c), { titulo: body.titulo, texto: body.texto, url: body.url, tag: body.tag })) });
@@ -5487,6 +5487,14 @@ export default {
     }
   }
 };
+// Senha dos avisos (08/12/2026): o segredo NOTIF_TOKEN do Cloudflare. O ADMIN_TOKEN também
+// vale quando existir; hoje ele não está configurado (o worker roda no "modo legado" para as
+// gravações do admin) e, sem senha nenhuma, aviso para todo mundo nunca sai.
+function tokenDosAvisos(env, request) {
+  const dado = request.headers.get("X-Admin-Token") || "";
+  if (!dado) return false;
+  return [env.NOTIF_TOKEN, env.ADMIN_TOKEN].some(t => t && dado === t);
+}
 // ── notificações (Web Push com VAPID) ─────────────────────────────────────
 // A chave pública vai no Nexo (assistente/index.html, VAPID_PUBLICA) e aqui;
 // a privada é o segredo VAPID_PRIVATE do Cloudflare, em JWK.
