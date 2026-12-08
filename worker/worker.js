@@ -1894,6 +1894,18 @@ export default {
             const sub = body.sub || {};
             if (!sub.endpoint || !/^https:\/\//.test(sub.endpoint)) return resp({ success: false, error: "Inscricao invalida." }, 400);
             subs = subs.filter(x => x.endpoint !== sub.endpoint);
+            // Um aparelho é de um login só (08/12/2026): trocou de usuário no mesmo aparelho, ele sai da lista do anterior.
+            let cur;
+            do {
+              const pg = await env.SACOLAS.list({ prefix: "notif:subs:", cursor: cur });
+              for (const k of pg.keys) {
+                if (k.name === chave) continue;
+                const outros = (await env.SACOLAS.get(k.name, { type: "json" })) || [];
+                const fica = outros.filter(x => x.endpoint !== sub.endpoint);
+                if (fica.length !== outros.length) await env.SACOLAS.put(k.name, JSON.stringify(fica));
+              }
+              cur = pg.list_complete ? null : pg.cursor;
+            } while (cur);
             subs.push({ endpoint: sub.endpoint, em: new Date().toISOString(), nome: String(body.nome || "").slice(0, 60), aparelho: String(body.aparelho || "").slice(0, 120) });
             subs = subs.slice(-10);
             await env.SACOLAS.put(chave, JSON.stringify(subs));

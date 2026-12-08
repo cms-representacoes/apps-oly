@@ -6382,6 +6382,19 @@ async function notifConfig() {
     else if (ev.target.closest('[data-desligar]')) { fechar(); notifDesativar(); }
   });
 }
+// Aparelho inscrito com outro login (trocou de usuário): a inscrição passa para quem está logado agora
+// (08/12/2026). O worker tira o aparelho da lista do login anterior. Sem marca (inscrito antes disto), refaz uma vez.
+async function notifConferirDono() {
+  try {
+    const cod = String(APP.sessao?.codigo || '').trim(); if (!cod) return;
+    let dono = null; try { dono = localStorage.getItem('nexo_notif_dono'); } catch (e) {}
+    if (dono === cod || !(await notifEstado())) return;
+    const reg = await navigator.serviceWorker.getRegistration(NOTIF_SW.scope), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
+    const aparelho = `${ehIphone() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computador'}${instalado() ? ' · app' : ''}`;
+    const r = await chamarWorker('inscreverNotif', { codigo: cod, nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
+    if (r && r.success) localStorage.setItem('nexo_notif_dono', cod);
+  } catch (e) {}
+}
 // O item do menu é fixo: "Notificações" abre as configurações (ligar, desligar e escolher os avisos).
 async function notifPintar() { $('rotNotif').textContent = 'Notificações'; }
 async function notifDesativar() {
@@ -6414,6 +6427,7 @@ async function notifAtivar() {
     const aparelho = `${ehIphone() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computador'}${instalado() ? ' · app' : ''}`;
     const cod = String(APP.sessao.codigo || '');
     let r1 = await chamarWorker('inscreverNotif', { codigo: cod, nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
+    try { localStorage.setItem('nexo_notif_dono', cod); } catch (e) {}
     if (!r1 || !r1.success) throw new Error((r1 && r1.error) || 'o servidor não guardou');
     let r2 = await chamarWorker('testeNotif', { codigo: cod }, 20000);
     // Inscrição velha que o serviço de push já recusa: o teste falha e o servidor a apaga. O celular continua
@@ -6746,6 +6760,7 @@ async function iniciar() {
       addMsg('ia', `<div class="ag-texto">Oi${primeiro ? ', ' + esc(primeiro) : ''}! Em que posso ajudar hoje?</div>`);
     }
     convitesDoApp();
+    notifConferirDono();
   }
   if (BATERIA && APP.veTudo) montarBateria();
   APP.pronto = true;
