@@ -1848,6 +1848,73 @@ export default {
           return resp({ success: true, envio });
         }
 
+        // ── alertas de produto do Nexo (08/12/2026) ─────────────────────
+        // O vendedor espera um produto aparecer no Showroom; a automação do Showroom
+        // (scripts/nexo_alertas.mjs) confere a cada mudança e avisa. Um registro por
+        // vendedor: alerta:prod:<código> = [ { id, art, cor ('' = qualquer cor), nome,
+        // marca, criado, validade, ultimaVez, avisadoEm, pendente } ].
+        //   alertasProduto {op:"listar"|"criar"|"remover"|"manter", codigo, ...}
+        //   alertasProduto {op:"todos"} e {op:"marcar", mudancas} → só a automação (token)
+        if (body.action === "alertasProduto") {
+          const resp = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: corsHeaders });
+          if (!env.SACOLAS) return resp({ success: false, error: "Armazenamento nao configurado." }, 501);
+          const LIMITE = 20, VALIDADE = 60 * 86400000;
+          const hojeIso = () => new Date().toISOString();
+          const vivos = l => (Array.isArray(l) ? l : []).filter(x => x && x.id && Date.parse(x.validade || 0) > Date.now());
+          if (body.op === "todos" || body.op === "marcar") {
+            if (!tokenDosAvisos(env, request)) return resp({ success: false, error: "Sem permissao." }, 403);
+            if (body.op === "todos") {
+              const porVendedor = {}; let cur;
+              do {
+                const pg = await env.SACOLAS.list({ prefix: "alerta:prod:", cursor: cur });
+                for (const k of pg.keys) { const l = vivos(await env.SACOLAS.get(k.name, { type: "json" })); if (l.length) porVendedor[k.name.slice("alerta:prod:".length)] = l; }
+                cur = pg.list_complete ? null : pg.cursor;
+              } while (cur);
+              return resp({ success: true, porVendedor });
+            }
+            // marcar: { "<código>": [ { id, ultimaVez?, avisadoEm?, pendente? } ] } — só esses campos mudam.
+            const mud = body.mudancas && typeof body.mudancas === "object" ? body.mudancas : {};
+            for (const [cod, lista] of Object.entries(mud)) {
+              if (!/^[0-9A-Za-z_-]{1,32}$/.test(cod) || !Array.isArray(lista)) continue;
+              const k = `alerta:prod:${cod}`, atual = vivos(await env.SACOLAS.get(k, { type: "json" }));
+              for (const m of lista) {
+                const a = atual.find(x => x.id === m.id); if (!a) continue;
+                if (m.ultimaVez) a.ultimaVez = String(m.ultimaVez).slice(0, 10);
+                if (m.avisadoEm) { a.avisadoEm = String(m.avisadoEm).slice(0, 30); a.pendente = true; if (m.onde) a.onde = String(m.onde).slice(0, 200); }
+              }
+              await env.SACOLAS.put(k, JSON.stringify(atual));
+            }
+            return resp({ success: true });
+          }
+          const codigo = String(body.codigo || "").trim();
+          if (!/^[0-9A-Za-z_-]{1,32}$/.test(codigo)) return resp({ success: false, error: "Codigo invalido." }, 400);
+          const chave = `alerta:prod:${codigo}`;
+          let lista = vivos(await env.SACOLAS.get(chave, { type: "json" }));
+          const grava = async () => { await env.SACOLAS.put(chave, JSON.stringify(lista)); return resp({ success: true, alertas: lista }); };
+          if (body.op === "listar") return resp({ success: true, alertas: lista });
+          if (body.op === "criar") {
+            const a = body.alerta || {};
+            const art = String(a.art || "").trim().toUpperCase().slice(0, 30), cor = String(a.cor || "").trim().toUpperCase().slice(0, 30);
+            if (!art) return resp({ success: false, error: "Falta o produto." }, 400);
+            const igual = lista.find(x => x.art === art && x.cor === cor);
+            if (igual) { igual.validade = new Date(Date.now() + VALIDADE).toISOString(); return grava(); }
+            if (lista.length >= LIMITE) return resp({ success: false, error: `Limite de ${LIMITE} alertas. Apague um para criar outro.`, limite: true }, 400);
+            lista.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), art, cor,
+              nome: String(a.nome || art).slice(0, 80), marca: String(a.marca || "").slice(0, 10),
+              criado: hojeIso(), validade: new Date(Date.now() + VALIDADE).toISOString(),
+              // Já está no Showroom quando cria: conta como visto hoje, para não avisar o que ele já sabe.
+              ultimaVez: a.jaTem ? hojeIso().slice(0, 10) : "", avisadoEm: "", pendente: false });
+            return grava();
+          }
+          if (body.op === "remover") { lista = lista.filter(x => x.id !== String(body.id || "")); return grava(); }
+          if (body.op === "manter") {
+            const a = lista.find(x => x.id === String(body.id || ""));
+            if (a) { a.pendente = false; a.validade = new Date(Date.now() + VALIDADE).toISOString(); }
+            return grava();
+          }
+          return resp({ success: false, error: "op invalida" }, 400);
+        }
+
         // ── notificações do Nexo no celular (07/12/2026) ───────────────
         // Web Push sem conteúdo: o aviso chega vazio e o service worker do
         // Portal (sw.js) busca o texto aqui, em pegarNotif. Assim não precisa
