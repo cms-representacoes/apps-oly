@@ -6322,9 +6322,19 @@ async function notifAtivar() {
       if (sv) { await chamarWorker('desinscreverNotif', { codigo: String(APP.sessao.codigo || ''), endpoint: sv.endpoint }, 15000).catch(() => {}); await sv.unsubscribe(); }
     } catch (e) {}
     const aparelho = `${ehIphone() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computador'}${instalado() ? ' · app' : ''}`;
-    const r1 = await chamarWorker('inscreverNotif', { codigo: String(APP.sessao.codigo || ''), nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
+    const cod = String(APP.sessao.codigo || '');
+    let r1 = await chamarWorker('inscreverNotif', { codigo: cod, nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
     if (!r1 || !r1.success) throw new Error((r1 && r1.error) || 'o servidor não guardou');
-    const r2 = await chamarWorker('testeNotif', { codigo: String(APP.sessao.codigo || '') }, 20000);
+    let r2 = await chamarWorker('testeNotif', { codigo: cod }, 20000);
+    // Inscrição velha que o serviço de push já recusa: o teste falha e o servidor a apaga. O celular continua
+    // devolvendo a mesma no getSubscription; então ela sai daqui também e entra uma nova (08/12/2026).
+    if (!(r2 && r2.enviados)) {
+      try { await sub.unsubscribe(); } catch (e) {}
+      const nova = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLICA) });
+      r1 = await chamarWorker('inscreverNotif', { codigo: cod, nome: APP.sessao.nome || '', aparelho, sub: nova.toJSON() }, 15000);
+      if (!r1 || !r1.success) throw new Error((r1 && r1.error) || 'o servidor não guardou');
+      r2 = await chamarWorker('testeNotif', { codigo: cod }, 20000);
+    }
     notifPintar();
     if (r2 && r2.enviados) addMsg('ia', `<div class="ag-texto">Notificações ligadas neste aparelho. Mandei um aviso de teste: ele deve aparecer em alguns segundos. ${r1.aparelhos > 1 ? `Você tem ${r1.aparelhos} aparelhos com aviso ligado.` : ''}</div>`);
     else addMsg('ia', `<div class="ag-texto">Notificações ligadas neste aparelho, mas o aviso de teste não saiu agora${r2 && r2.erro ? ` (${esc(r2.erro)})` : ''}.</div>`);
