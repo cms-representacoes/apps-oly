@@ -195,8 +195,47 @@ button{font:inherit}
 .mt-topo .tit b{display:inline;font-size:11px;font-weight:800;text-transform:uppercase;
   letter-spacing:.09em;line-height:1.1}
 .mt-topo .tit .upd{margin-top:0}
-.mt-topo .busca{flex:none}
+/* a busca empurra a si mesma e os tres pontinhos para a direita: entre o
+   nome e eles fica o vazio, que e o que deixa a linha respirar */
+.mt-topo .busca{flex:none;margin-left:auto}
 .mt-topo .busca.aberta{flex:1 1 240px;min-width:160px}
+
+/* ── os tres pontinhos ───────────────────────────────────────────────
+   Decidido em 08/12/2026. A linha de cima vivia cheia de pilulas que
+   mudam de um dia para o outro - Metas, Campanhas, Reativar, Forecast,
+   Novos - e empurravam o que ele usa sempre. Agora ela tem so o nome e
+   a busca; o resto mora dentro desta lista e a barra nao muda mais de
+   cara. O botao fica no FIM da linha porque e onde todo aplicativo poe
+   o menu de sobra: o dedo ja vai ali sem procurar.
+   O pontinho no canto do botao e o que impede a armadilha de esconder
+   filtro ligado: com Forecast ou Novos ligados, a vitrine mostra so uma
+   parte e nada na tela diria por que. */
+.kebab{position:relative;flex:none;width:32px;height:32px;display:flex;
+  align-items:center;justify-content:center;padding:0;cursor:pointer;
+  border:1px solid var(--linha-forte);border-radius:999px;
+  background:var(--carta);color:var(--fraco)}
+.kebab:hover{color:var(--tinta);border-color:var(--marca)}
+.kebab[hidden]{display:none}
+.kebab:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
+.kebab .ponto{position:absolute;top:3px;right:4px;width:8px;height:8px;
+  border-radius:999px;background:var(--marca);border:1.5px solid var(--carta)}
+.kebab:not(.ativo) .ponto{display:none}
+
+.mnu{position:absolute;right:13px;top:calc(100% + 7px);z-index:40;
+  display:flex;flex-direction:column;gap:7px;padding:9px;
+  min-width:224px;max-width:min(320px,calc(100vw - 26px));
+  background:var(--carta);border:1px solid var(--linha);border-radius:16px;
+  box-shadow:0 18px 44px rgba(0,0,0,.22)}
+.mnu[hidden]{display:none}
+/* dentro da lista as pilulas viram linhas: largura inteira, texto a
+   esquerda e o numero encostado na borda */
+.mnu .mt-tit,.mnu .cmp-bt,.mnu .chip-at{display:flex;width:100%;
+  justify-content:flex-start;border-radius:12px;padding:9px 12px;
+  font-size:11.5px}
+.mnu .chips-dir{display:flex;flex-direction:column;gap:7px;margin:0;width:100%}
+.mnu .chips-dir[hidden]{display:none}
+.mnu .n,.mnu .seta{margin-left:auto}
+@media(min-width:700px){ .mnu{right:18px} }
 
 .linha2{display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;
   margin-left:auto;overflow-x:auto;scrollbar-width:none;padding:1px 0}
@@ -1217,7 +1256,7 @@ body.ped-marcado .ped-lista{padding-bottom:84px}
 .mt:not(.fechada),
 .mt.fechada:has(#cmpPainel:not([hidden])),
 .mt.fechada:has(#rtFaixa:not([hidden])){ position:static; }
-.mt-in{max-width:1180px;margin:0 auto;padding:0 13px}
+.mt-in{max-width:1180px;margin:0 auto;padding:0 13px;position:relative}
 @media(min-width:700px){ .mt-in{padding:0 18px} }
 .mt-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0 0}
 .mt.fechada .mt-topo{padding:10px 0}
@@ -2832,7 +2871,19 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
       <!-- o que o vendedor não pode deixar passar, no fim da linha: o lote
            que é dele, o que paga prêmio e o que acabou de entrar -->
       <div class="chips-dir" id="chipsDir"></div>
+      <!-- o menu de sobra. O JS traz para dentro dele tudo o que nao
+           seja o nome e a busca -->
+      <button type="button" class="kebab" id="kebab" hidden
+              aria-expanded="false" aria-haspopup="true"
+              aria-label="Mais" title="Mais">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"
+             aria-hidden="true"><circle cx="12" cy="5" r="2"/>
+          <circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+        <span class="ponto" aria-hidden="true"></span></button>
     </div>
+    <!-- fora da linha: no celular ela rola de lado e cortaria a lista -->
+    <div class="mnu" id="mnuTopo" hidden role="menu"
+         aria-label="Mais opções"></div>
     <!-- fora da linha de propósito: a barra recolhida esconde o resto dela,
          e este painel tem vida própria -->
     <div class="cmp-painel" id="cmpPainel" hidden></div>
@@ -11727,6 +11778,71 @@ function poeChips(){
   barra.hidden = false;
 }
 poeChips();
+
+/* ── os tres pontinhos ────────────────────────────────────────────────
+   Os botoes NAO sao refeitos aqui: os mesmos nos mudam de lugar. Quem
+   escreve neles continua escrevendo (carregarReativar, pintarAtalho-
+   Novidades, as campanhas), e o estado ligado/desligado atravessa a
+   mudanca inteira. */
+const MNU_ITENS = ['mtToggle', 'chipCamp', 'chipReat', 'chipsDir'];
+
+function montarMenuTopo(){
+  const linha = document.querySelector('.mt-topo');
+  const mnu = $('mnuTopo'), bt = $('kebab');
+  if(!linha || !mnu || !bt) return;
+  for(const id of MNU_ITENS){
+    const el = $(id);
+    if(el && el.parentElement !== mnu) mnu.append(el);
+  }
+  // sempre o ultimo da linha, depois da busca
+  if(linha.lastElementChild !== bt) linha.append(bt);
+
+  bt.addEventListener('click', e => { e.stopPropagation(); porMenu(mnu.hidden); });
+  // escolheu alguma coisa: a lista sai da frente para ele ver o efeito
+  mnu.addEventListener('click', e => {
+    if(e.target.closest('button')) porMenu(false);
+  });
+  document.addEventListener('click', e => {
+    if(!mnu.hidden && !mnu.contains(e.target) && !bt.contains(e.target)) porMenu(false);
+  });
+  addEventListener('keydown', e => {
+    if(e.key === 'Escape' && !mnu.hidden){ porMenu(false); bt.focus(); }
+  });
+  // o conteudo da lista muda sozinho: o Reativar chega depois, os
+  // atalhos sao reescritos a cada filtro
+  new MutationObserver(arrumarKebab).observe(mnu, {
+    subtree:true, childList:true, attributes:true,
+    attributeFilter:['hidden', 'class'] });
+  arrumarKebab();
+}
+
+function porMenu(abrir){
+  const mnu = $('mnuTopo'), bt = $('kebab');
+  if(!mnu || !bt) return;
+  /* Sai cedo quando nada muda. Sem esta linha a tela congelava: escrever
+     o mesmo hidden de novo conta como mudanca para o vigia, que chamava
+     arrumarKebab, que chamava porMenu outra vez - volta sem fim. Dava
+     para o vendedor que nao tem meta, campanha, reativacao nem atalho:
+     a lista ficava vazia e a pagina travava. (08/12/2026) */
+  if(mnu.hidden === !abrir) return;
+  mnu.hidden = !abrir;
+  bt.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+}
+
+/* O botao so existe quando ha o que mostrar, e avisa com um ponto
+   quando algum filtro de dentro esta ligado. */
+function arrumarKebab(){
+  const mnu = $('mnuTopo'), bt = $('kebab');
+  if(!mnu || !bt) return;
+  const vale = e => !e.hidden
+    && (!e.classList.contains('chips-dir') || e.children.length);
+  const tem = [...mnu.children].some(vale);
+  bt.hidden = !tem;
+  if(!tem) porMenu(false);
+  bt.classList.toggle('ativo', !!mnu.querySelector('.on'));
+}
+
+montarMenuTopo();
 
 arrumarTopo();
 _mqEstreito.addEventListener('change', arrumarTopo);
