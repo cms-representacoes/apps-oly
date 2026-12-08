@@ -43,7 +43,14 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const abertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const nexo = abertas.find(c => c.frameType !== 'nested' && (c.url.includes('/apps-oly-v2/nexo/') || c.url.includes('/assistente/')));
-    if (nexo) { await nexo.focus(); return; }
+    // O aviso pode trazer uma pergunta (?pergunta=…): com o Nexo já aberto, ela vai por mensagem para a
+    // tela do Nexo (que, no app, roda dentro da porta); fechado, ele abre já com ela no endereço (08/12/2026).
+    const pergunta = new URL(alvo).searchParams.get('pergunta');
+    if (nexo) {
+      await nexo.focus();
+      if (pergunta) { const tela = abertas.find(c => c.url.includes('/assistente/')); if (tela) tela.postMessage({ tipo: 'pergunta', texto: pergunta }); }
+      return;
+    }
     await self.clients.openWindow(alvo);
   })());
 });

@@ -1,0 +1,45 @@
+# Aviso do Nexo "entrou no Showroom" (08/12/2026).
+# Roda quando a DISPO, as disponibilidades ou o que o painel esconde mudam.
+# Espera 5 minutos: se chegar outra gravação nesse meio tempo (a importação grava
+# em partes), esta rodada é cancelada e a nova recomeça a espera. Assim sai UM aviso
+# por importação. Quem decide o que é novidade é scripts/nexo_showroom.mjs.
+name: Nexo - aviso do Showroom
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/dispo.json
+      - data/disponibilidades.json
+      - data/ocultos.json
+      - data/ocultos_disponibilidades.json
+      - data/exclusivos.json
+      - data/rateio.json
+  workflow_dispatch:
+
+concurrency:
+  group: nexo-showroom
+  cancel-in-progress: true
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Espera a importação terminar
+        run: sleep 300
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout: |
+            data
+            js
+            scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compara e avisa
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: node scripts/nexo_showroom.mjs

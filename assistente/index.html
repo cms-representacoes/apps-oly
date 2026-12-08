@@ -1913,6 +1913,7 @@ function agSistema(ctx) {
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
+    '- novidades_showroom: o que ENTROU de novo no Showroom (lote novo de repasse, produto novo no estoque e nas oportunidades), com o saldo de agora. Use para "o que entrou no Showroom", "o que chegou de novo", "novidades da dispo", "o que entrou essa semana". É o que o aviso (notificação) do Nexo avisou. args: {"dias": número (opcional; sem ele, a última leva de novidades; "hoje" = 1, "essa semana" = 7)}.',
     '- ebm_disponivel: confere o produto AO VIVO no EBM da Vulcabras, na tela de digitação de pedido: o Disponível por tamanho (estoque pronto) e a Meta Prod. (produção, pares sem grade), em várias datas de faturamento. Use quando ele pedir para olhar, conferir ou confirmar no EBM ("confere no EBM se tem Marte", "no EBM aparece?", "tem meta produtiva?"), ou quando disser que o Showroom mostra saldo mas no EBM não acha. args: {"produto","cor"}. Aparece um cartão com as cores, e só o toque dele faz a pesquisa: você nunca diz número nem que já pesquisou.',
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
     '- resumo_repasses: totais e rankings do que foi repassado: "total repassado pelo Jorge nos últimos 7 dias", "quem mais repassou no mês", "produto mais repassado", "saldo de repasse", "lotes sem pedido", "o que foi cancelado", "como está a campanha de incentivo". "Carta campanha" ou "carta" NÃO é daqui: é a meta (use metas). args: {"familia":"repasse|gtm|ambos" (Repasses e GTM - 1S27 são abas diferentes; "quanto o Jorge pediu de GTM/do bolsão" = gtm),"periodo":"hoje|ontem|7d|15d|30d|tudo" (qualquer número de dias, como 10d), "de","ate":"AAAA-MM-DD","vendedor","produto","cliente","ver":"vendedores|produtos|clientes|saldo|prazo|saidas|campanha"}. Sem período citado, deixe de fora e diga que olhou desde o primeiro pedido. "ver" escolhe a tabela. Cite só o que ele perguntou, em poucas frases.',
@@ -2346,6 +2347,7 @@ const FERRAMENTAS = {
   sem_grade: a => agSemGrade(a),
   resumo_cliente: a => agResumoCliente(a),
   desmembramento: a => agDesmembramento(a),
+  novidades_showroom: a => agNovidadesShowroom(a),
   colecao_falta: a => agColecaoFalta(a),
   preco_comparado: a => agPrecoComparado(a),
   link_cliente: a => agLinkCliente(a),
@@ -2357,7 +2359,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -2446,6 +2448,48 @@ async function agOportunidades(a) {
   return { res, texto: `Oportunidades no Showroom${quem ? ' (' + quem + ')' : ''}: ${ops.length} produto(s)/cor(es); estoque ${fmt(tot)} pares${totP ? `, produção ${fmt(totP)} pares` : ''}. São produtos fora de linha (no Showroom a aba se chama Oportunidades; NUNCA diga "fora de linha" como defeito, diga oportunidade).\n` +
     rows.slice(0, 15).map(r => `${r[0]} ${r[1]}: ${r[2]} ${fmt(r[3])} pares, ${r[4]}${r[5] ? ', campanha ' + r[5] : ''}${r[6] ? ', PDV ' + r[6] : ''}`).join('\n') +
     '\nO pedido de oportunidade sai como estoque ou produção (planilha do EBM), não como repasse. A lista já apareceu (tocando na linha, a foto e a grade); destaque os maiores e não copie a lista.' };
+}
+/* ── O que entrou no Showroom (08/12/2026) ──────────────────────────────────────────────
+   O aviso "Entrou no Showroom" sai da automação do GitHub (scripts/nexo_showroom.mjs), que guarda
+   no worker cada leva de novidades. Aqui o Nexo mostra a leva (ou as levas do período) com o saldo
+   de AGORA do Showroom: o aviso é de quando entrou, e até o vendedor tocar alguém pode ter pedido. */
+async function agNovidadesShowroom(a) {
+  let lotes = [];
+  try { const r = await chamarWorker('getNovidadesShowroom', {}, 15000); lotes = (r && r.lotes) || []; } catch (e) { return { erro: 'Não consegui ler as novidades agora: ' + (e.message || e) }; }
+  if (!lotes.length) return { texto: 'Ainda não há registro de novidades no Showroom (o aviso começou em 08/12/2026). Diga isso e ofereça procurar um produto.' };
+  const dias = Math.min(15, Math.max(0, Number(a.dias) || 0));
+  const corte = dias ? Date.now() - dias * 86400000 : 0;
+  const usar = dias ? lotes.filter(l => Date.parse(l.em) >= corte) : lotes.slice(-1);
+  if (!usar.length) return { texto: `Nada entrou no Showroom nos últimos ${dias} dia(s). A última novidade foi em ${new Date(lotes[lotes.length - 1].em).toLocaleDateString('pt-BR')}. Diga isso.` };
+  let L = []; try { L = await baseDisponivel(); } catch (e) {}
+  const porK = new Map(L.map(o => [o.k, o]));
+  const rows = [], vistos = new Set();
+  for (const lt of usar) for (const it of lt.itens || []) {
+    const chave = `${it.aba}|${it.num || it.k}`; if (vistos.has(chave)) continue; vistos.add(chave);
+    const o = porK.get(it.k), quando = new Date(lt.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const pdv = o && o.pdv ? detMoeda(o.pdv) : '';
+    if (it.aba === 'repasse') {
+      const l = o && o.repasse && o.repasse.lotes.find(x => String(x.num) === String(it.num));
+      rows.push([it.nome, it.cor, 'Repasse', l ? l.saldo : 0, l ? `entrega ${l.data}` : 'já não está no Showroom', `entrou ${quando}${it.num ? ' · lote ' + it.num : ''}`, pdv, it.artigo, l ? gradeTexto(l.grade) : '']);
+    } else {
+      const op = it.aba === 'oportunidade', p = o && o.pronta;
+      rows.push([it.nome, it.cor, op ? 'Oportunidades' : 'Estoque', p ? p.total : (o && o.meta ? o.meta.quinzenas.reduce((n, q) => n + q.v, 0) : 0),
+        p ? 'pronta entrega' : o && o.meta ? 'produção' : 'já não está no Showroom', `entrou ${quando}`, pdv, it.artigo, p ? gradeTexto(p.grade) : '']);
+    }
+  }
+  const ordem = { Repasse: 0, Estoque: 1, Oportunidades: 2 };
+  rows.sort((x, y) => ordem[x[2]] - ordem[y[2]] || y[3] - x[3]);
+  const periodo = dias ? `últimos ${dias} dia(s)` : `entrou em ${new Date(usar[0].em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`;
+  const res = { entendi: ['<b>Novidades no Showroom</b>', esc(periodo)],
+    cols: ['Produto', 'Cor', 'Aba', 'Pares agora', 'Quando', 'Entrou', 'PDV', 'Referência', 'Grade'], num: [3], data: [], totais: null, resumo: '',
+    rows, oculta: [5, 6, 7, 8], detalhe: () => '',
+    detalheHtml: r => `<div class="det-com-foto"><div class="det-dados">${fichaHtml([['Referência', esc(r[7])], ['Entrou', esc(r[5])], ['PDV', esc(r[6])], ['Aba', esc(r[2] + ' · ' + r[4])]])}` +
+      `${r[8] ? gradeTabela(gradeDoTexto(r[8])) : '<div class="pr-sub">Sem grade agora.</div>'}</div><div class="det-lado"><div class="det-foto" data-foto-art="${esc(r[7])}" data-foto-cor="${esc(r[1])}"></div><div class="det-pdv"></div></div></div>` };
+  const prods = new Set(rows.map(r => r[0])), saiu = rows.filter(r => !r[3]).length;
+  const porAba = ['Repasse', 'Estoque', 'Oportunidades'].map(ab => { const x = rows.filter(r => r[2] === ab); return x.length ? `${ab}: ${x.length} cor(es), ${fmt(x.reduce((n, r) => n + r[3], 0))} pares agora` : ''; }).filter(Boolean).join('; ');
+  return { res, texto: `Novidades no Showroom (${periodo}): ${prods.size} produto(s). ${porAba}.` + (saiu ? ` ${saiu} já não têm saldo (alguém pediu antes).` : '') + '\n' +
+    rows.slice(0, 12).map(r => `${r[0]} ${r[1]}: ${r[2]} ${fmt(r[3])} pares, ${r[4]}${r[6] ? ', PDV ' + r[6] : ''}`).join('\n') +
+    '\nA lista já apareceu (tocando na linha, a foto e a grade). Diga o que entrou por aba, destaque os maiores e não copie a lista. Oportunidades é "oportunidade", nunca "fora de linha".' };
 }
 /* ── Dispo por tabela de preço (07/12/2026): "o que tem na dispo com a tabela E4880" ─────────────────
    A tabela (E4880, E4867, E4807…) vem em cada produto do Showroom (campanhas da disponibilidade). Filtra
@@ -5680,6 +5724,12 @@ function desmDatasDaFrase(texto) {
   return null;
 }
 function corrigeFerramenta(texto, r, passo) {
+  // "O que entrou no Showroom": é a leva de novidades (a mesma do aviso), não a busca de um produto (08/12/2026).
+  if (passo === 1 && /\b(entr(ou|aram)|cheg(ou|aram)|novidades?|novos?|novas?)\b/i.test(texto) && /\b(showroom|dispo|disponi\w*|vitrine)\b/i.test(texto)
+      && !/\bpedidos?\b|\bcarteira\b|\bfatur/i.test(texto) && r.nome !== 'novidades_showroom') {
+    const d = /\bhoje\b/i.test(texto) ? 1 : /\bontem\b/i.test(texto) ? 2 : /\bsemana\b/i.test(texto) ? 7 : Number((/[uú]ltimos?\s+(\d+)\s+dias/i.exec(texto) || [])[1]) || undefined;
+    return { ok: true, acao: 'ferramenta', nome: 'novidades_showroom', args: { dias: d } };
+  }
   // "Quantos pares foram desmembrados hoje / ontem / por dia": a IA dizia que não sabia. Vai direto ao
   // desmembramento; as datas saem da frase no gancho antes da chamada.
   if (passo === 1 && /\bdesmembr/i.test(texto) && r.nome !== 'desmembramento' && desmDatasDaFrase(texto))
@@ -6450,7 +6500,19 @@ async function iniciar() {
     }
   }
   if (BATERIA && APP.veTudo) montarBateria();
+  APP.pronto = true;
+  // Tocar no aviso abre o Nexo com a pergunta pronta (08/12/2026). Só as perguntas dos avisos: um link
+  // qualquer não faz o Nexo perguntar o que quiser.
+  const q = new URLSearchParams(location.search).get('pergunta');
+  if (AGENTE && q) { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]pergunta=[^&]*/, '').replace(/^&/, '?')); perguntaDoAviso(q); }
 }
+const PERGUNTAS_DO_AVISO = [/^o que entrou no showroom\??$/i];
+function perguntaDoAviso(q) {
+  q = String(q || '').trim();
+  if (!APP.pronto || !AGENTE || !PERGUNTAS_DO_AVISO.some(rx => rx.test(q))) return;
+  perguntarAgente(q);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.tipo === 'pergunta') perguntaDoAviso(ev.data.texto); });
 
 // Campo vazio mostra o microfone no lugar do enviar, como no WhatsApp.
 const ajustaBotoes = () => $('form').classList.toggle('vazio', !!VOZ && !$('pergunta').value.trim());

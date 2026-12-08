@@ -1812,6 +1812,42 @@ export default {
             { status: 200, headers: corsHeaders });
         }
 
+        // ── aviso "entrou no Showroom" (08/12/2026) ─────────────────────
+        // Quem calcula é a automação do GitHub (.github/workflows/nexo-showroom.yml,
+        // scripts/nexo_showroom.mjs), com o mesmo js/disponivel.js da tela. Aqui só
+        // fica a "foto" anterior (o que já tinha), as últimas novidades (o Nexo
+        // mostra ao tocar no aviso) e o envio para todo aparelho inscrito.
+        //   notifShowroom {etapa:"ler"}                         → { snap }
+        //   notifShowroom {etapa:"gravar", snap, lote?, msg?}   → grava e avisa todos
+        //   getNovidadesShowroom                                → { lotes } (público)
+        if (body.action === "notifShowroom" || body.action === "getNovidadesShowroom") {
+          const resp = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: corsHeaders });
+          if (!env.SACOLAS) return resp({ success: false, error: "Armazenamento nao configurado." }, 501);
+          const lotes = (await env.SACOLAS.get("notif:showroom:lotes", { type: "json" })) || [];
+          if (body.action === "getNovidadesShowroom") return resp({ success: true, lotes });
+          if (!env.ADMIN_TOKEN || request.headers.get("X-Admin-Token") !== env.ADMIN_TOKEN) return resp({ success: false, error: "Sem permissao." }, 403);
+          if (body.etapa === "ler") return resp({ success: true, snap: (await env.SACOLAS.get("notif:showroom:snap", { type: "json" })) || null });
+          if (body.etapa !== "gravar" || !body.snap || typeof body.snap !== "object") return resp({ success: false, error: "etapa invalida" }, 400);
+          await env.SACOLAS.put("notif:showroom:snap", JSON.stringify(body.snap));
+          let envio = null;
+          if (body.lote && Array.isArray(body.lote.itens) && body.lote.itens.length) {
+            lotes.push({ em: new Date().toISOString(), itens: body.lote.itens.slice(0, 400) });
+            await env.SACOLAS.put("notif:showroom:lotes", JSON.stringify(lotes.slice(-15)));
+          }
+          if (body.msg && body.msg.titulo) {
+            // Todo mundo que ligou as notificações no Nexo.
+            const codigos = []; let cursor;
+            do {
+              const pg = await env.SACOLAS.list({ prefix: "notif:subs:", cursor });
+              for (const k of pg.keys) codigos.push(k.name.slice("notif:subs:".length));
+              cursor = pg.list_complete ? null : pg.cursor;
+            } while (cursor);
+            envio = [];
+            for (const c of codigos) envio.push({ codigo: c, ...(await enviarNotif(env, c, body.msg)) });
+          }
+          return resp({ success: true, envio });
+        }
+
         // ── notificações do Nexo no celular (07/12/2026) ───────────────
         // Web Push sem conteúdo: o aviso chega vazio e o service worker do
         // Portal (sw.js) busca o texto aqui, em pegarNotif. Assim não precisa
