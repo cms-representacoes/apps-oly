@@ -1532,6 +1532,15 @@ export default {
           if (desm && typeof desm === 'object') {
             const desmLimpo = {};
             for (const [chave, lojas] of Object.entries(desm)) {
+              /* Nem toda chave do arquivo é um lote: `atualizadoEm` é o
+                 carimbo da última marcação (08/12/2026). Sem este teste
+                 ele virava um objeto com as letras da data, uma por
+                 chave, e a hora se perdia. O que não é lote passa
+                 inteiro, do jeito que estava. */
+              if (!lojas || typeof lojas !== "object") {
+                desmLimpo[chave] = lojas;
+                continue;
+              }
               const lojasFiltradas = {};
               for (const [lineKey, status] of Object.entries(lojas || {})) {
                 // lineKey formato: "orderId||gci||cor" — remove se contém o id excluído

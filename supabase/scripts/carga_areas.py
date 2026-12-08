@@ -148,7 +148,11 @@ def repasse():
     desejos = []
     for arq in sorted((DATA / "desejos").glob("*.json")):
         desejos += [{"preposto": arq.stem, "item": i} for i in dict.fromkeys(ler(arq))]
-    desm = [{"chave": k, "dados": v} for k, v in ler(DATA / "desmembramentos.json").items()]
+    # So os lotes: o arquivo tambem guarda `atualizadoEm`, o carimbo da
+    # ultima marcacao (08/12/2026), que nao e lote nenhum.
+    desm = [{"chave": k, "dados": v}
+            for k, v in ler(DATA / "desmembramentos.json").items()
+            if isinstance(v, dict)]
 
     return bloco(
         ["repasse.pedido_eventos", "repasse.pedido_itens", "repasse.pedidos", "repasse.campanhas",
