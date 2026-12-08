@@ -411,7 +411,7 @@
     $('scpQf').textContent = nf(feitosTodos);
     $('scpQt').textContent = nf(todos.length);
     $('scpPInat').hidden = !S.o.souCms;
-    $('scpExp').hidden = !S.o.souCms;
+    $('scpExp').hidden = false;   // todos exportam o que estão vendo
     $('scpQi').textContent = nf(todos.filter(c => c.ebm === 'inativo').length);
   }
 
@@ -732,10 +732,12 @@
     const d = new Date(iso);
     return diaMes(d) + '/' + d.getFullYear() + ' ' + dd(d.getHours()) + ':' + dd(d.getMinutes());
   };
+  // o vendedor exporta só os clientes dele: o arquivo leva o nome dele
+  const euVendedor = () => nomeCurto((S.lote.vendedores || {})[S.o.meuCodigo] || quemSou() || 'vendedor');
   function descreverFiltros(){
     const vs = S.lote.vendedores || {};
-    const f = [S.vend ? nomeCurto(vs[S.vend] || S.vend) : 'Todos os vendedores'];
-    f.push({ feito:'Respondidos', pend:'Aguardando', todos:'Todos', inat:'Só inativos' }[S.filtro] || S.filtro);
+    const f = [!S.o.souCms ? euVendedor() : S.vend ? nomeCurto(vs[S.vend] || S.vend) : 'Todos os vendedores'];
+    f.push({ feito:'Respondidos', pend:S.o.souCms ? 'Aguardando' : 'Para responder', todos:'Todos', inat:'Só inativos' }[S.filtro] || S.filtro);
     if(S.motivo) f.push('Motivo: ' + motivo(S.motivo).rotulo);
     if(S.busca) f.push('Busca: “' + $('scpBusca').value.trim() + '”');
     return f.join(' · ');
@@ -748,7 +750,8 @@
         'Vendedor': nomeCurto(vs[c.v] || c.v), 'Cód. vendedor': c.v,
         'Cliente': c.f, 'Razão social': c.r || c.f, 'Cód. líder': c.l, 'Marca': c.m === 'UA' ? 'UA' : 'OLY',
         'Cidade/UF': c.c, 'Situação': c.fx === '12+' ? 'Sem compra há +12 meses' : 'Sem compra no semestre',
-        'Status EBM': { ativo:'Ativo', inativo:'Inativo', fora:'Fora do cadastro' }[c.ebm] || '',
+        // o status do cadastro no EBM é informação da casa: só CMS e DEV
+        ...(S.o.souCms ? { 'Status EBM': { ativo:'Ativo', inativo:'Inativo', fora:'Fora do cadastro' }[c.ebm] || '' } : {}),
       };
       sems.forEach((x, i) => { o['Pares ' + x] = Number((c.p || [])[i] || 0); });
       Object.assign(o, {
@@ -773,7 +776,7 @@
   function nomeArquivo(ext){
     const vs = S.lote.vendedores || {};
     const partes = ['clientes-sem-compra', S.lote.id || S.lote.periodo,
-      S.vend ? primeiro(vs[S.vend] || S.vend) : 'todos', { feito:'respondidos', pend:'aguardando', todos:'geral', inat:'inativos' }[S.filtro]];
+      !S.o.souCms ? primeiro(vs[S.o.meuCodigo] || quemSou() || 'vendedor') : S.vend ? primeiro(vs[S.vend] || S.vend) : 'todos', { feito:'respondidos', pend:'aguardando', todos:'geral', inat:'inativos' }[S.filtro]];
     if(S.motivo) partes.push(S.motivo);
     const d = new Date();
     partes.push(d.getFullYear() + '-' + dd(d.getMonth() + 1) + '-' + dd(d.getDate()));
@@ -842,11 +845,12 @@
       x += doc.getTextWidth(t) + 10;
     }
     const sems = S.lote.semestres || [];
-    const head = [['Cliente', 'Vendedor', 'Marca', 'Cidade/UF', 'Situação', 'EBM', ...sems, 'Motivo', 'Observação', 'Respondido em']];
+    const ebm = S.o.souCms ? 1 : 0;   // coluna EBM só para CMS e DEV
+    const head = [['Cliente', 'Vendedor', 'Marca', 'Cidade/UF', 'Situação', ...(ebm ? ['EBM'] : []), ...sems, 'Motivo', 'Observação', 'Respondido em']];
     const body = linhas.map(l => [l['Cliente'] + '\ncód. ' + l['Cód. líder'], l['Vendedor'], l['Marca'], l['Cidade/UF'],
-      l['Situação'].replace('Sem compra ', ''), l['Status EBM'], ...sems.map(s => l['Pares ' + s]),
+      l['Situação'].replace('Sem compra ', ''), ...(ebm ? [l['Status EBM']] : []), ...sems.map(s => l['Pares ' + s]),
       l['Respondido'] === 'Sim' ? l['Motivo'] : 'Aguardando', l['Observação'], l['Respondido em']]);
-    const iMot = 6 + sems.length;
+    const iMot = 5 + ebm + sems.length;
     const chaveDe = Object.fromEntries((S.lote.motivos || []).map(m => [m.rotulo, m.chave]));
     doc.autoTable({ head, body, startY:30, margin:{ left:12, right:12 }, theme:'grid',
       styles:{ fontSize:7.6, cellPadding:1.6, textColor:[30, 35, 45], lineColor:[226, 229, 235], lineWidth:.15, valign:'middle' },
@@ -869,7 +873,7 @@
 
   let _exportando = false;
   async function exportar(tipo, bt){
-    if(!S.o.souCms || _exportando) return;
+    if(_exportando) return;
     const linhas = linhasExport();
     if(!linhas.length){ toast('Nada para exportar com estes filtros.'); return; }
     _exportando = true;
