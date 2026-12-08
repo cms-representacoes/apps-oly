@@ -6157,10 +6157,16 @@ function avisoModal(titulo, texto) {
   d.addEventListener('click', ev => { if (ev.target === d || ev.target.closest('[data-ok]')) d.remove(); });
   document.body.appendChild(d);
 }
+// O carteiro dos avisos é o da porta do Nexo (08/12/2026): inscrito no sw.js do Portal, o Android entregava o aviso
+// como sendo do app do Portal (nome e ícone da CMS) e, com as notificações do Portal bloqueadas, cancelava a
+// inscrição. No ambiente de teste (localhost) a porta não existe: fica o do Portal.
+const NOTIF_SW = location.hostname.endsWith('github.io') ? { url: '/apps-oly-v2/nexo/sw.js', scope: '/apps-oly-v2/nexo/' } : { url: '../sw.js', scope: '../' };
+const swAtivo = reg => reg.active ? Promise.resolve() : new Promise(ok => { const w = reg.installing || reg.waiting; if (!w) return ok();
+  w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') ok(); }); setTimeout(ok, 15000); });
 async function notifEstado() {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return false;
-    const reg = await navigator.serviceWorker.getRegistration('../');
+    const reg = await navigator.serviceWorker.getRegistration(NOTIF_SW.scope);
     return !!(reg && await reg.pushManager.getSubscription());
   } catch (e) { return false; }
 }
@@ -6173,9 +6179,14 @@ async function notifAtivar() {
   try {
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (perm !== 'granted') return avisoModal('Notificações bloqueadas', 'O aparelho não deu permissão. Para liberar: nas configurações do navegador (ou do app Portal), procure Notificações e permita para este site. Depois toque em "Ativar notificações" de novo.');
-    const reg = await navigator.serviceWorker.register('../sw.js', { scope: '../' });
-    await navigator.serviceWorker.ready;
+    const reg = await navigator.serviceWorker.register(NOTIF_SW.url, { scope: NOTIF_SW.scope });
+    await swAtivo(reg);
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID_PUBLICA) });
+    // A inscrição antiga, no carteiro do Portal, sai: senão o mesmo aviso chegaria duas vezes (uma com a cara do Portal).
+    if (NOTIF_SW.scope !== '../') try {
+      const velho = await navigator.serviceWorker.getRegistration('../'), sv = velho && velho.scope !== reg.scope && await velho.pushManager.getSubscription();
+      if (sv) { await chamarWorker('desinscreverNotif', { codigo: String(APP.sessao.codigo || ''), endpoint: sv.endpoint }, 15000).catch(() => {}); await sv.unsubscribe(); }
+    } catch (e) {}
     const aparelho = `${ehIphone() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Computador'}${instalado() ? ' · app' : ''}`;
     const r1 = await chamarWorker('inscreverNotif', { codigo: String(APP.sessao.codigo || ''), nome: APP.sessao.nome || '', aparelho, sub: sub.toJSON() }, 15000);
     if (!r1 || !r1.success) throw new Error((r1 && r1.error) || 'o servidor não guardou');
