@@ -1853,7 +1853,10 @@ export default {
         // Portal (sw.js) busca o texto aqui, em pegarNotif. Assim não precisa
         // cifrar a mensagem, só assinar (VAPID). A chave privada mora no
         // segredo VAPID_PRIVATE (JWK); a pública está no código, de propósito.
-        if (["inscreverNotif", "desinscreverNotif", "testeNotif", "pegarNotif", "enviarNotif"].includes(body.action)) {
+        // Escolha de cada vendedor (08/12/2026): notif:prefs:<código> = { off: [etiquetas desligadas] }.
+        // Guarda o que está DESLIGADO: aviso novo já nasce ligado para todos.
+        //   getPrefsNotif {codigo} → { off }      salvarPrefsNotif {codigo, off}
+        if (["inscreverNotif", "desinscreverNotif", "testeNotif", "pegarNotif", "enviarNotif", "getPrefsNotif", "salvarPrefsNotif"].includes(body.action)) {
           if (!env.SACOLAS) {
             return new Response(JSON.stringify({ success: false, error: "Armazenamento nao configurado." }), { status: 501, headers: corsHeaders });
           }
@@ -1876,6 +1879,15 @@ export default {
           }
           const codigo = String(body.codigo || "").trim();
           if (!/^[0-9A-Za-z_-]{1,32}$/.test(codigo)) return resp({ success: false, error: "Codigo invalido." }, 400);
+          if (body.action === "getPrefsNotif") {
+            const pr = (await env.SACOLAS.get(`notif:prefs:${codigo}`, { type: "json" })) || {};
+            return resp({ success: true, off: Array.isArray(pr.off) ? pr.off : [] });
+          }
+          if (body.action === "salvarPrefsNotif") {
+            const off = (Array.isArray(body.off) ? body.off : []).map(t => String(t).slice(0, 40)).filter(t => /^[a-z0-9-]+$/.test(t)).slice(0, 30);
+            await env.SACOLAS.put(`notif:prefs:${codigo}`, JSON.stringify({ off, em: new Date().toISOString() }));
+            return resp({ success: true, off });
+          }
           const chave = `notif:subs:${codigo}`;
           let subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
           if (body.action === "inscreverNotif") {
@@ -5525,6 +5537,12 @@ async function enviarNotif(env, codigo, msg) {
   const chave = `notif:subs:${codigo}`;
   const subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
   if (!subs.length) return { enviados: 0, falhas: 0, erro: "Nenhum aparelho com notificação ativada." };
+  // O vendedor desligou esse aviso nas configurações do Nexo (o de teste sempre passa).
+  const etiqueta = String(msg.tag || "");
+  if (etiqueta && etiqueta !== "teste") {
+    const pr = (await env.SACOLAS.get(`notif:prefs:${codigo}`, { type: "json" })) || {};
+    if (Array.isArray(pr.off) && pr.off.includes(etiqueta)) return { enviados: 0, falhas: 0, desligado: true };
+  }
   const m = { titulo: String(msg.titulo || "Nexo").slice(0, 80), texto: String(msg.texto || "").slice(0, 300), url: String(msg.url || "./assistente/?agente=1").slice(0, 300), tag: String(msg.tag || "").slice(0, 40), em: new Date().toISOString() };
   let enviados = 0, falhas = 0; const vivos = [];
   for (const s of subs) {
