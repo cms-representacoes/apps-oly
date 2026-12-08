@@ -1,0 +1,36 @@
+# Aviso do Nexo "cliente inativo / voltou a ficar ativo no EBM" (08/12/2026).
+# Roda a cada gravação de data/clientes-ebm.json (o robô CMS_CLIENTES publica às 6h) e compara
+# a versão gravada com a anterior. Cada vendedor recebe só os clientes dele; CMS e DEV, o resumo.
+# Sem cancelar rodada: cada gravação compara com a sua anterior, e nenhuma mudança se perde.
+name: Nexo - aviso de clientes no EBM
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/clientes-ebm.json
+  workflow_dispatch:
+
+concurrency:
+  group: nexo-clientes-ebm
+  cancel-in-progress: false
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            data/clientes
+            scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compara e avisa
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/nexo_clientes_ebm.mjs --sha ${{ github.sha }}

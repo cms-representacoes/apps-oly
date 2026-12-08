@@ -1931,6 +1931,7 @@ function agSistema(ctx) {
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
     '- novidades_showroom: o que ENTROU de novo no Showroom (lote novo de repasse, produto novo no estoque e nas oportunidades), com o saldo de agora. Use para "o que entrou no Showroom", "o que chegou de novo", "novidades da dispo", "o que entrou essa semana". É o que o aviso (notificação) do Nexo avisou. args: {"dias": número (opcional; sem ele, a última leva de novidades; "hoje" = 1, "essa semana" = 7)}.',
+    '- clientes_ebm: situação do cliente NO EBM (ativo ou INATIVO; inativo não fatura nem recebe pedido). Use para "o que mudou nos meus clientes no EBM", "quem ficou inativo", "quem voltou a ficar ativo", "o cliente X está ativo?", "tem cliente bloqueado?". NÃO é "quem parou de comprar" (isso é reativar). args: {"dias": número (sem ele, hoje; "essa semana" = 7), "cliente": nome ou código (só para a situação de um cliente)}.',
     '- ebm_disponivel: confere o produto AO VIVO no EBM da Vulcabras, na tela de digitação de pedido: o Disponível por tamanho (estoque pronto) e a Meta Prod. (produção, pares sem grade), em várias datas de faturamento. Use quando ele pedir para olhar, conferir ou confirmar no EBM ("confere no EBM se tem Marte", "no EBM aparece?", "tem meta produtiva?"), ou quando disser que o Showroom mostra saldo mas no EBM não acha. args: {"produto","cor"}. Aparece um cartão com as cores, e só o toque dele faz a pesquisa: você nunca diz número nem que já pesquisou.',
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
     '- resumo_repasses: totais e rankings do que foi repassado: "total repassado pelo Jorge nos últimos 7 dias", "quem mais repassou no mês", "produto mais repassado", "saldo de repasse", "lotes sem pedido", "o que foi cancelado", "como está a campanha de incentivo". "Carta campanha" ou "carta" NÃO é daqui: é a meta (use metas). args: {"familia":"repasse|gtm|ambos" (Repasses e GTM - 1S27 são abas diferentes; "quanto o Jorge pediu de GTM/do bolsão" = gtm),"periodo":"hoje|ontem|7d|15d|30d|tudo" (qualquer número de dias, como 10d), "de","ate":"AAAA-MM-DD","vendedor","produto","cliente","ver":"vendedores|produtos|clientes|saldo|prazo|saidas|campanha"}. Sem período citado, deixe de fora e diga que olhou desde o primeiro pedido. "ver" escolhe a tabela. Cite só o que ele perguntou, em poucas frases.',
@@ -2365,6 +2366,7 @@ const FERRAMENTAS = {
   resumo_cliente: a => agResumoCliente(a),
   desmembramento: a => agDesmembramento(a),
   novidades_showroom: a => agNovidadesShowroom(a),
+  clientes_ebm: a => agClientesEbm(a),
   colecao_falta: a => agColecaoFalta(a),
   preco_comparado: a => agPrecoComparado(a),
   link_cliente: a => agLinkCliente(a),
@@ -2376,7 +2378,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -4583,11 +4585,11 @@ const DESM_HIST = { fotos: new Map(), listas: new Map() };
 const desmFeita = m => { const s = String(m || '').toLowerCase(); return s === 'desmembrado' || s === 'finalizado'; };
 const desmInicioDia = iso => new Date(`${iso}T00:00:00-03:00`);
 const desmIsoDe = dia => new Date(dia * 86400000).toISOString().slice(0, 10);
-async function desmCommits(params) {
-  const k = params; if (DESM_HIST.listas.has(k) && Date.now() - DESM_HIST.listas.get(k).em < 5 * 60000) return DESM_HIST.listas.get(k).v;
+async function desmCommits(params, arq = DESM_ARQ) {
+  const k = arq + '|' + params; if (DESM_HIST.listas.has(k) && Date.now() - DESM_HIST.listas.get(k).em < 5 * 60000) return DESM_HIST.listas.get(k).v;
   const out = [];
   for (let pg = 1; pg <= 5; pg++) {
-    const r = await fetch(`https://api.github.com/repos/${DESM_REPO}/commits?path=${encodeURIComponent(DESM_ARQ)}&per_page=100&page=${pg}&${params}`, { cache: 'no-store' });
+    const r = await fetch(`https://api.github.com/repos/${DESM_REPO}/commits?path=${encodeURIComponent(arq)}&per_page=100&page=${pg}&${params}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status === 403 ? 'o GitHub limitou as consultas por agora (tente daqui a alguns minutos)' : 'GitHub respondeu ' + r.status);
     const l = await r.json(); out.push(...l.map(c => ({ sha: c.sha, em: new Date(c.commit.committer.date) })));
     if (l.length < 100 || params.includes('per_page=1')) break;
@@ -4595,9 +4597,66 @@ async function desmCommits(params) {
   DESM_HIST.listas.set(k, { em: Date.now(), v: out });
   return out;
 }
-async function desmFoto(sha) {
-  if (!DESM_HIST.fotos.has(sha)) DESM_HIST.fotos.set(sha, fetch(`https://raw.githubusercontent.com/${DESM_REPO}/${sha}/${DESM_ARQ}`).then(r => { if (!r.ok) throw new Error('arquivo ' + r.status); return r.json(); }));
-  try { return await DESM_HIST.fotos.get(sha); } catch (e) { DESM_HIST.fotos.delete(sha); throw e; }
+async function desmFoto(sha, arq = DESM_ARQ) {
+  const k = sha + '|' + arq;
+  if (!DESM_HIST.fotos.has(k)) DESM_HIST.fotos.set(k, fetch(`https://raw.githubusercontent.com/${DESM_REPO}/${sha}/${arq}`).then(r => { if (!r.ok) throw new Error('arquivo ' + r.status); return r.json(); }));
+  try { return await DESM_HIST.fotos.get(k); } catch (e) { DESM_HIST.fotos.delete(k); throw e; }
+}
+/* ── Clientes no EBM: quem ficou inativo e quem voltou (08/12/2026) ─────────────────────
+   O robô CMS_CLIENTES grava data/clientes-ebm.json todo dia às 6h; o aviso do Nexo sai da mesma
+   comparação (scripts/nexo_clientes_ebm.mjs). Aqui: o estado no começo do período x o de agora,
+   pelo histórico do arquivo no GitHub. Vendedor (ou "Ver como") vê só os clientes dele: a lista
+   dele (data/clientes/<código>.json) e a carteira do aviso de inativos. */
+const CLI_EBM_ARQ = 'data/clientes-ebm.json';
+const codigoDoVendedor = nome => { const n = norm(nome).split(/\s+/)[0]; const e = Object.entries(VENDEDOR_DA_BASE).find(([, v]) => norm(v).split(/\s+/)[0] === n); return e ? String(e[0]) : ''; };
+async function agClientesEbm(a) {
+  const hoje = hojeIso(), dias = Math.min(31, Math.max(1, Number(a.dias) || 1));
+  const ini = desmIsoDe(diaDe(hoje) - dias + 1);
+  let antes, ultimo;
+  try {
+    [antes, ultimo] = await Promise.all([desmCommits(`until=${desmInicioDia(ini).toISOString()}&per_page=1`, CLI_EBM_ARQ), desmCommits('per_page=1', CLI_EBM_ARQ)]);
+  } catch (e) { return { erro: 'Não consegui ler a lista de clientes do EBM: ' + (e.message || e) }; }
+  if (!ultimo[0]) return { erro: 'A lista de clientes do EBM não está publicada.' };
+  // O período começa antes da primeira lista (04/12/2026): compara com a mais antiga que existe.
+  if (!antes[0]) { try { const l = await desmCommits(`since=${desmInicioDia(ini).toISOString()}`, CLI_EBM_ARQ); if (l.length > 1) antes = [l[l.length - 1]]; } catch (e) {} }
+  let A = {}, B;
+  try { [A, B] = await Promise.all([antes[0] ? desmFoto(antes[0].sha, CLI_EBM_ARQ) : {}, desmFoto(ultimo[0].sha, CLI_EBM_ARQ)]); }
+  catch (e) { return { erro: 'Não consegui ler a lista de clientes do EBM: ' + (e.message || e) }; }
+  // De quem é: vendedor logado ou o do "Ver como"; a CMS sem "Ver como" vê todos.
+  const vend = !APP.veTudo ? String(APP.sessao.codigo || '').trim() : prepAtivo() >= 0 ? codigoDoVendedor(APP.dic.prep[prepAtivo()]) : '';
+  const nomeVend = vend ? (VENDEDOR_DA_BASE[vend] || APP.sessao.nome) : '';
+  const carteira = new Map(), meus = new Set(), nomeDe = new Map();
+  for (const v of [A, B]) for (const [vc, itens] of Object.entries((v.alertaCarteira && v.alertaCarteira.porVendedor) || {}))
+    for (const it of itens || []) { const c = String(it.cod || '').trim(); carteira.set(c, it); if (it.nome) nomeDe.set(c, it.nome); if (vc === vend) meus.add(c); }
+  if (vend) { try { const l = await fetch(`../data/clientes/${vend}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : []); for (const c of l || []) { const k = String(c.codigo || '').trim(); meus.add(k); if (c.nome) nomeDe.set(k, c.nome); } } catch (e) {} }
+  const cA = A.clientes || {}, cB = B.clientes || {};
+  const nome = c => String(nomeDe.get(c) || (cB[c] || {}).razao || c).trim();
+  // "O cliente X está ativo?": a situação de hoje de quem ele citou.
+  if (a.cliente) {
+    const q = norm(a.cliente);
+    const achados = Object.entries(cB).filter(([c, x]) => (!vend || meus.has(c)) && (c === String(a.cliente).trim() || norm(`${x.razao} ${nomeDe.get(c) || ''}`).includes(q))).slice(0, 12);
+    if (!achados.length) return { texto: `Não achei "${a.cliente}" na lista de clientes do EBM${vend ? ' de ' + nomeVend : ''}. A lista tem os clientes agrupados por líder; peça o código do cliente.` };
+    return { texto: `Situação no EBM (lista de ${new Date(ultimo[0].em).toLocaleDateString('pt-BR')}):\n` + achados.map(([c, x]) => { const cart = carteira.get(c);
+      return `${nome(c)} (${c}): ${x.ativo ? 'ATIVO' : 'INATIVO'}${!x.ativo && cart && cart.total ? `, com ${fmt(cart.total)} pares na carteira` : ''}`; }).join('\n') +
+      '\nInativo no EBM não fatura nem recebe pedido até ser reativado. Responda com a situação.' };
+  }
+  const mud = [];
+  for (const [c, x] of Object.entries(cB)) {
+    const y = cA[c]; if (!y || typeof y.ativo !== 'boolean' || typeof x.ativo !== 'boolean' || y.ativo === x.ativo) continue;
+    if (vend && !meus.has(c)) continue;
+    mud.push(c);
+  }
+  const periodo = dias === 1 ? 'hoje' : `nos últimos ${dias} dias`;
+  const quem = vend ? `clientes de ${nomeVend}` : 'todos os clientes';
+  if (!mud.length) return { texto: `Nenhum cliente (${quem}) mudou de situação no EBM ${periodo}. Hoje são ${fmt(Object.values(cB).filter(x => x.ativo === false).length)} inativos na lista geral. Diga isso e ofereça olhar a semana ("o que mudou nos últimos 7 dias").` };
+  const rows = mud.map(c => { const x = cB[c], cart = carteira.get(c);
+    return [nome(c), c, x.ativo ? 'Voltou a ativo' : 'Ficou inativo', cart && cart.total ? cart.total : 0, cart && cart.prox && cart.prox.data ? `${cart.prox.data.slice(8, 10)}/${cart.prox.data.slice(5, 7)} (${fmt(cart.prox.pares)} pares)` : '']; })
+    .sort((x, y) => (x[2] === 'Ficou inativo' ? 0 : 1) - (y[2] === 'Ficou inativo' ? 0 : 1) || y[3] - x[3]);
+  const res = { entendi: ['<b>Clientes no EBM</b>', esc(`${quem} · ${periodo}`)], cols: ['Cliente', 'Código', 'Mudou para', 'Pares na carteira', 'Próxima entrega'], num: [3], data: [], totais: null, resumo: '', rows };
+  const ina = rows.filter(r => r[2] === 'Ficou inativo'), vol = rows.filter(r => r[2] !== 'Ficou inativo');
+  return { res, texto: `Mudanças no EBM (${quem}, ${periodo}): ${ina.length} ficaram inativos, ${vol.length} voltaram a ativo.\n` +
+    rows.map(r => `${r[0]} (${r[1]}): ${r[2].toLowerCase()}${r[3] ? `, ${fmt(r[3])} pares na carteira${r[4] ? ', próxima entrega ' + r[4] : ''}` : ''}`).join('\n') +
+    '\nInativo no EBM não fatura nem recebe pedido até ser reativado; quem voltou já pode. A tabela já apareceu; responda com os nomes e o que muda para ele, sem copiar a tabela.' };
 }
 async function desmFeitoPorDia(a, B, porNum, gtm, qVend, qCli, qProd) {
   const hoje = hojeIso();
@@ -5741,6 +5800,13 @@ function desmDatasDaFrase(texto) {
   return null;
 }
 function corrigeFerramenta(texto, r, passo) {
+  // Ativo/inativo NO EBM (cadastro) é clientes_ebm; "parou de comprar" continua sendo o reativar (08/12/2026).
+  if (passo === 1 && r.nome !== 'clientes_ebm' && !/parou de comprar|sem compr|n[aã]o compr|deixou de compr/i.test(texto)
+      && /\binativ\w*|\bativ[oa]s?\s+de\s+novo\b|\bvolt(ou|aram)\s+a\s+(ficar\s+)?ativ|\bbloquead\w*\s+no\s+ebm|\bmud(ou|aram)\b.*\bclientes?\b.*\bebm\b|\bclientes?\b.*\bmud(ou|aram)\b.*\bebm\b|\b(est[aá]|ta)\s+ativ[oa]\b/i.test(texto)) {
+    const d = /\bhoje\b/i.test(texto) ? 1 : /\bontem\b/i.test(texto) ? 2 : /\bsemana\b/i.test(texto) ? 7 : /\bm[eê]s\b/i.test(texto) ? 30 : Number((/[uú]ltimos?\s+(\d+)\s+dias/i.exec(texto) || [])[1]) || undefined;
+    const a0 = r.args || {}, cli = a0.cliente || (a0.filtros && a0.filtros.cliente);
+    return { ok: true, acao: 'ferramenta', nome: 'clientes_ebm', args: { dias: d, cliente: /\b(est[aá]|ta)\s+(in)?ativ/i.test(texto) ? cli : undefined } };
+  }
   // "O que entrou no Showroom": é a leva de novidades (a mesma do aviso), não a busca de um produto (08/12/2026).
   if (passo === 1 && /\b(entr(ou|aram)|cheg(ou|aram)|novidades?|novos?|novas?)\b/i.test(texto) && /\b(showroom|dispo|disponi\w*|vitrine)\b/i.test(texto)
       && !/\bpedidos?\b|\bcarteira\b|\bfatur/i.test(texto) && r.nome !== 'novidades_showroom') {
@@ -6566,7 +6632,7 @@ $('faixaInstalar').addEventListener('click', ev => {
 });
 // Dentro da porta do app (moldura), "Portal" troca a janela inteira, e não só a moldura.
 if (emoldurado) document.querySelector('header .portal-btn').target = '_top';
-const PERGUNTAS_DO_AVISO = [/^o que entrou no showroom\??$/i];
+const PERGUNTAS_DO_AVISO = [/^o que entrou no showroom\??$/i, /^o que mudou nos meus clientes no ebm\??$/i];
 function perguntaDoAviso(q) {
   q = String(q || '').trim();
   if (!APP.pronto || !AGENTE || !PERGUNTAS_DO_AVISO.some(rx => rx.test(q))) return;
