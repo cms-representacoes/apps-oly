@@ -415,6 +415,9 @@ button{font:inherit}
   padding:5px 0;cursor:pointer}
 .escplan .filtro label small{display:block;color:var(--tenue);font-size:11px}
 .escplan .filtro input{accent-color:var(--marca);margin-top:2px}
+/* Com muitas tabelas em jogo a lista rola dentro da caixa: no celular ela
+   passaria da tela e o "Cancelar" ficaria fora do alcance. */
+#escTabOps{max-height:min(46vh,320px);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .escplan .fechar{margin-top:12px;width:100%;background:none;border:0;cursor:pointer;
   font:inherit;font-size:12.5px;font-weight:700;color:var(--tenue);padding:6px}
 
@@ -3339,6 +3342,20 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
   </div>
 </div>
 
+<!-- Qual tabela de preço vai na planilha do EBM, quando a sacola tem
+     produtos de tabelas diferentes. O EBM aceita UMA tabela por pedido,
+     então escolher sozinho sairia errado em metade dos casos: aqui o
+     vendedor vê as que apareceram e decide. Mesma caixa da planilha
+     (.escplan) — ver escolherTabela(). -->
+<div id="escTab" class="escplan" hidden>
+  <div class="cx" role="dialog" aria-labelledby="escTabTit">
+    <h3 id="escTabTit">Qual tabela de preço?</h3>
+    <div class="sub" id="escTabSub">—</div>
+    <div id="escTabOps"></div>
+    <button class="fechar" type="button" data-esctab="">Cancelar</button>
+  </div>
+</div>
+
 <!-- Gerar catálogo em PDF: com as grades ou só o total. Mesma caixa da
      planilha (.escplan) — ver escolherPdf(). -->
 <div id="escPdf" class="escplan" hidden>
@@ -3585,14 +3602,15 @@ const FORM_HTML = `<p class="sc-form-tit">Dados do pedido</p>
       </button>
       <div class="sc-campos sc-ebm" id="scEbm" hidden>
         <label><span>Tabela de preço <i>*</i></span>
-          <input id="scTabela" list="scTabelas" autocomplete="off" placeholder="OL029">
-          <!-- as da coleção de agora vêm primeiro; as anteriores ficam para
-               quem ainda digita pedido de coleção passada -->
+          <input id="scTabela" list="scTabelas" autocomplete="off" placeholder="OL032">
+          <!-- só as da coleção de agora. As anteriores (OL024/25/26/28/29 e
+               UA037/39) saíram em 08/12/2026: estavam ali para quem ainda
+               digitasse pedido de coleção passada, e o que acontecia era o
+               contrário - o vendedor escolhia a velha da lista e o pedido
+               entrava na tabela errada. Quem precisar de uma vencida digita. -->
           <datalist id="scTabelas">
-            <option value="OL029">Olympikus · 1S27</option>
+            <option value="OL032">Olympikus · 1S27</option>
             <option value="UA040">Under Armour · SS27</option>
-            <option value="OL026"></option><option value="OL025"></option>
-            <option value="OL024"></option><option value="UA037"></option>
           </datalist></label>
         <label><span>Forma de embalar</span>
           <select id="scEmbalar">
@@ -6530,6 +6548,10 @@ function montarFormulario(){
   for(const [id, v] of Object.entries(PADRAO_EBM)){ const c = $f(id); if(c) c.value = v; }
   $f('scTabela').value = TABELA_PRECO[MARCA] || '';
   carregarForm();
+  // Trocar de marca é trocar de sacola: a tabela digitada na outra não vale
+  // mais, e a sugestão volta a mandar.
+  TABELA_AUTO = true;
+  sugerirTabela();
   pintarResumoEbm();
 }
 
@@ -6595,7 +6617,13 @@ FORM_PEDIDO.addEventListener('click', e => {
 });
 FORM_PEDIDO.addEventListener('input', e => {
   if(e.target.id === 'scCliente' || e.target.id === 'scPedidoCli') salvarForm();
-  if(e.target.id === 'scTabela'){ salvarForm(); pintarResumoEbm(); }
+  if(e.target.id === 'scTabela'){
+    /* Encostou no campo, a sugestão sai de cena — menos se ele apagar tudo,
+       e aí volta a ser nossa. */
+    TABELA_AUTO = !e.target.value.trim();
+    if(TABELA_AUTO) sugerirTabela();
+    salvarForm(); pintarResumoEbm();
+  }
 });
 FORM_PEDIDO.addEventListener('click', e => {
   const b = e.target.closest('#scEbmAbre');
@@ -9317,12 +9345,141 @@ const XLS_COLS = [
   "33/38","39/44",
   "Total"
 ];
-/* Mesma tabela que o catálogo digital usa. O campo aceita edição: quando a
-   fábrica troca a tabela, o vendedor digita a nova sem esperar release.
-   Desde 24/11/2026 são as da coleção de agora - OL029 (1S27) e UA040
-   (SS27). Estavam nas anteriores, e o campo vinha preenchido com a tabela
-   velha: o pedido saía nela se ninguém reparasse. */
-const TABELA_PRECO = { oly:'OL029', ua:'UA040' };
+/* A tabela da COLEÇÃO — a que vale para o produto que não está em nenhuma
+   promoção. O campo aceita edição: quando a fábrica troca a tabela, o
+   vendedor digita a nova sem esperar release.
+
+   08/12/2026: a Olympikus passou de OL029 para OL032. Quem diz isso são os
+   pedidos de verdade, lidos no relatório do EBM que o robô da Detalhada
+   publica (data/grade-geral.json): a OL032 tem 7.877 linhas com registro de
+   19/10 a 07/12/2026 e previsão de faturamento de fev a jun/27 (a 1S27),
+   enquanto a OL029 parou de ser registrada em 30/11. A UA040 (SS27)
+   continua corrente — registros até 01/12, previsões de 2027.
+
+   Quando a fábrica virar a tabela de novo, é essa a conta a refazer:
+   agrupar o relatório por Tabela Preço × Dt Registro e ver qual ainda
+   recebe pedido. */
+const TABELA_PRECO = { oly:'OL032', ua:'UA040' };
+
+/* ── a tabela promocional do produto ─────────────────────────────────
+   Um produto pode estar numa tabela especial (a E4867 da Oportunidade, por
+   exemplo), e aí o pedido dele tem de entrar NELA, não na tabela da
+   coleção. Até 08/12/2026 a planilha saía sempre na da coleção e o preço
+   chegava errado ao EBM.
+
+   O EBM aceita UMA tabela por pedido. Por isso a regra não é "cada item com
+   a sua": é achar a tabela que serve para a sacola inteira. Quando não
+   existe uma só, quem decide é o vendedor (escolherTabela).
+
+   `itens`      os da sacola — o repasse é descartado aqui, não vai ao EBM
+   `produtos`   STATE.produtos, para achar as campanhas de cada item
+   `filtradas`  as tabelas marcadas no filtro de campanha da tela
+   `padrao`     a tabela da coleção da marca
+
+   Devolve { tabela, perguntar, opcoes }. */
+function tabelaDaPlanilha(itens, produtos, filtradas, padrao){
+  const vazio = { tabela:padrao || '', perguntar:false, opcoes:[] };
+  const doEbm = (itens || []).filter(it => it && it.origem !== 'repasse');
+  if(!doEbm.length) return vazio;
+
+  // índice artigo|cor → tabelas promocionais, montado uma vez
+  const porChave = new Map();
+  for(const o of (produtos || [])){
+    const k = String(o.artigo || '') + '|' + String(o.cor || '').toUpperCase();
+    const tabs = porChave.get(k) || new Set();
+    for(const c of (o.campanhas || [])){
+      const t = rotuloCampanha(c);
+      if(t) tabs.add(t);
+    }
+    porChave.set(k, tabs);
+  }
+  const tabelasDe = it => porChave.get(
+    String(it.artigo || '') + '|' + String(it.cor || '').toUpperCase()) || new Set();
+
+  // A união diz se há promoção em jogo; a interseção, se há uma que serve
+  // para todos. Produto que saiu da vitrine entra como conjunto vazio — e
+  // conjunto vazio zera a interseção, que é o que queremos: sem saber a
+  // promoção dele, a sacola deixa de ser homogênea.
+  const uniao = new Set();
+  let inter = null;
+  for(const it of doEbm){
+    const tabs = tabelasDe(it);
+    for(const t of tabs) uniao.add(t);
+    inter = inter === null ? new Set(tabs)
+                           : new Set([...inter].filter(t => tabs.has(t)));
+  }
+  if(!uniao.size) return vazio;                       // ninguém em promoção
+
+  const comuns = [...(inter || [])].sort();
+  if(comuns.length === 1) return { tabela:comuns[0], perguntar:false, opcoes:[] };
+
+  // Empate: a tabela que o vendedor filtrou na tela é a negociação que ele
+  // tem em mãos — mesma leitura que o card e o PDF já fazem (campanhaAtiva).
+  if(comuns.length > 1){
+    const daTela = comuns.filter(t => filtradas && filtradas.has(t));
+    if(daTela.length === 1) return { tabela:daTela[0], perguntar:false, opcoes:[] };
+  }
+
+  // Sem tabela que sirva para todos: as que apareceram, mais a da coleção.
+  const opcoes = [...uniao].sort();
+  if(padrao && !opcoes.includes(padrao)) opcoes.push(padrao);
+  return { tabela:opcoes[0], perguntar:true, opcoes };
+}
+
+// A mesma regra, lendo o que está na tela agora.
+function tabelaParaOEbm(){
+  return tabelaDaPlanilha([...STATE.sacola.values()], STATE.produtos,
+                          STATE.sel.camp, TABELA_PRECO[MARCA] || '');
+}
+
+/* O campo só é preenchido por nós enquanto o vendedor não encostar nele:
+   `scTabelaAuto` vira false no primeiro toque e volta a true se ele limpar
+   o campo. Sem isso, trocar um item da sacola apagaria a tabela que ele
+   digitou à mão. */
+let TABELA_AUTO = true;
+function sugerirTabela(){
+  const campo = $f('scTabela');
+  if(!campo || !TABELA_AUTO) return;
+  const r = tabelaParaOEbm();
+  if(r.perguntar) return;        // misto: a escolha é na hora de exportar
+  if(campo.value !== r.tabela){ campo.value = r.tabela; salvarForm(); }
+  pintarResumoEbm();
+}
+
+/* Qual tabela vai na planilha, quando há mais de uma em jogo. Devolve o
+   código escolhido ou null (cancelou). Mesmo desenho e mesmo teclado do
+   escolherPlanilha. */
+function escolherTabela(opcoes, padrao){
+  return new Promise(resolve => {
+    const fundo = $('escTab');
+    $('escTabSub').textContent =
+      'Os produtos da sacola estão em tabelas diferentes, e o pedido só pode ir em uma.';
+    $('escTabOps').innerHTML = opcoes.map(t => {
+      const qual = t === padrao ? 'Tabela da coleção' : 'Tabela promocional';
+      return `<button class="op" type="button" data-esctab="${esc(t)}">
+        <span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h10"/>
+          </svg></span>
+        <span><b>${esc(t)}</b><small>${qual}</small></span></button>`;
+    }).join('');
+    const fim = v => {
+      fundo.hidden = true;
+      fundo.onclick = null;
+      document.removeEventListener('keydown', escTec, true);
+      resolve(v || null);
+    };
+    const escTec = e => { if(e.key === 'Escape'){ e.stopPropagation(); fim(null); } };
+    fundo.onclick = e => {
+      const b = e.target.closest('button[data-esctab]');
+      if(b) fim(b.dataset.esctab);
+      else if(e.target === fundo) fim(null);
+    };
+    document.addEventListener('keydown', escTec, true);
+    fundo.hidden = false;
+    setTimeout(() => { const f = fundo.querySelector('button[data-esctab]'); if(f) f.focus(); }, 30);
+  });
+}
 // Os seis do bloco do EBM quase nunca mudam — o padrão é o mesmo do catálogo.
 const PADRAO_EBM = {
   scEmbalar:'M: Musical', scEntrega:'3: Total Artigo/Cor',
@@ -9344,7 +9501,8 @@ function partesPrazo(p){
            parcelas:dias.length };
 }
 
-function exportarXlsx(){
+let XLSX_OCUPADO = false;   // dois toques no botão não abrem duas perguntas
+async function exportarXlsx(){
   const cliente = $f('scCliente').value.trim();
   const prazo   = $f('scPrazo').value.trim();
   const faltou  = [];
@@ -9382,6 +9540,25 @@ function exportarXlsx(){
     const alvo = $('scCorpo').querySelector('.sc-item.pendente');
     if(alvo) alvo.scrollIntoView({ block:'center', behavior:'smooth' });
     return;
+  }
+
+  /* A tabela de preço do pedido. Com uma só servindo para a sacola inteira,
+     o campo já veio preenchido com ela; com mais de uma, o EBM obriga a
+     escolher — e quem escolhe é o vendedor. Se ele digitou a tabela à mão,
+     a digitada manda e não há o que perguntar. */
+  if(TABELA_AUTO){
+    if(XLSX_OCUPADO) return;
+    XLSX_OCUPADO = true;
+    let r;
+    try{ r = tabelaParaOEbm(); if(r.perguntar) r = await escolherTabela(r.opcoes, TABELA_PRECO[MARCA] || ''); }
+    finally{ XLSX_OCUPADO = false; }
+    if(r === null) return;                       // cancelou a escolha
+    const escolhida = typeof r === 'string' ? r : r.tabela;
+    if(escolhida && $f('scTabela').value.trim() !== escolhida){
+      $f('scTabela').value = escolhida;
+      salvarForm();
+      pintarResumoEbm();
+    }
   }
 
   const cfg = {
@@ -11087,6 +11264,9 @@ function abrirModalPedido(){
   $('mpCorpo').appendChild(FORM_PEDIDO);
   $('modalPedido').hidden = false;
   carregarForm();
+  /* Depois do carregarForm, que é quem devolve o que o vendedor digitou:
+     a sugestão só entra se ele não tiver encostado no campo. */
+  sugerirTabela();
   pintarResumoEbm();
   setTimeout(() => { const c = $f('scCliente'); if(c && !c.value) c.focus(); }, 60);
 }
