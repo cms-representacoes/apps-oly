@@ -1931,6 +1931,7 @@ function agSistema(ctx) {
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
     '- novidades_showroom: o que ENTROU de novo no Showroom (lote novo de repasse, produto novo no estoque e nas oportunidades), com o saldo de agora. Use para "o que entrou no Showroom", "o que chegou de novo", "novidades da dispo", "o que entrou essa semana". É o que o aviso (notificação) do Nexo avisou. args: {"dias": número (opcional; sem ele, a última leva de novidades; "hoje" = 1, "essa semana" = 7)}.',
+    '- carteira_dia: resumo de UM dia da carteira: quanto ENTROU (pedidos novos) e quanto FATUROU (com nota), em pares de tênis/chinelo e peças de vestuário/acessórios, por cliente. Use para "o que entrou e faturou na minha carteira", "como foi ontem na carteira". args: {"dia":"AAAA-MM-DD" (sem ele, o último dia com movimento)}. Para período ou só entradas/saídas detalhadas, use movimento.',
     '- clientes_ebm: situação do cliente NO EBM (ativo ou INATIVO; inativo não fatura nem recebe pedido). Use para "o que mudou nos meus clientes no EBM", "quem ficou inativo", "quem voltou a ficar ativo", "o cliente X está ativo?", "tem cliente bloqueado?". NÃO é "quem parou de comprar" (isso é reativar). args: {"dias": número (sem ele, hoje; "essa semana" = 7), "cliente": nome ou código (só para a situação de um cliente)}.',
     '- ebm_disponivel: confere o produto AO VIVO no EBM da Vulcabras, na tela de digitação de pedido: o Disponível por tamanho (estoque pronto) e a Meta Prod. (produção, pares sem grade), em várias datas de faturamento. Use quando ele pedir para olhar, conferir ou confirmar no EBM ("confere no EBM se tem Marte", "no EBM aparece?", "tem meta produtiva?"), ou quando disser que o Showroom mostra saldo mas no EBM não acha. args: {"produto","cor"}. Aparece um cartão com as cores, e só o toque dele faz a pesquisa: você nunca diz número nem que já pesquisou.',
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
@@ -2367,6 +2368,7 @@ const FERRAMENTAS = {
   desmembramento: a => agDesmembramento(a),
   novidades_showroom: a => agNovidadesShowroom(a),
   clientes_ebm: a => agClientesEbm(a),
+  carteira_dia: a => agCarteiraDia(a),
   colecao_falta: a => agColecaoFalta(a),
   preco_comparado: a => agPrecoComparado(a),
   link_cliente: a => agLinkCliente(a),
@@ -2378,7 +2380,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -4658,6 +4660,49 @@ async function agClientesEbm(a) {
     rows.map(r => `${r[0]} (${r[1]}): ${r[2].toLowerCase()}${r[3] ? `, ${fmt(r[3])} pares na carteira${r[4] ? ', próxima entrega ' + r[4] : ''}` : ''}`).join('\n') +
     '\nInativo no EBM não fatura nem recebe pedido até ser reativado; quem voltou já pode. A tabela já apareceu; responda com os nomes e o que muda para ele, sem copiar a tabela.' };
 }
+/* ── Carteira do dia: o que entrou e o que faturou (08/12/2026) ──────────────────────────
+   A resposta do aviso da manhã (scripts/nexo_carteira_dia.mjs): o registro de entradas e saídas
+   da base, num dia só (sem dia, o último com movimento). Entrou = todo pedido novo; faturou = só
+   saída com nota (motivo fat). Tênis e chinelo em pares; vestuário e acessório em peças. */
+const CART_DIA_GRUPO = f => /CHINELO/.test(f) ? 'chinelo' : /CONF_|VESTUARIO/.test(f) ? 'vestuario' : /MEIA|ACESSORIO/.test(f) ? 'acessorio' : 'tenis';
+const CART_DIA_ROT = { tenis: ['par', 'pares', 'de tênis'], chinelo: ['par', 'pares', 'de chinelo'], vestuario: ['peça', 'peças', 'de vestuário'], acessorio: ['peça', 'peças', 'de acessórios'] };
+const cartDiaFrase = s => Object.keys(CART_DIA_ROT).filter(g => s[g]).map(g => `${fmt(s[g])} ${s[g] === 1 ? CART_DIA_ROT[g][0] : CART_DIA_ROT[g][1]} ${CART_DIA_ROT[g][2]}`).join(' · ');
+function agCarteiraDia(a) {
+  const mov = APP.base && APP.base.mov;
+  if (!mov || !Array.isArray(mov.ev) || !mov.ev.length) return { erro: 'A base de hoje veio sem o registro de entradas e saídas.' };
+  const md = mov.dic, D = APP.dic, p = prepAtivo(), prepNome = p >= 0 ? norm(D.prep[p]) : null, mostraVend = p < 0;
+  const conta = e => e[1] === 'e' || (e[1] === 's' && e[11] === 'fat');
+  const meus = mov.ev.filter(e => conta(e) && (!prepNome || norm(String(md.prep[e[6]] || '')) === prepNome));
+  let dia = /^\d{4}-\d{2}-\d{2}$/.test(String(a.dia || '')) ? diaDe(a.dia) : null;
+  // Sem dia: o último em que a carteira (de todos) mexeu, para o vendedor sem movimento ouvir "nada nesse dia".
+  if (dia == null) dia = Math.max(...mov.ev.filter(conta).map(e => e[0]));
+  const quem = prepNome ? `carteira de ${D.prep[p]}` : 'carteira de todos';
+  const doDia = meus.filter(e => e[0] === dia);
+  if (!doDia.length) return { texto: `Nada entrou nem faturou na ${quem} em ${dataDe(dia)} (registro do mês desde ${dataDe(diaDe(mov.mes + '-01'))}). Diga isso e ofereça olhar outro dia ou as entradas do mês.` };
+  const ent = {}, fat = {}, porCli = new Map(), cliE = new Set(), cliF = new Set();
+  for (const e of doDia) {
+    const [, t, , iRef, iCor, iCli, iPrep, , iFx, , qt] = e;
+    const g = CART_DIA_GRUPO(String(md.faixa[iFx] || '')), cli = md.cli[iCli] || ['', ''], ref = md.ref[iRef] || ['', ''];
+    const alvo = t === 'e' ? ent : fat; alvo[g] = (alvo[g] || 0) + qt;
+    const k = String(cli[0]); (t === 'e' ? cliE : cliF).add(k);
+    let c = porCli.get(k);
+    if (!c) porCli.set(k, c = { nome: String(cli[1] || cli[0]), cod: k, prep: String(md.prep[iPrep] || ''), e: 0, f: 0, ge: {}, gf: {}, prods: new Map() });
+    c[t === 'e' ? 'e' : 'f'] += qt; const gg = t === 'e' ? c.ge : c.gf; gg[g] = (gg[g] || 0) + qt;
+    const pk = `${t === 'e' ? 'Entrou' : 'Faturou'}: ${ref[1] || ref[0]} ${md.cor[iCor] || ''}`.trim();
+    c.prods.set(pk, (c.prods.get(pk) || 0) + qt);
+  }
+  const somaE = Object.values(ent).reduce((s, x) => s + x, 0), somaF = Object.values(fat).reduce((s, x) => s + x, 0);
+  const cols = ['Cliente', 'Código', ...(mostraVend ? ['Vendedor'] : []), 'Entrou', 'Faturou'];
+  const lista = [...porCli.values()].sort((x, y) => (y.e + y.f) - (x.e + x.f));
+  const rows = lista.map(c => [c.nome, c.cod, ...(mostraVend ? [c.prep] : []), c.e, c.f]);
+  const det = new Map(lista.map(c => [c.cod, [...c.prods].sort((x, y) => y[1] - x[1]).map(([n, q]) => `${n} (${fmt(q)})`).join('\n')]));
+  const res = { entendi: ['<b>Carteira do dia</b>', esc(`${quem} · ${dataDe(dia)}`)], cols, num: [cols.length - 2, cols.length - 1], data: [], totais: null,
+    resumo: `Entrou ${fmt(somaE)} · faturou ${fmt(somaF)}`, rows, oculta: [1], detalhe: row => `Código: ${row[1]}\n${det.get(String(row[1])) || ''}` };
+  const linha = (rot, s, n) => Object.keys(s).length ? `${rot}: ${cartDiaFrase(s)} (${fmt(n)} cliente${n === 1 ? '' : 's'})` : `${rot}: nada`;
+  return { res, texto: `Movimento da ${quem} em ${dataDe(dia)}.\n${linha('Entrou', ent, cliE.size)}\n${linha('Faturou (com nota)', fat, cliF.size)}\n` +
+    'Principais clientes: ' + lista.slice(0, 5).map(c => `${c.nome} (${[c.e ? 'entrou ' + cartDiaFrase(c.ge) : '', c.f ? 'faturou ' + cartDiaFrase(c.gf) : ''].filter(Boolean).join('; ')})`).join('; ') +
+    '\nA tabela por cliente já apareceu (toque na linha para ver os produtos). Responda com o resumo em pares/peças, sem copiar a tabela.' };
+}
 async function desmFeitoPorDia(a, B, porNum, gtm, qVend, qCli, qProd) {
   const hoje = hojeIso();
   let de = String(a.de).slice(0, 10), ate = String(a.ate || a.de).slice(0, 10);
@@ -5800,6 +5845,12 @@ function desmDatasDaFrase(texto) {
   return null;
 }
 function corrigeFerramenta(texto, r, passo) {
+  // "O que entrou E faturou na carteira": o resumo do dia, o mesmo do aviso da manhã (08/12/2026).
+  if (passo === 1 && /\bentr(ou|aram)\b/i.test(texto) && /\bfatur\w*/i.test(texto) && /\bcarteira\b/i.test(texto)) {
+    const h = diaDe(hojeIso()), iso = d => new Date(d * 864e5).toISOString().slice(0, 10);
+    const dia = /\bontem\b/i.test(texto) ? iso(h - 1) : /\banteontem\b/i.test(texto) ? iso(h - 2) : /\bhoje\b/i.test(texto) ? iso(h) : undefined;
+    return { ok: true, acao: 'ferramenta', nome: 'carteira_dia', args: { dia } };
+  }
   // Ativo/inativo NO EBM (cadastro) é clientes_ebm; "parou de comprar" continua sendo o reativar (08/12/2026).
   if (passo === 1 && r.nome !== 'clientes_ebm' && !/parou de comprar|sem compr|n[aã]o compr|deixou de compr/i.test(texto)
       && /\binativ\w*|\bativ[oa]s?\s+de\s+novo\b|\bvolt(ou|aram)\s+a\s+(ficar\s+)?ativ|\bbloquead\w*\s+no\s+ebm|\bmud(ou|aram)\b.*\bclientes?\b.*\bebm\b|\bclientes?\b.*\bmud(ou|aram)\b.*\bebm\b|\b(est[aá]|ta)\s+ativ[oa]\b/i.test(texto)) {
@@ -6632,7 +6683,7 @@ $('faixaInstalar').addEventListener('click', ev => {
 });
 // Dentro da porta do app (moldura), "Portal" troca a janela inteira, e não só a moldura.
 if (emoldurado) document.querySelector('header .portal-btn').target = '_top';
-const PERGUNTAS_DO_AVISO = [/^o que entrou no showroom\??$/i, /^o que mudou nos meus clientes no ebm\??$/i];
+const PERGUNTAS_DO_AVISO = [/^o que entrou no showroom\??$/i, /^o que mudou nos meus clientes no ebm\??$/i, /^o que entrou e faturou na minha carteira\??$/i];
 function perguntaDoAviso(q) {
   q = String(q || '').trim();
   if (!APP.pronto || !AGENTE || !PERGUNTAS_DO_AVISO.some(rx => rx.test(q))) return;

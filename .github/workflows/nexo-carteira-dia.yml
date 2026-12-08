@@ -1,0 +1,34 @@
+# Aviso do Nexo "o que entrou e faturou na sua carteira" (08/12/2026).
+# Roda quando a base da Detalhada é publicada (data/detalhada.json, todo dia de manhã) e compara
+# o registro do mês com o da publicação anterior. Cada vendedor recebe só a carteira dele.
+name: Nexo - aviso da carteira do dia
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/detalhada.json
+  workflow_dispatch:
+
+concurrency:
+  group: nexo-carteira-dia
+  cancel-in-progress: false
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compara e avisa
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/nexo_carteira_dia.mjs --sha ${{ github.sha }}
