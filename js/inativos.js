@@ -20,6 +20,7 @@
        token:  () => _tokenAdmin(), // opcional
        pedidos: () => STATE.orders, // os pedidos que a tela já carregou
        prevFat: num => ...,         // data de faturamento por Nº do lote
+       saldo: num => ...,           // pares parados no lote, por Nº
        toast:  (msg, tipo) => ..., // opcional (cai em window.showToast)
        aoMudar: () => renderTable() // repintar a tela depois de uma ação
      });
@@ -33,7 +34,7 @@ window.Inativos = (function(){
 
   /* ── configuração ────────────────────────────────────────────────── */
   var CFG = {
-    worker: '', token: null, pedidos: null, prevFat: null,
+    worker: '', token: null, pedidos: null, prevFat: null, saldo: null,
     marcas: null, toast: null, aoMudar: null
   };
 
@@ -250,13 +251,37 @@ window.Inativos = (function(){
     return (tipo === 'voltar' ? 'volta:' : '') + String(id || '');
   }
 
+  /* Ainda ha pares parados neste pedido? Basta um lote com saldo. Lote
+     que ja nao esta na DISPO conta como zero: ele nao existe mais.
+
+     Isto e o que separa o pedido vivo do que so parece vivo. Ate
+     08/12/2026 o painel cobrava decisao de qualquer pedido de cliente
+     inativo que nao estivesse cancelado, e sobravam casos do 1o
+     semestre com os lotes ja fora da DISPO. Nao havia o que liberar nem
+     o que devolver: a decisao nao tinha objeto, e a lista virava ruido.
+
+     O saldo e o da DISPO, nunca o "saldo real" da tela de estoque: o
+     real desconta pendentes e aprovados, e o pedido do proprio cliente
+     inativo esta entre eles - usar o real sumiria justamente com os
+     casos que o painel existe para cobrar. */
+  function temParesParados(p){
+    if(typeof CFG.saldo !== 'function') return true;   // sem saber, nao corta
+    var itens = (p && p.items) || [];
+    for(var i = 0; i < itens.length; i++){
+      var num = String((itens[i] || {}).num || '').trim();
+      if(num && Number(CFG.saldo(num) || 0) > 0) return true;
+    }
+    return false;
+  }
+
   /* Os pedidos de verdade cujo cliente ficou inativo DEPOIS. Diferente
      dos barrados: estes existem, estão na fila e seguram saldo. */
   function paradosInativos(){
     return pedidos().filter(function(p){
       return p && !p.archived
         && String(p.status || '').toLowerCase() !== 'cancelado'
-        && clienteInativo(String(p.clienteCodigo || '').trim());
+        && clienteInativo(String(p.clienteCodigo || '').trim())
+        && temParesParados(p);
     }).map(function(p){ return montarItem(p, 'parado'); });
   }
 

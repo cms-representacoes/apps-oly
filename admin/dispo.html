@@ -9161,6 +9161,7 @@ loadDispo();
    mora nesta tela. Tudo e lido na hora de pintar, entao instalar antes da
    carga terminar nao e problema. */
 let _fatPorNum = null, _fatPorNumDe = -1;
+let _saldoPorNum = null, _saldoPorNumDe = -1;
 
 function fatDoLote(num){
   const linhas = STATE.dispoRows || [];
@@ -9175,6 +9176,23 @@ function fatDoLote(num){
   return _fatPorNum.get(String(num || '').trim()) || '';
 }
 
+/* Os pares que ainda estao parados no lote. E o saldo da DISPO, nao o
+   "saldo real" da tabela: o real ja desconta pendentes e aprovados, e o
+   pedido do cliente inativo e um dos aprovados. Lote que saiu da base
+   devolve zero. */
+function saldoDoLote(num){
+  const linhas = STATE.dispoRows || [];
+  if(!_saldoPorNum || _saldoPorNumDe !== linhas.length){
+    _saldoPorNum = new Map();
+    for(const r of linhas){
+      const n = String((r && r.num) || '').trim();
+      if(n && !_saldoPorNum.has(n)) _saldoPorNum.set(n, Number(r.saldo || 0));
+    }
+    _saldoPorNumDe = linhas.length;
+  }
+  return _saldoPorNum.get(String(num || '').trim()) || 0;
+}
+
 Inativos.instalar({
   worker: WORKER_URL,
   token: () => ADMIN_TOKEN,
@@ -9183,6 +9201,8 @@ Inativos.instalar({
      linha que saiu por cliente inativo e nao voltou. */
   marcas: () => STATE.desmembramentos,
   prevFat: fatDoLote,
+  /* So cobra decisao de pedido que ainda tem par parado. */
+  saldo: saldoDoLote,
   toast: (msg, tipo) => showToast(msg, tipo),
   /* Devolver o saldo cancela um pedido, e o saldo desta tela sai dos
      pedidos: recarrega e repinta. */
