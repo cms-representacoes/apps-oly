@@ -11,6 +11,10 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- o que já foi digitado no EBM: na vitrine e no Repasses barra o pedido
+       de cancelamento; aqui avisa e pede confirmação, porque às vezes
+       cancelar é mesmo o certo. Mesmo módulo nas três telas. -->
+  <script src="../js/desmembrado.js?v=1"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
 
   <style>
@@ -3709,6 +3713,9 @@ async function responderSolicitacao(id, atender, textoResposta){
 
   const canc = sol.tipo === 'cancelar';
   const vaiCancelar = atender && canc;
+  // atender um pedido de cancelamento cancela o pedido: mesmo aviso do
+  // botão de cancelar, porque o estrago é o mesmo
+  if(vaiCancelar && !(await confirmarCancelarDesmembrado(atual))) return;
   const prevStatus = canonicalStatus(atual.status);
   const nova = {
     ...sol,
@@ -4662,6 +4669,41 @@ function showOverwriteWarning(remoteOrder, deStatus, paraStatus){
   });
 }
 
+/* ── cancelar o que já foi para o EBM (08/12/2026) ───────────────────
+   Os lotes 235, 236, 238, 240 e 52 já estavam desmembrados quando a
+   Mariana pediu cancelamento; o sistema aceitou, o Chris cancelou sem
+   perceber e os pares voltaram ao saldo da DISPO sem existirem — a tela
+   passou a oferecer mercadoria que já tinha dono.
+
+   Na vitrine e no Repasses o vendedor nem consegue pedir. Aqui NÃO se
+   barra: às vezes cancelar é mesmo o certo. Só se avisa, com os lotes na
+   mão, e se lembra que o saldo tem de ser acertado depois.
+
+   Worker calado não trava o escritório: sem resposta, segue como antes. */
+async function confirmarCancelarDesmembrado(order){
+  if(!window.Desmembrado) return true;
+  const r = await Desmembrado.conferir(order);
+  if(r.erro || !r.itens.length) return true;
+  const linhas = r.itens.map(x =>
+    `<div><b class="font-extrabold">Nº ${safeHtml(String(x.num))}</b> · `
+    + `${safeHtml(x.produto || '—')} · ${safeHtml(x.cor || '—')}</div>`).join('');
+  return await perguntar({
+    titulo: 'Este pedido já foi desmembrado no EBM',
+    sub: order.clienteNome
+      ? `${order.clienteCodigo || ''} — ${order.clienteNome}`
+      : (order.clienteCodigo || ''),
+    tom: 'perigo',
+    ok: 'Cancelar mesmo assim',
+    cancelar: 'Deixar como está',
+    corpo:
+      '<div>Estes lotes já foram digitados no EBM — a mercadoria já tem dono:</div>'
+      + `<div class="mt-2 flex flex-col gap-1 rounded-2xl bg-slate-50 px-3 py-2.5">${linhas}</div>`
+      + '<div class="mt-3">Cancelando aqui, os pares voltam ao saldo da '
+      + 'DISPO <b>sem existirem</b>. O saldo desses lotes terá de ser '
+      + 'acertado à mão depois.</div>'
+  });
+}
+
 async function updateStatus(id, status, options = {}){
   const idx = STATE.orders.findIndex(o => o.id === id);
   if(idx === -1) return;
@@ -4673,6 +4715,8 @@ async function updateStatus(id, status, options = {}){
     showToast('Esse pedido já está nesse status.', 'info');
     return;
   }
+  if(nextStatus === 'Cancelado' && options._desmembradoOk !== true
+      && !(await confirmarCancelarDesmembrado(currentOrder))) return;
 
   // ── PROTEÇÃO DE SOBRESCRITA — verificar se foi alterado por outra sessão ──
   if(options._skipTimestampCheck !== true){

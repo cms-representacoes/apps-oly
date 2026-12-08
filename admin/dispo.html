@@ -2144,6 +2144,17 @@ function _guardarAvisados(set){
   catch(e){}
 }
 
+/* A hora da última gravação das marcas, em português e na hora daqui.
+   Vazio quando o arquivo ainda não tem carimbo. */
+function quandoDesmembrado(){
+  const iso = (STATE.desmembramentos || {}).atualizadoEm;
+  if(!iso) return '';
+  const d = new Date(iso);
+  if(isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR') + ', às '
+       + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+}
+
 function avisarDesmembramentosConcluidos(){
   const modal = $('desmConcluidoModal');
   if(!modal) return;
@@ -2181,6 +2192,15 @@ function avisarDesmembramentosConcluidos(){
   const pares = novos.reduce((s, x) => s + (x.c.paresFeitos || 0), 0);
   $('desmConcluidoSub').textContent =
     `${nf(destinos)} destino(s) · ${nf(pares)} pares digitados no EBM`;
+
+  /* Quando isto aconteceu. O horário não vem da tela nem da marca: quem
+     carimba é o Worker, toda vez que grava o arquivo das marcas
+     (`atualizadoEm`, em UTC — o navegador traduz para a hora daqui).
+     Marca antiga, gravada antes de 08/12/2026, não tem carimbo: a linha
+     some, em vez de a tela inventar uma hora que não sabe. */
+  const quando = quandoDesmembrado();
+  $('desmConcluidoQuando').textContent = quando ? `Executado em ${quando}` : '';
+  $('desmConcluidoQuando').style.display = quando ? '' : 'none';
 
   const MOSTRA = 6;
   const sobraLotes = novos.length - MOSTRA;
@@ -7516,8 +7536,13 @@ function renderStatusChipDesm(status){
 function populateConsultaDesm(){
   const desm = STATE.desmembramentos;
   const keys = Object.keys(desm || {}).filter(k => {
+    const lojas = desm[k];
+    /* O arquivo tem uma chave que não é lote: `atualizadoEm`, o carimbo da
+       última gravação (08/12/2026). Sem este teste ela entrava na lista
+       como se fosse um lote, porque Object.values de um texto devolve as
+       letras dele. */
+    if(!lojas || typeof lojas !== 'object') return false;
     // Só mostra se tem pelo menos uma loja com qtde > 0
-    const lojas = desm[k] || {};
     return Object.values(lojas).some(v => Number(v) > 0);
   });
   const sel = $('consultaDesmSel');
@@ -10260,6 +10285,9 @@ async function dtSalvar(){
           <h2 id="desmConcluidoTitulo" style="margin:2px 0 0;font-size:18px;font-weight:800;
               line-height:1.25;color:#065F46">—</h2>
           <p id="desmConcluidoSub" style="margin:4px 0 0;font-size:13px;font-weight:600;color:#047857"></p>
+          <!-- quando o robô gravou isto: ver quandoDesmembrado() -->
+          <p id="desmConcluidoQuando" style="margin:3px 0 0;font-size:12px;font-weight:600;
+             color:#059669;display:none"></p>
         </div>
       </div>
       <div id="desmConcluidoLista" style="padding:14px 20px 6px;overflow-y:auto;flex:1"></div>

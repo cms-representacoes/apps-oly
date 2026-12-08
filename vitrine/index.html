@@ -14,6 +14,9 @@
 <!-- aviso de carteira: antes de enviar o repasse, confere se o cliente já tem
      o par chegando pelo pedido normal. Mesmo módulo que o Repasses usa. -->
 <script src="../js/carteira.js"></script>
+<!-- o que já foi digitado no EBM: aqui e no Repasses barra o pedido de
+     cancelamento; no admin só avisa. Mesmo módulo nas três telas. -->
+<script src="../js/desmembrado.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 /* ═══════════════════════════════════════════════════════════════════
@@ -880,6 +883,16 @@ button{font:inherit}
   background:#fff;color:var(--tinta);font-weight:700;font-size:12.5px;
   border-radius:12px;padding:10px 12px;cursor:pointer;min-height:42px}
 .inat-copiar:hover{background:var(--fundo2,#F6F7F9)}
+
+/* Os lotes que já saíram para o EBM, dentro do diálogo. Uma linha por
+   lote, alinhada à esquerda: é lista para ele reconhecer o pedido, não
+   frase corrida. Rola quando o pedido tem muitos lotes. */
+.desm-lista{margin:12px 0;text-align:left;display:flex;flex-direction:column;
+  gap:5px;max-height:30vh;overflow:auto;-webkit-overflow-scrolling:touch;
+  background:var(--fundo2,#F6F7F9);border:1px solid var(--linha);
+  border-radius:12px;padding:10px 11px}
+.desm-l{font-size:12px;line-height:1.45;color:var(--tinta)}
+.desm-l b{font-weight:800}
 
 /* Um cliente, um prazo: três caminhos e uma lista de pedidos não cabem no
    diálogo de dois botões. Os botões empilham sempre — no celular por falta
@@ -7118,9 +7131,44 @@ function faixaSolicitacao(p){
 
 let SV_ALVO = null, SV_TIPO = 'cancelar', SV_MOTIVO = '';
 
-function abrirSolVit(id, tipo){
+/* ── o que já saiu para o EBM não se cancela (08/12/2026) ───────────
+   Os lotes 235, 236, 238, 240 e 52 já estavam desmembrados quando veio o
+   pedido de cancelamento; o admin aceitou e os pares voltaram ao saldo
+   sem existirem. Daqui não se pede mais: o vendedor não tem como saber
+   o que já foi digitado lá, então a tela é que sabe por ele.
+   Alterar continua liberado — o que precisa de conserto é outra coisa. */
+function avisarJaDesmembrado(p, itens){
+  const linhas = itens.map(x =>
+    `<span class="desm-l"><b>Nº ${esc(x.num)}</b> · ${esc(x.produto || '—')}`
+    + ` · ${esc(x.cor || '—')}</span>`).join('');
+  mostrarDialogo({
+    perigo: false,
+    titulo: 'Este pedido já foi para o EBM',
+    ok: 'Entendi',
+    texto:
+      'Os lotes abaixo já foram desmembrados no EBM — a mercadoria já tem ' +
+      'dono, e por isso o cancelamento não pode ser pedido daqui.' +
+      `<div class="desm-lista">${linhas}</div>` +
+      'Se mesmo assim precisa cancelar, fale com o escritório: quem já ' +
+      'desmembrou tem de acertar o saldo à mão.'
+  });
+}
+
+let SV_CONFERINDO = false;   // dois toques no botão não abrem dois avisos
+
+async function abrirSolVit(id, tipo){
   const p = pedidoPorId(id);
   if(!p || p.tipo !== 'repasse') return;
+  if(tipo !== 'alterar' && window.Desmembrado){
+    /* Worker calado não barra: impedir um cancelamento legítimo por
+       causa de rede seria pior do que o furo que isto fecha. */
+    if(SV_CONFERINDO) return;
+    SV_CONFERINDO = true;
+    let r;
+    try{ r = await Desmembrado.conferir({ id: p.pedidoId, items: p.itens }); }
+    finally{ SV_CONFERINDO = false; }
+    if(!r.erro && r.itens.length){ avisarJaDesmembrado(p, r.itens); return; }
+  }
   SV_ALVO = id; SV_TIPO = tipo === 'alterar' ? 'alterar' : 'cancelar'; SV_MOTIVO = '';
   const canc = SV_TIPO === 'cancelar';
   $('svTit').textContent = canc ? 'Pedir cancelamento' : 'Pedir alteração';

@@ -12,6 +12,9 @@
   <!-- Aviso de carteira: antes de enviar, confere se o cliente já tem o par
        chegando pelo pedido normal. Mesmo módulo que o Showroom usa. -->
   <script src="../js/carteira.js?v=1"></script>
+  <!-- o que já foi digitado no EBM: aqui e na vitrine barra o pedido de
+       cancelamento; no admin só avisa. Mesmo módulo nas três telas. -->
+  <script src="../js/desmembrado.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
@@ -1568,6 +1571,41 @@
           <button id="btnMultiGradeConfirm" class="focus-ring w-full rounded-2xl bg-[var(--brand)] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50 disabled:cursor-not-allowed">
             Adicionar selecionados à sacola
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- ── JÁ FOI PARA O EBM ──────────────────────────────────────────────
+       O aviso que toma o lugar do pedido de cancelamento quando o lote já
+       foi desmembrado. Um botão só: daqui não há o que fazer, e quem
+       acerta o saldo é o escritório. -->
+  <div id="desmModalWrap" class="hidden fixed inset-0 z-[93]">
+    <div class="backdrop absolute inset-0" id="desmBackdrop"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-4">
+      <div class="w-full max-w-md rounded-[28px] border border-slate-200 bg-white shadow-card overflow-hidden flex flex-col max-h-[92dvh]">
+        <div class="flex items-center gap-3 border-b border-slate-200 px-5 py-4">
+          <div class="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+               style="background:#fdf4dc;color:#b45309"><i class="fa-solid fa-triangle-exclamation"></i></div>
+          <div class="min-w-0">
+            <div class="text-[15px] font-extrabold">Este pedido já foi para o EBM</div>
+            <div id="desmSub" class="text-xs text-slate-500 truncate"></div>
+          </div>
+          <button id="btnDesmFechar" title="Fechar" aria-label="Fechar"
+            class="focus-ring ml-auto h-9 w-9 shrink-0 rounded-full border border-slate-200 bg-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="px-5 py-4 overflow-y-auto">
+          <div class="text-[12.5px] leading-relaxed text-slate-600">
+            Os lotes abaixo já foram desmembrados no EBM — a mercadoria já tem
+            dono, e por isso o cancelamento não pode ser pedido daqui.
+          </div>
+          <div id="desmLista" class="mt-3 flex flex-col gap-1.5 rounded-2xl bg-slate-50 px-3 py-2.5 text-[12px] text-slate-700 max-h-[38dvh] overflow-y-auto"></div>
+          <div class="mt-3 text-[12.5px] leading-relaxed text-slate-600">
+            Se mesmo assim precisa cancelar, fale com o escritório: quem já
+            desmembrou tem de acertar o saldo à mão.
+          </div>
+        </div>
+        <div class="border-t border-slate-200 bg-slate-50 px-5 py-4">
+          <button id="btnDesmOk" class="focus-ring w-full rounded-2xl px-4 py-3 text-sm font-extrabold text-white" style="background:#b45309">Entendi</button>
         </div>
       </div>
     </div>
@@ -3959,9 +3997,40 @@ function faixaSolicitacaoHtml(sol){
 
 let SOL_ALVO = null, SOL_TIPO = 'cancelar', SOL_MOTIVO = '';
 
-function abrirSolicitacao(id, tipo){
+/* ── o que já saiu para o EBM não se cancela (08/12/2026) ───────────
+   Os lotes 235, 236, 238, 240 e 52 já estavam desmembrados quando veio o
+   pedido de cancelamento; o admin aceitou e os pares voltaram ao saldo
+   sem existirem. Daqui não se pede mais. Alterar continua liberado. */
+function avisarJaDesmembrado(order, itens){
+  $('desmSub').textContent = order.clienteNome
+    ? `${order.clienteCodigo} — ${order.clienteNome}`
+    : (order.clienteCodigo || '—');
+  $('desmLista').innerHTML = itens.map(x =>
+    `<div><b class="font-extrabold">Nº ${safeHtml(x.num)}</b> · `
+    + `${safeHtml(x.produto || '—')} · ${safeHtml(x.cor || '—')}</div>`).join('');
+  $('desmModalWrap').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function fecharJaDesmembrado(){
+  $('desmModalWrap').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+let SOL_CONFERINDO = false;  // dois toques no botão não abrem dois avisos
+
+async function abrirSolicitacao(id, tipo){
   const order = STATE.orders.find(o => o.id === id);
   if(!order) return;
+  if(tipo !== 'alterar' && window.Desmembrado){
+    /* Worker calado não barra: impedir um cancelamento legítimo por
+       causa de rede seria pior do que o furo que isto fecha. */
+    if(SOL_CONFERINDO) return;
+    SOL_CONFERINDO = true;
+    let r;
+    try{ r = await Desmembrado.conferir(order); }
+    finally{ SOL_CONFERINDO = false; }
+    if(!r.erro && r.itens.length){ avisarJaDesmembrado(order, r.itens); return; }
+  }
   SOL_ALVO = id; SOL_TIPO = tipo === 'alterar' ? 'alterar' : 'cancelar'; SOL_MOTIVO = '';
   const canc = SOL_TIPO === 'cancelar';
   const pares = (order.items || []).reduce((t,i)=>t+Number(i.totalUnits||0), 0);
@@ -4087,8 +4156,13 @@ $('btnSolFechar').addEventListener('click', fecharSolicitacao);
 $('btnSolVoltar').addEventListener('click', fecharSolicitacao);
 $('solBackdrop').addEventListener('click', fecharSolicitacao);
 $('btnSolEnviar').addEventListener('click', enviarSolicitacao);
+$('btnDesmOk').addEventListener('click', fecharJaDesmembrado);
+$('btnDesmFechar').addEventListener('click', fecharJaDesmembrado);
+$('desmBackdrop').addEventListener('click', fecharJaDesmembrado);
 document.addEventListener('keydown', e => {
-  if(e.key === 'Escape' && !$('solModalWrap').classList.contains('hidden')) fecharSolicitacao();
+  if(e.key !== 'Escape') return;
+  if(!$('desmModalWrap').classList.contains('hidden')) fecharJaDesmembrado();
+  else if(!$('solModalWrap').classList.contains('hidden')) fecharSolicitacao();
 });
 
 function openCart(){

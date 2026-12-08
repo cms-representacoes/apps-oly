@@ -1565,7 +1565,12 @@ export default {
           return new Response(JSON.stringify(content || {}), { status: 200, headers: corsHeaders });
         }
 
-        // PATCH com action:"save" e data:{} → salva desmembramentos
+        /* PATCH com action:"save" e data:{} → salva desmembramentos.
+
+           Não carimba `atualizadoEm` (ver "marcarDesmembrado"): por aqui
+           passam desmarcar e "fora da fila", que não são execução de
+           desmembramento nenhuma — carimbar aqui faria o aviso do admin
+           dizer uma hora em que nada foi digitado no EBM. */
         if (body.action === "save" && body.data) {
           const { content, sha } = await getFile(GITHUB_DESM);
           const merged = { ...(content || {}), ...body.data };
@@ -1630,11 +1635,23 @@ export default {
             novas++;
           }
           if (novas) {
+            /* A HORA DA EXECUÇÃO (08/12/2026). O aviso de "N lotes
+               desmembrados" do admin não tinha como dizer quando aquilo
+               aconteceu: a marca é só a palavra "Desmembrado". O carimbo
+               fica no próprio arquivo, ao lado dos "lote:N", e sai de
+               graça no `get`. É gravado SÓ aqui, que é o único caminho
+               em que linha vira desmembrada — nem o "save" (desmarcar,
+               fora da fila) nem a varredura dos inativos o movem.
+               Quem lê o arquivo trata a chave pelo nome ou pula o que
+               não é objeto; por isso ele não atrapalha ninguém. */
+            desm.atualizadoEm = new Date().toISOString();
             await saveFile(GITHUB_DESM, desm, sha,
                            `robo: ${novas} linha(s) desmembrada(s)`);
           }
+          const quantosLotes = Object.keys(desm)
+            .filter((k) => k.startsWith("lote:")).length;
           return new Response(
-            JSON.stringify({ success: true, novas, lotes: Object.keys(desm).length }),
+            JSON.stringify({ success: true, novas, lotes: quantosLotes }),
             { status: 200, headers: corsHeaders });
         }
 
