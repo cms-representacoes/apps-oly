@@ -6705,8 +6705,16 @@ async function iniciar() {
   }
   APP.sessao = lerSessao();
   if (!APP.sessao) {
-    $('conversa').innerHTML = '<div class="bloqueio"><h2>Entre pelo Portal</h2><p>O assistente usa o login do Portal do Vendedor.</p></div>';
+    $('conversa').innerHTML = '<div class="bloqueio"><h2>Entre pelo Portal</h2><p>O Nexo usa o login do Portal do Vendedor.</p><button type="button" class="sug forte" id="btEntrar">Entrar</button></div>';
     $('quem').textContent = 'Sem login';
+    // "Entrar" leva ao login do Portal, que volta para cá depois (08/12/2026). Na porta do app, a volta é a porta.
+    $('btEntrar').addEventListener('click', () => {
+      const janela = emoldurado ? window.top : window;
+      let volta; try { volta = janela.location.pathname + janela.location.search; } catch (e) { volta = location.pathname + location.search; }
+      const portal = new URL(document.querySelector('header .portal-btn').href, location.href);
+      portal.searchParams.set('voltar', volta);
+      janela.location.href = portal.href;
+    });
     return;
   }
   // O Nexo já abre também para a CMS; a página antiga do assistente continua só do DEV.
