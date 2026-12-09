@@ -106,10 +106,11 @@ for (const cod of codigos) {
   if (chegaram.length === 1) {
     const c = chegaram[0];
     titulo = `Chegou o que você esperava: ${c.nome}`;
-    texto = c.linhas.join('\n') + (c.cores > 1 ? `\n${c.cores} cores` : '');
+    texto = c.linhas.map(l => `• ${l}`).join('\n') + (c.cores > 1 ? `\n• ${c.cores} cores` : '');
   } else {
+    // Um produto por linha (09/12/2026).
     titulo = `Chegaram ${chegaram.length} produtos que você esperava`;
-    texto = chegaram.slice(0, 4).map(c => `${c.nome} (${c.linhas[0]})`).join('\n') + (chegaram.length > 4 ? `\n+${chegaram.length - 4}` : '');
+    texto = chegaram.slice(0, 7).map(c => `• ${c.nome} — ${c.linhas[0]}`).join('\n') + (chegaram.length > 7 ? `\n+ ${chegaram.length - 7} outro${chegaram.length - 7 > 1 ? 's' : ''}` : '');
   }
   envios.push({ para: cod, titulo, texto });
 }

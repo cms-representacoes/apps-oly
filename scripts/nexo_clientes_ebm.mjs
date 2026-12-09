@@ -79,9 +79,12 @@ function mensagem(lista, doEscritorio) {
       ? { titulo: `Cliente ativo de novo: ${nome(m)} (${m.cod})`, texto: ['Já pode faturar e receber pedido.', linhaCart].filter(Boolean).join(' ') }
       : { titulo: `Cliente inativo no EBM: ${nome(m)} (${m.cod})`, texto: [linhaCart, 'Enquanto estiver inativo, o pedido não fatura.'].filter(Boolean).join('\n') };
   }
-  const lst = l => l.slice(0, 4).map(nome).join(', ') + (l.length > 4 ? ` +${l.length - 4}` : '');
+  // Um cliente por linha, com os pares parados na carteira quando tem (09/12/2026).
+  const cabe = ina.length && vol.length ? 3 : 7;
+  const item = m => { const c = carteira.get(m.cod); return `• ${nome(m)} (${m.cod})${!m.ativo && c && c.total ? ` — ${fmt(c.total)} pares na carteira` : ''}`; };
+  const sec = (rot, l) => l.length ? [rot, ...l.slice(0, cabe).map(item), ...(l.length > cabe ? [`+ ${l.length - cabe} outro${l.length - cabe > 1 ? 's' : ''}`] : [])].join('\n') : '';
   return { titulo: `${lista.length} clientes ${doEscritorio ? '' : 'seus '}mudaram no EBM`.replace('  ', ' '),
-    texto: [ina.length ? `Inativos: ${lst(ina)}` : '', vol.length ? `Voltaram: ${lst(vol)}` : ''].filter(Boolean).join('\n') };
+    texto: [sec('⛔ Inativos', ina), sec('✅ Voltaram', vol)].filter(Boolean).join('\n') };
 }
 
 const envios = [];

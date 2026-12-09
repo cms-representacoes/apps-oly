@@ -97,6 +97,7 @@ if (!novos.length) {
 // ── o texto do aviso ──
 const fmt = n => Number(n || 0).toLocaleString('pt-BR');
 const ROT = { repasse: 'Repasse', estoque: 'Estoque', oportunidade: 'Oportunidades' };
+const ICONE = { repasse: '🔁', estoque: '📦', oportunidade: '🏷️' };
 const dataCurta = d => { const m = /^(\d{2})\/(\d{2})/.exec(String(d || '')); return m ? `${m[1]}/${m[2]}` : ''; };
 const porAba = new Map();
 for (const n of novos) {
@@ -113,14 +114,20 @@ if (produtos.size === 1) {
   titulo = `Entrou no Showroom: ${nome}`;
   texto = [...porAba.entries()].map(([aba, g]) => { const x = g.get(nome);
     const ent = x.entregas.length ? x.entregas.sort((a, b) => a.split('/').reverse().join('').localeCompare(b.split('/').reverse().join('')))[0] : '';
-    return `${ROT[aba]} · ${x.cores.size} cor${x.cores.size > 1 ? 'es' : ''} · ${fmt(x.pares)} pares${ent ? ' · entrega ' + dataCurta(ent) : ''}`; }).join('\n');
+    return `${ICONE[aba]} ${ROT[aba]}\n• ${x.cores.size} cor${x.cores.size > 1 ? 'es' : ''} — ${fmt(x.pares)} pares${ent ? `\n• Entrega ${dataCurta(ent)}` : ''}`; }).join('\n');
 } else {
+  // Um produto por linha, separado por aba (o Android mostra ~10 linhas com o aviso aberto) (09/12/2026).
   titulo = `Entraram ${produtos.size} produtos no Showroom`;
-  texto = ['repasse', 'estoque', 'oportunidade'].filter(a => porAba.has(a)).map(aba => {
+  const abas = ['repasse', 'estoque', 'oportunidade'].filter(a => porAba.has(a));
+  const cabe = abas.length === 1 ? 6 : abas.length === 2 ? 3 : 2;
+  const vistos = new Set();
+  texto = abas.map(aba => {
     const l = [...porAba.get(aba).values()].sort((a, b) => b.pares - a.pares);
-    const mostra = l.slice(0, 3).map(x => `${x.nome} (${fmt(x.pares)})`).join(', ');
-    return `${ROT[aba]}: ${mostra}${l.length > 3 ? ` +${l.length - 3}` : ''}`;
+    l.slice(0, cabe).forEach(x => vistos.add(x.nome));
+    return [`${ICONE[aba]} ${ROT[aba]}`, ...l.slice(0, cabe).map(x => `• ${x.nome} — ${fmt(x.pares)}`)].join('\n');
   }).join('\n');
+  const fora = produtos.size - vistos.size;
+  texto += (fora ? `\n+ ${fora} outro${fora > 1 ? 's' : ''}` : '');
 }
 const msg = { titulo, texto, tag: 'showroom', url: NEXO + '?pergunta=' + encodeURIComponent('o que entrou no Showroom?') };
 const lote = { itens: novos.map(n => ({ aba: n.aba, k: n.k, artigo: n.artigo, cor: n.cor, nome: n.nome, marca: n.marca, pares: n.pares, num: n.num || '', entrega: n.entrega || '' })) };

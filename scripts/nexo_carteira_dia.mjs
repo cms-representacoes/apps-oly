@@ -65,6 +65,9 @@ const ORDEM = ['tenis', 'chinelo', 'vestuario', 'acessorio'];
 const somaPor = l => { const s = {}; for (const e of l) s[GRUPO(e.faixa)] = (s[GRUPO(e.faixa)] || 0) + e.qt; return s; };
 const linha = (rot, l) => { if (!l.length) return ''; const s = somaPor(l), n = new Set(l.map(e => e.cli)).size;
   return `${rot}: ${ORDEM.filter(g => s[g]).map(g => ROT[g](s[g])).join(' · ')} (${n} cliente${n > 1 ? 's' : ''})`; };
+// Seção com uma linha por grupo (tênis, chinelo...) e a contagem de clientes no cabeçalho (09/12/2026).
+const bloco = (rot, l) => { if (!l.length) return ''; const s = somaPor(l), n = new Set(l.map(e => e.cli)).size;
+  return [`${rot} (${n} cliente${n > 1 ? 's' : ''})`, ...ORDEM.filter(g => s[g]).map(g => `• ${ROT[g](s[g])}`)].join('\n'); };
 const total = l => l.reduce((n, e) => n + e.qt, 0);
 const diaMax = Math.max(...novos.map(e => e.dia));
 const dataRot = (() => { const d = new Date(diaMax * 86400000); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })();
@@ -75,9 +78,10 @@ function mensagem(l, doEscritorio) {
     const porV = new Map(); for (const e of l) { const v = e.prep.split(/\s+/)[0] || 'sem vendedor'; const x = porV.get(v) || { e: 0, f: 0 }; x[e.m === 'ent' ? 'e' : 'f'] += e.qt; porV.set(v, x); }
     const vs = [...porV.entries()].sort((a, b) => (b[1].e + b[1].f) - (a[1].e + a[1].f));
     const nomeV = v => v.charAt(0) + v.slice(1).toLowerCase();
-    return { titulo: `Carteira em ${dataRot}: ${cab}`, texto: vs.slice(0, 4).map(([v, x]) => `${nomeV(v)} ${x.e ? '+' + fmt(x.e) : ''}${x.e && x.f ? ' / ' : ''}${x.f ? 'fat. ' + fmt(x.f) : ''}`).join(' · ') + (vs.length > 4 ? ` · +${vs.length - 4}` : '') };
+    // Um vendedor por linha (09/12/2026).
+    return { titulo: `Carteira em ${dataRot}: ${cab}`, texto: vs.slice(0, 7).map(([v, x]) => `• ${nomeV(v)} — ${[x.e ? 'entrou ' + fmt(x.e) : '', x.f ? 'faturou ' + fmt(x.f) : ''].filter(Boolean).join(' / ')}`).join('\n') + (vs.length > 7 ? `\n+ ${vs.length - 7} outro${vs.length - 7 > 1 ? 's' : ''}` : '') };
   }
-  return { titulo: `Sua carteira em ${dataRot}: ${cab}`, texto: [linha('Entrou', ent), linha('Faturou', fat)].filter(Boolean).join('\n') };
+  return { titulo: `Sua carteira em ${dataRot}: ${cab}`, texto: [bloco('📥 Entrou', ent), bloco('🧾 Faturou', fat)].filter(Boolean).join('\n') };
 }
 
 const porVend = new Map();
