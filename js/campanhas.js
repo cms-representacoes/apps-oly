@@ -11,7 +11,8 @@
    {
      id: 'c1759400000000',
      nome: 'Nuvem & Challenger',
-     valor: 5,                  // R$ por par repassado
+     valor: 5,                  // R$ por UNIDADE repassada
+     unidade: 'par',            // 'par' | 'caixa'; ausente = 'par'
      inicio: '2026-10-01',      // AAAA-MM-DD, inclusive
      fim: '2026-10-31',         // AAAA-MM-DD, inclusive
      produtos: ['NUVEM','CHALLENGER'],   // nome do modelo, sem cor
@@ -134,6 +135,45 @@
     return porCaixa * Math.max(1, Number((item && item.amount) || 1));
   };
 
+  /** Quantas CAIXAS este item tem.
+   *
+   *  O item do pedido já sabe disso: nasce com { mode:'boxed', amount: 2,
+   *  packSize: 12, totalUnits: 24 } — amount É o número de caixas. Medido em
+   *  09/12/2026 sobre os 2.657 itens de data/pedidos.json: todos 'boxed',
+   *  caixa de 12 (2.568) ou de 6 (89), e totalUnits = amount x packSize em
+   *  100% dos casos. Não se divide nem se arredonda nada aqui.
+   *
+   *  Sem amount, a caixa ainda sai de totalUnits / packSize. Sem nenhum dos
+   *  dois a resposta é 0, e não 1: um item cuja caixa não se conhece não
+   *  pode virar prêmio por chute — melhor o número aparecer baixo e alguém
+   *  perguntar do que pagar o que ninguém conferiu. */
+  const caixasDoItem = item => {
+    const a = Number((item && item.amount) || 0);
+    if (a > 0) return a;
+    const pc = Number((item && item.packSize) || 0);
+    const t = Number((item && item.totalUnits) || 0);
+    if (pc > 0 && t > 0) return Math.round(t / pc);
+    return 0;
+  };
+
+  /** 'par' ou 'caixa'. Campanha antiga, sem o campo, é por par — foi assim
+   *  que ela foi apurada e assim ela tem de continuar. */
+  const unidadeDe = c => (texto(c && c.unidade) === 'CAIXA' ? 'caixa' : 'par');
+
+  /** O que esta campanha conta neste item: pares ou caixas. */
+  const quantidadeDoItem = (c, item) =>
+    unidadeDe(c) === 'caixa' ? caixasDoItem(item) : paresDoItem(item);
+
+  /* Os três jeitos de escrever a unidade na tela. Ficam aqui para que as seis
+     telas escrevam a mesma palavra — a conta certa com o rótulo errado é o
+     mesmo que a conta errada para quem lê. */
+  const rotuloUnidade = (c, n) => {
+    const u = unidadeDe(c);
+    return Number(n) === 1 ? u : (u === 'caixa' ? 'caixas' : 'pares');
+  };
+  const porUnidade = c => 'por ' + unidadeDe(c);
+  const unidadeCurta = c => (unidadeDe(c) === 'caixa' ? 'cx' : 'par');
+
   /** Apura a campanha sobre a lista de pedidos.
    *
    *  Devolve o total e um mapa por vendedor, já com o prêmio calculado e com
@@ -146,16 +186,17 @@
     const inicioDeHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
     const seteDias = new Date(inicioDeHoje.getTime() - 6 * 864e5);
     const porVendedor = new Map();
-    let pares = 0, pedidosContados = 0, paresPendentes = 0, pedidosPendentes = 0;
+    let qtd = 0, pedidosContados = 0, qtdPendentes = 0, pedidosPendentes = 0;
     const detalhe = [];
 
     for (const p of (pedidos || [])) {
       const papel = papelDoPedido(c, p);
       if (papel === 'fora') continue;
-      let doPedido = 0;
+      let doPedido = 0, paresDoPedido = 0;
       for (const it of (p.items || [])) {
         if (!itemDaCampanha(c, it)) continue;
-        doPedido += paresDoItem(it);
+        doPedido += quantidadeDoItem(c, it);
+        paresDoPedido += paresDoItem(it);
       }
       if (doPedido <= 0) continue;
 
@@ -163,38 +204,47 @@
       const nome = (p.preposto && (p.preposto.nome || p.preposto.codigo)) || '—';
       const cod = String((p.preposto && p.preposto.codigo) || '').trim();
       if (!porVendedor.has(nome)) porVendedor.set(nome,
-        { nome, codigo: cod, pares: 0, hoje: 0, semana: 0, pedidos: 0, pendentes: 0 });
+        { nome, codigo: cod, qtd: 0, hoje: 0, semana: 0, pedidos: 0, pendentes: 0 });
       const v = porVendedor.get(nome);
 
       if (conta) {
-        pares += doPedido;
+        qtd += doPedido;
         pedidosContados++;
-        v.pares += doPedido;
+        v.qtd += doPedido;
         v.pedidos++;
         const quando = new Date(p.createdAt || p.updatedAt || 0);
         if (quando >= inicioDeHoje) v.hoje += doPedido;
         if (quando >= seteDias) v.semana += doPedido;
       } else {
-        paresPendentes += doPedido;
+        qtdPendentes += doPedido;
         pedidosPendentes++;
         v.pendentes += doPedido;
       }
       detalhe.push({ id: p.id, data: p.createdAt, cliente: p.clienteNome || '', status: p.status,
-                     pares: doPedido, vendedor: nome, codigo: cod, conta });
+                     qtd: doPedido, pares: doPedido, paresDeVerdade: paresDoPedido,
+                     vendedor: nome, codigo: cod, conta });
     }
 
     const valor = Number((c && c.valor) || 0);
     const teto = Number((c && c.teto) || 0);
-    const bruto = pares * valor;
+    const bruto = qtd * valor;
     const premio = teto > 0 ? Math.min(bruto, teto) : bruto;
 
     const lista = [...porVendedor.values()]
-      .map(v => ({ ...v, premio: v.pares * valor, premioPendente: v.pendentes * valor }))
-      .sort((a, b) => (b.pares - a.pares) || (b.pendentes - a.pendentes));
+      .map(v => ({ ...v, pares: v.qtd,
+                   premio: v.qtd * valor, premioPendente: v.pendentes * valor }))
+      .sort((a, b) => (b.qtd - a.qtd) || (b.pendentes - a.pendentes));
 
-    return { pares, premio, bruto, teto, estourouTeto: teto > 0 && bruto > teto,
+    /* 'pares' e 'paresPendentes' seguem no retorno com o mesmo valor de 'qtd'
+       e 'qtdPendentes': é o nome que as telas já leem, e uma campanha por par
+       — que é toda a história até hoje — continua querendo dizer pares. Numa
+       campanha por caixa eles valem caixas, e quem escreve o rótulo é o
+       rotuloUnidade(). */
+    return { qtd, qtdPendentes, unidade: unidadeDe(c),
+             pares: qtd, paresPendentes: qtdPendentes,
+             premio, bruto, teto, estourouTeto: teto > 0 && bruto > teto,
              pedidos: pedidosContados, vendedores: lista, detalhe,
-             paresPendentes, pedidosPendentes, premioPendente: paresPendentes * valor };
+             pedidosPendentes, premioPendente: qtdPendentes * valor };
   }
 
   /** O que um vendedor fez na campanha, com a posição dele. */
@@ -203,10 +253,11 @@
     const cod = String(codigo || '').trim();
     const i = ap.vendedores.findIndex(v => v.codigo === cod);
     const eu = i >= 0 ? ap.vendedores[i]
-      : { nome: '', codigo: cod, pares: 0, hoje: 0, semana: 0, pedidos: 0, premio: 0,
+      : { nome: '', codigo: cod, qtd: 0, pares: 0, hoje: 0, semana: 0, pedidos: 0, premio: 0,
           pendentes: 0, premioPendente: 0 };
     return { ...eu, posicao: i >= 0 ? i + 1 : 0, participantes: ap.vendedores.length,
-             totalPares: ap.pares, detalhe: ap.detalhe.filter(d => d.codigo === cod) };
+             unidade: ap.unidade, totalQtd: ap.qtd, totalPares: ap.qtd,
+             detalhe: ap.detalhe.filter(d => d.codigo === cod) };
   }
 
   /** A campanha vale para este vendedor? (lista vazia = todos) */
@@ -230,7 +281,8 @@
 
   raiz.INCENTIVO = {
     statusCampanha, campanhaVale, diasRestantes, itemDaCampanha, pedidoDaCampanha, papelDoPedido,
-    paresDoItem, apurarCampanha, minhaParteNaCampanha, campanhaDoVendedor,
+    paresDoItem, caixasDoItem, quantidadeDoItem, unidadeDe, rotuloUnidade, porUnidade,
+    unidadeCurta, apurarCampanha, minhaParteNaCampanha, campanhaDoVendedor,
     campanhaDoProduto, dinheiro, diaLocal,
   };
 })(window);

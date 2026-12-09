@@ -3334,31 +3334,33 @@ function renderCampanhas(){
     const eu = INCENTIVO.minhaParteNaCampanha(c, STATE.orders || [], cod);
     // a CMS acompanha a campanha, mas não pede: para ela o cartão mostra o total
     const ap = sessaoCms() ? INCENTIVO.apurarCampanha(c, STATE.orders || []) : null;
-    const pares = ap ? ap.pares : eu.pares;
+    const qtd = ap ? ap.qtd : eu.qtd;
     const premio = ap ? ap.premio : eu.premio;
     const dias = INCENTIVO.diasRestantes(c);
     const mostraValor = c.mostrarValor !== false;
-    const grande = mostraValor ? INCENTIVO.dinheiro(premio) : `${pares}`;
-    const lado = mostraValor
-      ? `${pares} par${pares === 1 ? '' : 'es'} ${ap ? 'na campanha' : 'seus'}`
-      : `par${pares === 1 ? '' : 'es'} ${ap ? 'na campanha' : 'seus'}`;
-    const posicao = (!ap && c.mostrarPosicao !== false && eu.posicao && eu.pares > 0)
+    // a campanha paga por par ou por caixa; a palavra tem de acompanhar
+    const un = n => INCENTIVO.rotuloUnidade(c, n);
+    const meus = INCENTIVO.unidadeDe(c) === 'caixa' ? 'suas' : 'seus';
+    const deQuem = ap ? 'na campanha' : meus;
+    const grande = mostraValor ? INCENTIVO.dinheiro(premio) : `${qtd}`;
+    const lado = mostraValor ? `${qtd} ${un(qtd)} ${deQuem}` : `${un(qtd)} ${deQuem}`;
+    const posicao = (!ap && c.mostrarPosicao !== false && eu.posicao && eu.qtd > 0)
       ? `<span class="bo">${eu.posicao}º de ${eu.participantes}</span>` : '';
     // o que já foi repassado mas espera aprovação: sem isto o vendedor faz
     // oito pedidos num dia e o cartão continua dizendo zero
-    const esperando = (ap ? ap.paresPendentes : eu.pendentes) || 0;
+    const esperando = (ap ? ap.qtdPendentes : eu.pendentes) || 0;
     const chipEspera = esperando
-      ? `<span class="espera">+${esperando} par${esperando === 1 ? '' : 'es'} aguardando aprovação</span>` : '';
-    return `<div class="cmp-cartao${(pares || esperando) ? '' : ' sem'}" data-camp="${safeHtml(c.id)}" role="button" tabindex="0">
+      ? `<span class="espera">+${esperando} ${un(esperando)} aguardando aprovação</span>` : '';
+    return `<div class="cmp-cartao${(qtd || esperando) ? '' : ' sem'}" data-camp="${safeHtml(c.id)}" role="button" tabindex="0">
       <div class="lado">
-        <div class="et"><i class="fa-solid fa-sack-dollar"></i> Campanha · ${INCENTIVO.dinheiro(c.valor)} por par</div>
+        <div class="et"><i class="fa-solid fa-sack-dollar"></i> Campanha · ${INCENTIVO.dinheiro(c.valor)} ${INCENTIVO.porUnidade(c)}</div>
         <div class="nm">${safeHtml(c.nome || 'Campanha')}</div>
-        <div class="vl"><b>${grande}</b><span>${pares ? lado : 'nenhum par ainda'}</span></div>
+        <div class="vl"><b>${grande}</b><span>${qtd ? lado : (INCENTIVO.unidadeDe(c) === 'caixa' ? 'nenhuma caixa ainda' : 'nenhum par ainda')}</span></div>
         <div class="pe">
           ${posicao}${chipEspera}
           <span>${dias ? `faltam ${dias} dia${dias === 1 ? '' : 's'}` : 'último dia'}</span>
           <span style="flex:1"></span>
-          <span>${(pares || esperando) ? 'ver o que contou' : 'ver os produtos'} <i class="fa-solid fa-chevron-right" style="font-size:9px"></i></span>
+          <span>${(qtd || esperando) ? 'ver o que contou' : 'ver os produtos'} <i class="fa-solid fa-chevron-right" style="font-size:9px"></i></span>
         </div>
       </div>
       <div class="prods" style="max-width:220px">
@@ -3382,8 +3384,9 @@ function abrirCampanhaDetalhe(id){
   const mostraValor = c.mostrarValor !== false;
 
   $('campModalTitulo').textContent = c.nome || 'Campanha';
+  const un = n => INCENTIVO.rotuloUnidade(c, n);
   $('campModalSub').textContent =
-    `${INCENTIVO.dinheiro(c.valor)} por par · até ${INCENTIVO.diaLocal(c.fim) ? INCENTIVO.diaLocal(c.fim).toLocaleDateString('pt-BR') : '—'}`;
+    `${INCENTIVO.dinheiro(c.valor)} ${INCENTIVO.porUnidade(c)} · até ${INCENTIVO.diaLocal(c.fim) ? INCENTIVO.diaLocal(c.fim).toLocaleDateString('pt-BR') : '—'}`;
 
   // Sem pedido ainda: em vez de uma lista vazia, os produtos que valem
   const lista = eu.detalhe.length
@@ -3392,21 +3395,21 @@ function abrirCampanhaDetalhe(id){
           <span class="d">${new Date(d.data).toLocaleDateString('pt-BR')}</span>
           <span class="c">${safeHtml(d.cliente || 'cliente não informado')}</span>
           ${d.conta ? '' : '<span class="et">esperando</span>'}
-          <span class="q">${d.pares} par${d.pares === 1 ? '' : 'es'}</span>
+          <span class="q">${d.qtd} ${un(d.qtd)}</span>
         </div>`).join('')
     : `<div class="py-6 text-center text-sm text-slate-500">
          <div class="font-bold text-slate-700 mb-1">Nenhum pedido seu entrou ainda</div>
-         Vale ${INCENTIVO.dinheiro(c.valor)} por par de: ${safeHtml((c.produtos || []).join(', '))}.
+         Vale ${INCENTIVO.dinheiro(c.valor)} ${INCENTIVO.porUnidade(c)} de: ${safeHtml((c.produtos || []).join(', '))}.
        </div>`;
   // o cartão conta pelo que entrou; o detalhe mostra tudo, inclusive o que espera
   $('campModalLista').innerHTML = lista;
 
   const conta = c.conta === 'tudo' ? 'pedido aprovado e pendente' : 'só pedido aprovado';
   const esperaDet = eu.pendentes
-    ? ` · ${eu.pendentes} par${eu.pendentes === 1 ? '' : 'es'} ainda esperando aprovação${mostraValor ? ' (' + INCENTIVO.dinheiro(eu.premioPendente) + ')' : ''}`
+    ? ` · ${eu.pendentes} ${un(eu.pendentes)} ainda esperando aprovação${mostraValor ? ' (' + INCENTIVO.dinheiro(eu.premioPendente) + ')' : ''}`
     : '';
   $('campModalPe').innerHTML = eu.detalhe.length
-    ? `${eu.pares} pares${mostraValor ? ' · ' + INCENTIVO.dinheiro(eu.premio) : ''} em ${eu.pedidos} pedido${eu.pedidos === 1 ? '' : 's'} — conta ${conta}${esperaDet}.`
+    ? `${eu.qtd} ${un(eu.qtd)}${mostraValor ? ' · ' + INCENTIVO.dinheiro(eu.premio) : ''} em ${eu.pedidos} pedido${eu.pedidos === 1 ? '' : 's'} — conta ${conta}${esperaDet}.`
     : `Conta ${conta}; cancelado nunca conta.`;
 
   $('campModalWrap').classList.remove('hidden');
@@ -3467,7 +3470,7 @@ function renderCatalog(){
         ${img ? `<button class="btn-zoom" type="button" title="Ampliar imagem" aria-label="Ampliar imagem"><i class="fa-solid fa-magnifying-glass-plus"></i></button>` : ''}
         <button type="button" class="card-sel focus-ring${STATE.selecionados.has(displayItem.key) ? ' marcado' : ''}" title="Marcar para PDF/XLSX" aria-label="Marcar produto"><i class="fa-solid fa-heart cheio"></i><i class="fa-regular fa-heart vazio"></i></button>
         ${grupoTemNovo(displayItem) ? '<span class="selo-novo">Novo</span>' : ''}
-        ${campanhaDoCard ? `<span class="selo-campanha${exclusivo ? ' acima' : ''}" title="Campanha ${safeHtml(campanhaDoCard.nome)} · ${INCENTIVO.dinheiro(campanhaDoCard.valor)} por par repassado, até ${safeHtml(dataCurta(campanhaDoCard.fim))}"><i class="fa-solid fa-sack-dollar"></i>${INCENTIVO.dinheiro(campanhaDoCard.valor)}/par</span>` : ''}
+        ${campanhaDoCard ? `<span class="selo-campanha${exclusivo ? ' acima' : ''}" title="Campanha ${safeHtml(campanhaDoCard.nome)} · ${INCENTIVO.dinheiro(campanhaDoCard.valor)} ${INCENTIVO.porUnidade(campanhaDoCard)} ${INCENTIVO.unidadeDe(campanhaDoCard) === 'caixa' ? 'repassada' : 'repassado'}, até ${safeHtml(dataCurta(campanhaDoCard.fim))}"><i class="fa-solid fa-sack-dollar"></i>${INCENTIVO.dinheiro(campanhaDoCard.valor)}/${INCENTIVO.unidadeCurta(campanhaDoCard)}</span>` : ''}
         ${exclusivo ? `<span class="selo-exclusivo" title="${safeHtml(nomeSelo)} · ${quemTemCota ? 'rateado para ' + safeHtml(quemTemCota) + ' · só acompanhamento' : 'lote separado para você no rateio'}${cotaCx ? ' · sua cota: ' + cotaCx + (displayItem.mode === 'boxed' ? ' cx' : ' un') : ''}"><i class="fa-solid fa-star"></i><span class="exc-rot">${safeHtml(nomeSelo)}</span></span>` : ''}
         ${img ? `<img src="${img}" data-srcs="${productImageCandidates(item).join('|')}" data-src-idx="0" alt="${safeHtml(item.produto)}" class="h-full w-full object-contain bg-white" onerror="(function(el){var srcs=el.dataset.srcs.split('|'),idx=parseInt(el.dataset.srcIdx||0)+1;if(idx<srcs.length){el.dataset.srcIdx=idx;el.src=srcs[idx];}else{el.style.display='none';el.parentElement.querySelector('.img-fallback').classList.remove('hidden');}})(this)">` : ''}
         <div class="img-fallback ${img ? 'hidden' : ''} flex flex-col items-center justify-center text-slate-400">

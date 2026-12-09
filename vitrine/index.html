@@ -2551,7 +2551,7 @@ body:has(#sacola:not([hidden])) .aviso-desfazer.on{ transform:translate(50%, 0);
 .cmp-c .p .pr{background:rgba(255,255,255,.17);border-radius:999px;padding:1px 7px;font-weight:700}
 .cmp-c .p .fim{margin-left:auto;white-space:nowrap}
 
-/* Campanha de incentivo: o prêmio por par repassado. Fica no pé da foto,
+/* Campanha de incentivo: o prêmio por par ou por caixa repassada. Fica no pé da foto,
    do lado oposto ao coração, e em roxo — a mesma cor que o Repasses usa. */
 .selo-premio{position:absolute;left:8px;bottom:8px;z-index:3;display:inline-flex;
   align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
@@ -2853,7 +2853,7 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
         <svg class="seta" width="12" height="12" viewBox="0 0 24 24" fill="none"
              stroke="currentColor" stroke-width="2.8" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <!-- o prêmio por par repassado. Não filtra nada: abre o painel. -->
+      <!-- o prêmio por par ou por caixa. Não filtra nada: abre o painel. -->
       <button type="button" class="cmp-bt" id="chipCamp" hidden aria-expanded="false"
               title="Ver as campanhas de incentivo"></button>
       <!-- quem parou de comprar e ainda tem o que vender aqui -->
@@ -4134,7 +4134,7 @@ async function bloqueios(){
     // ficha técnica lida do Trade Squash pelo painel: composição, origem,
     // tecnologias. Produto sem ficha simplesmente não mostra o ⓘ.
     pegar('getFichas', 'fichas.json'),
-    // campanha de incentivo: o prêmio por par repassado, o mesmo que o
+    // campanha de incentivo: o prêmio por par ou por caixa, o mesmo que o
     // vendedor já vê no Repasses
     pegar('getCampanhas', 'campanhas.json')
   ]);
@@ -5956,8 +5956,10 @@ function pintarPainelCampanhas(){
   if(!pn) return;
   pn.innerHTML = premiosQueValem().map(c => {
     const a = apuradoDaCampanha(c);
-    const pares = a.pares || 0;
-    const espera = (a.paresPendentes != null ? a.paresPendentes : a.pendentes) || 0;
+    // a campanha paga por par ou por caixa; o número já vem na unidade dela
+    const qtd = a.qtd || 0;
+    const un = n => INCENTIVO.rotuloUnidade(c, n);
+    const espera = (a.qtdPendentes != null ? a.qtdPendentes : a.pendentes) || 0;
     const dias = INCENTIVO.diasRestantes(c);
     const prods = c.produtos || [];
     const on = STATE.premioId === c.id;
@@ -5972,9 +5974,10 @@ function pintarPainelCampanhas(){
         aria-pressed="${on}" title="${on ? 'Voltar a ver a vitrine inteira'
           : 'Ver só os produtos desta campanha'}">
       <span class="t"><b>${esc(c.nome || 'Campanha')}</b>
-        <span class="por">${esc(INCENTIVO.dinheiro(c.valor))}/par</span></span>
+        <span class="por">${esc(INCENTIVO.dinheiro(c.valor))}/${esc(INCENTIVO.unidadeCurta(c))}</span></span>
       <span class="v"><b>${esc(INCENTIVO.dinheiro(a.premio || 0))}</b>
-        <span>${pares ? nf(pares) + (pares === 1 ? ' par' : ' pares') : 'nenhum par ainda'}${
+        <span>${qtd ? nf(qtd) + ' ' + un(qtd)
+          : (INCENTIVO.unidadeDe(c) === 'caixa' ? 'nenhuma caixa ainda' : 'nenhum par ainda')}${
           espera ? ' · +' + nf(espera) + ' esperando' : ''}</span></span>
       <span class="p">${prods.slice(0, 3).map(x => `<span class="pr">${esc(x)}</span>`).join('')}${
         prods.length > 3 ? `<span class="pr">+${prods.length - 3}</span>` : ''}
@@ -6218,8 +6221,9 @@ function cardHtml(o, i){
           title="${ehCmsSessao() ? 'Lote rateado entre os vendedores — a CMS pede em nome de quem tem cota'
             : 'Reservado para você nesta ação'}">${esc(o.selo)}</span>` : ''}</span>
       ${premio ? `<span class="selo-premio" title="Campanha ${esc(premio.nome)} · ${
-        esc(INCENTIVO.dinheiro(premio.valor))} por par repassado, até ${esc(diaBR(premio.fim))}">${
-        SVG_PREMIO}${esc(INCENTIVO.dinheiro(premio.valor))}/par</span>` : ''}
+        esc(INCENTIVO.dinheiro(premio.valor))} ${esc(INCENTIVO.porUnidade(premio))} ${
+        INCENTIVO.unidadeDe(premio) === 'caixa' ? 'repassada' : 'repassado'}, até ${esc(diaBR(premio.fim))}">${
+        SVG_PREMIO}${esc(INCENTIVO.dinheiro(premio.valor))}/${esc(INCENTIVO.unidadeCurta(premio))}</span>` : ''}
       <button class="canto cf${STATE.marcados.has(o.k) ? ' on' : ''}"
               onclick="alternarMarcado('${esc(o.k)}')" title="Marcar para PDF e planilha"
               aria-label="Marcar ${quem} para o catálogo"
@@ -8633,7 +8637,8 @@ $('rsLista').addEventListener('click', async e => {
 // no PDF com o custo de outra tabela seria dizer um preço que não é o daquela
 // negociação.
 /* ── campanha de incentivo ───────────────────────────────────────
-   Prêmio em dinheiro por par REPASSADO. Por isso só marca produto que tem
+   Prêmio em dinheiro pelo que foi REPASSADO — por par ou por caixa, como a
+   campanha disser. Por isso só marca produto que tem
    repasse: num lote de estoque ou produção o chip prometeria um prêmio que
    não existe. O CMS enxerga todas; o vendedor, só as dele. */
 function premiosQueValem(){

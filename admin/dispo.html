@@ -6505,7 +6505,7 @@ function renderCampanhas(){
   if(!cs.length){
     lista.innerHTML = `<div style="text-align:center;padding:26px 10px;color:var(--muted);font-size:13px">
       <i class="fa-solid fa-sack-dollar" style="font-size:26px;opacity:.35;display:block;margin-bottom:8px"></i>
-      Nenhuma campanha ainda. A primeira define o prêmio por par, os produtos e o período.</div>`;
+      Nenhuma campanha ainda. A primeira define o prêmio — por par ou por caixa —, os produtos e o período.</div>`;
     return;
   }
   // em andamento primeiro, encerrada por último — é a ordem em que se procura
@@ -6526,14 +6526,14 @@ function renderCampanhas(){
       <div class="cmp-ico"><i class="fa-solid ${ico}"></i></div>
       <div class="cmp-corpo">
         <div class="cmp-nome">${safeHtml(c.nome||'Campanha')} <span class="cmp-pil ${st}">${rot}</span></div>
-        <div class="cmp-meta">${INCENTIVO.dinheiro(c.valor)} por par · ${quando} · ${quem}</div>
+        <div class="cmp-meta">${INCENTIVO.dinheiro(c.valor)} ${INCENTIVO.porUnidade(c)} · ${quando} · ${quem}</div>
         <div class="cmp-tags">${(c.produtos||[]).map(x=>`<span class="cmp-tag">${safeHtml(x)}</span>`).join('')}</div>
       </div>
       <div class="cmp-nums">
-        <div class="cmp-num"><div class="v">${ap.pares.toLocaleString('pt-BR')}</div><div class="r">pares</div></div>
+        <div class="cmp-num"><div class="v">${ap.qtd.toLocaleString('pt-BR')}</div><div class="r">${INCENTIVO.rotuloUnidade(c, ap.qtd)}</div></div>
         <div class="cmp-num"><div class="v" style="color:#7c3aed">${INCENTIVO.dinheiro(ap.premio)}</div><div class="r">prêmio</div></div>
-        ${ap.paresPendentes ? `<div class="cmp-num" title="Repassados no período, mas em pedido ainda pendente — esta campanha conta só aprovado">
-          <div class="v" style="color:#b45309">+${ap.paresPendentes.toLocaleString('pt-BR')}</div><div class="r">esperando</div></div>` : ''}
+        ${ap.qtdPendentes ? `<div class="cmp-num" title="Repassados no período, mas em pedido ainda pendente — esta campanha conta só aprovado">
+          <div class="v" style="color:#b45309">+${ap.qtdPendentes.toLocaleString('pt-BR')}</div><div class="r">esperando</div></div>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="cmp-bt" onclick="abrirCampForm('${c.id}')"><i class="fa-solid fa-pen"></i> Editar</button>
@@ -6552,6 +6552,7 @@ function abrirCampForm(id){
   $('campFormTitulo').textContent = c ? 'Editar campanha' : 'Nova campanha';
   $('campNome').value = c ? (c.nome||'') : '';
   $('campValor').value = c ? (c.valor||0) : 5;
+  $('campUnidade').value = INCENTIVO.unidadeDe(c || {});
   const hoje = new Date();
   const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   $('campIni').value = c ? (c.inicio||'') : iso(hoje);
@@ -6628,15 +6629,25 @@ function sincronizarTodosCampanha(){
 
 function previaCampanha(){
   const valor = Number($('campValor').value || 0);
+  const uni = { unidade: ($('campUnidade') ? $('campUnidade').value : 'par') };
+  const umaCaixa = INCENTIVO.unidadeDe(uni) === 'caixa';
+  $('campValorRot').textContent = `Prêmio por ${INCENTIVO.unidadeDe(uni)} (R$)`;
+  $('campContaRot').textContent = `O que conta como ${INCENTIVO.unidadeDe(uni)} ${umaCaixa ? 'repassada' : 'repassado'}`;
   const ini = INCENTIVO.diaLocal($('campIni').value), fim = INCENTIVO.diaLocal($('campFim').value, true);
   const dias = (ini && fim) ? Math.max(0, Math.round((fim - ini) / 864e5) + 1) : 0;
-  $('campPrev').textContent = `${INCENTIVO.dinheiro(valor)} por par · ${_campProdutos.length} produto${_campProdutos.length!==1?'s':''} · ${dias} dia${dias!==1?'s':''}`;
-  // o estoque desses produtos é o teto natural da conta
-  const pares = (STATE.dispoRows||[])
-    .filter(r => _campProdutos.includes(String(r.produto||'').trim().toUpperCase()))
-    .reduce((s, r) => s + Number(r.saldo||0), 0);
+  $('campPrev').textContent = `${INCENTIVO.dinheiro(valor)} ${INCENTIVO.porUnidade(uni)} · ${_campProdutos.length} produto${_campProdutos.length!==1?'s':''} · ${dias} dia${dias!==1?'s':''}`;
+  /* o estoque desses produtos é o teto natural da conta. Por caixa a conta
+     é em caixas inteiras: um lote com 10 pares e grade de 12 não gera caixa
+     nenhuma, e prometer prêmio por ele seria estimar o que não existe. */
+  const linhas = (STATE.dispoRows||[])
+    .filter(r => _campProdutos.includes(String(r.produto||'').trim().toUpperCase()));
+  const pares = linhas.reduce((s, r) => s + Number(r.saldo||0), 0);
+  const caixas = linhas.reduce((s, r) => s + caixasDaLinha(r), 0);
+  const qt = umaCaixa ? caixas : pares;
   $('campPrev2').textContent = _campProdutos.length
-    ? `Há ${pares.toLocaleString('pt-BR')} pares desses produtos na DISPO: repassando tudo, o prêmio chegaria a ${INCENTIVO.dinheiro(pares*valor)}.`
+    ? `Há ${qt.toLocaleString('pt-BR')} ${INCENTIVO.rotuloUnidade(uni, qt)} desses produtos na DISPO`
+      + `${umaCaixa ? ` (${pares.toLocaleString('pt-BR')} pares)` : ''}`
+      + `: repassando tudo, o prêmio chegaria a ${INCENTIVO.dinheiro(qt*valor)}.`
     : 'Escolha ao menos um produto para ver a estimativa.';
 }
 
@@ -6668,7 +6679,8 @@ async function salvarCampanha(){
   const valor = Number($('campValor').value||0);
   const inicio = $('campIni').value, fim = $('campFim').value;
   if(!nome){ showToast('Dê um nome à campanha.', 'error'); return; }
-  if(!(valor > 0)){ showToast('O prêmio por par precisa ser maior que zero.', 'error'); return; }
+  const unidade = INCENTIVO.unidadeDe({ unidade: $('campUnidade').value });
+  if(!(valor > 0)){ showToast(`O prêmio ${INCENTIVO.porUnidade({unidade})} precisa ser maior que zero.`, 'error'); return; }
   if(!_campProdutos.length){ showToast('Escolha ao menos um produto.', 'error'); return; }
   if(!inicio || !fim){ showToast('Informe início e fim.', 'error'); return; }
   if(INCENTIVO.diaLocal(fim, true) < INCENTIVO.diaLocal(inicio)){ showToast('O fim não pode ser antes do início.', 'error'); return; }
@@ -6678,7 +6690,7 @@ async function salvarCampanha(){
   const atual = (STATE.campanhas||[]).find(x => x.id === _campEditando);
   const nova = {
     id: _campEditando || ('c' + Date.now()),
-    nome, valor, inicio, fim,
+    nome, valor, unidade, inicio, fim,
     produtos: [..._campProdutos],
     cores: (atual && atual.cores) || [],
     vendedores: todos ? [] : marcados,
@@ -10279,8 +10291,8 @@ async function dtSalvar(){
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
       <div>
         <div style="font-size:11px;font-weight:800;color:#7c3aed;text-transform:uppercase;letter-spacing:.04em">Campanhas de incentivo</div>
-        <div style="font-size:17px;font-weight:900;color:var(--text)">Prêmio por par repassado</div>
-        <div style="font-size:12px;font-weight:600;color:var(--muted);margin-top:2px">Vale para os produtos escolhidos, dentro do período. Aparece no dashboard e na vitrine do vendedor.</div>
+        <div style="font-size:17px;font-weight:900;color:var(--text)">Prêmio por par ou por caixa repassada</div>
+        <div style="font-size:12px;font-weight:600;color:var(--muted);margin-top:2px">Cada campanha escolhe se paga por par ou por caixa. Vale para os produtos escolhidos, dentro do período, e aparece no dashboard e na vitrine do vendedor.</div>
       </div>
       <button onclick="fecharCampanhas()" style="border:0;background:transparent;color:var(--muted);font-size:24px;cursor:pointer;line-height:1">&times;</button>
     </div>
@@ -10309,9 +10321,24 @@ async function dtSalvar(){
       style="width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:var(--card);color:var(--text)">
     <p class="cmp-dica" style="margin-bottom:12px">É o nome que o vendedor vê no cartão e o que sai na apuração.</p>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+    <!-- Quatro campos: no celular o auto-fit empilha, no desktop ficam na
+         linha. A unidade vem antes do valor porque é ela que diz o que o
+         valor significa — ler "20" sem saber se é por par ou por caixa é
+         ler a campanha errada. -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-bottom:12px">
       <div>
-        <label class="cmp-rot" for="campValor">Prêmio por par (R$)</label>
+        <label class="cmp-rot" for="campUnidade">O prêmio é por</label>
+        <!-- 10px de altura, e nao 9px como os outros campos: o select
+             fica na mesma LINHA do valor, e 2 px de diferenca entre dois
+             campos vizinhos se ve. -->
+        <select id="campUnidade" onchange="previaCampanha()"
+          style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:700;font-size:13px;background:var(--card);color:var(--text)">
+          <option value="par">Par repassado</option>
+          <option value="caixa">Caixa repassada</option>
+        </select>
+      </div>
+      <div>
+        <label class="cmp-rot" for="campValor" id="campValorRot">Prêmio por par (R$)</label>
         <input id="campValor" type="number" min="0" step="0.5" value="5" oninput="previaCampanha()"
           style="width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;background:var(--card);color:var(--text)">
       </div>
@@ -10343,7 +10370,7 @@ async function dtSalvar(){
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
       <div>
-        <label class="cmp-rot" for="campConta">O que conta como par repassado</label>
+        <label class="cmp-rot" for="campConta" id="campContaRot">O que conta como par repassado</label>
         <select id="campConta" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:600;font-size:13px;background:var(--card);color:var(--text)">
           <option value="aprovado">Só pedido aprovado</option>
           <option value="tudo">Aprovado e pendente</option>

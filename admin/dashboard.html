@@ -1202,6 +1202,11 @@ function htmlCampanha(c){
   const dBR  = x => x ? x.toLocaleDateString('pt-BR') : '—';
   const rotSelo = {ativa:'Em andamento', pausada:'Pausada', agendada:'Programada',
                    encerrada:'Encerrada', rascunho:'Rascunho'};
+  /* A campanha paga por par ou por caixa (dispo.html escolhe). Os números
+     vêm prontos na unidade dela; aqui só se escreve a palavra certa —
+     "240 pares" num prêmio por caixa não fecharia a conta de cabeça. */
+  const UN = n => INCENTIVO.rotuloUnidade(c, n);
+  const Un = n => { const r = UN(n); return r[0].toUpperCase() + r.slice(1); };
 
   const quando = st === 'encerrada' ? 'campanha encerrada'
     : st === 'agendada' ? 'ainda não começou'
@@ -1213,8 +1218,8 @@ function htmlCampanha(c){
 
   const kpis = `
     <div class="cmp-kpis">
-      <div class="cmp-k"><div class="r">Pares na campanha</div><div class="v">${fmt(ap.pares)}</div>
-        <div class="d">${ap.paresPendentes ? `<span class="cmp-pend">+ ${fmt(ap.paresPendentes)} aguardando aprovação</span>` : INCENTIVO.dinheiro(c.valor)+' por par'}</div></div>
+      <div class="cmp-k"><div class="r">${Un(2)} na campanha</div><div class="v">${fmt(ap.qtd)}</div>
+        <div class="d">${ap.qtdPendentes ? `<span class="cmp-pend">+ ${fmt(ap.qtdPendentes)} aguardando aprovação</span>` : INCENTIVO.dinheiro(c.valor)+' '+INCENTIVO.porUnidade(c)}</div></div>
       <div class="cmp-k premio"><div class="r">${st==='encerrada'?'Prêmio pago':'Prêmio acumulado'}</div>
         <div class="v">${INCENTIVO.dinheiro(ap.premio)}</div>
         <div class="d">${ap.estourouTeto?'teto atingido':(st==='encerrada'?'campanha encerrada':'a pagar aos vendedores')}</div></div>
@@ -1225,39 +1230,39 @@ function htmlCampanha(c){
         <div class="d">${dBR(ini)} a ${dBR(fim)}</div></div>
     </div>`;
 
-  // sem nenhum par contado, a divisão daria NaN e a barra saía cheia
-  const lider = Math.max(1, ap.vendedores[0] ? ap.vendedores[0].pares : 1);
+  // sem nada contado, a divisão daria NaN e a barra saía cheia
+  const lider = Math.max(1, ap.vendedores[0] ? ap.vendedores[0].qtd : 1);
   const corpo = ap.vendedores.length
     ? `<div class="rank-col-head" style="gap:12px;padding-left:4px;padding-right:4px">
          <div style="width:26px;flex-shrink:0"></div>
          <div style="flex:1">Vendedor</div>
-         <div style="min-width:96px;text-align:right;flex-shrink:0">Pares · prêmio</div>
+         <div style="min-width:96px;text-align:right;flex-shrink:0">${Un(2)} · prêmio</div>
        </div>` +
       ap.vendedores.map((v,i)=>`<div class="cmp-r">
         <span class="cmp-pos">${i+1}</span>
         <span class="cmp-nm">${safeAttr(v.nome)}</span>
-        <span class="cmp-bar"><i style="width:${(v.pares/lider*100).toFixed(1)}%"></i></span>
+        <span class="cmp-bar"><i style="width:${(v.qtd/lider*100).toFixed(1)}%"></i></span>
         <span class="cmp-mov">${v.pendentes ? `<span class="cmp-pend">${fmt(v.pendentes)} esperando</span><br>` : `+${fmt(v.hoje)} hoje<br>`}<b>+${fmt(v.semana)} na semana</b></span>
-        <span class="cmp-vl"><b>${fmt(v.pares)} pares</b><i>${INCENTIVO.dinheiro(v.premio)}</i></span>
+        <span class="cmp-vl"><b>${fmt(v.qtd)} ${UN(v.qtd)}</b><i>${INCENTIVO.dinheiro(v.premio)}</i></span>
       </div>`).join('') +
       `<div class="cmp-tot"><span>Total da campanha</span>
-        <span>${fmt(ap.pares)} pares · ${INCENTIVO.dinheiro(ap.premio)}</span></div>` +
-      (ap.paresPendentes ? `<div class="cmp-espera"><i class="fa-regular fa-clock" style="margin-top:2px"></i>
-        <div><b>${fmt(ap.paresPendentes)} pares em ${ap.pedidosPendentes} pedido${ap.pedidosPendentes!==1?'s':''} ainda não entraram</b>
+        <span>${fmt(ap.qtd)} ${UN(ap.qtd)} · ${INCENTIVO.dinheiro(ap.premio)}</span></div>` +
+      (ap.qtdPendentes ? `<div class="cmp-espera"><i class="fa-regular fa-clock" style="margin-top:2px"></i>
+        <div><b>${fmt(ap.qtdPendentes)} ${UN(ap.qtdPendentes)} em ${ap.pedidosPendentes} pedido${ap.pedidosPendentes!==1?'s':''} ainda não entraram</b>
         — estão pendentes, e esta campanha conta só aprovado. Valeriam ${INCENTIVO.dinheiro(ap.premioPendente)}.
         Para contá-los, troque "o que conta" no cadastro da campanha, no DISPO.</div></div>` : '') +
       `<div class="cmp-aviso"><i class="fa-regular fa-circle-question" style="margin-top:2px"></i>
         <div>Conta ${c.conta==='tudo'?'<b>pedido aprovado e pendente</b>':'<b>só pedido aprovado</b>'}; cancelado nunca conta.
         ${(c.produtos||[]).join(', ')}${(c.vendedores||[]).length?' · só para quem foi escolhido no cadastro':''}.</div></div>`
     : `<div class="cmp-vazio">
-         ${ap.paresPendentes
-           ? `<b style="color:#b45309">${fmt(ap.paresPendentes)} pares já repassados estão esperando aprovação</b><br>
+         ${ap.qtdPendentes
+           ? `<b style="color:#b45309">${fmt(ap.qtdPendentes)} ${UN(ap.qtdPendentes)} já ${ap.unidade==='caixa'?'repassadas':'repassados'} estão esperando aprovação</b><br>
               Esta campanha conta só pedido aprovado — eles entram assim que forem aprovados,
               ou agora, se você trocar "o que conta" no cadastro.`
            : st === 'agendada'
              ? `<i class="fa-regular fa-calendar" style="font-size:19px;display:block;margin-bottom:7px;opacity:.45"></i>
-                Ainda não começou. ${INCENTIVO.dinheiro(c.valor)} por par.`
-             : 'Nenhum par repassado ainda nesta campanha.'}</div>`;
+                Ainda não começou. ${INCENTIVO.dinheiro(c.valor)} ${INCENTIVO.porUnidade(c)}.`
+             : `${ap.unidade==='caixa'?'Nenhuma caixa repassada':'Nenhum par repassado'} ainda nesta campanha.`}</div>`;
 
   return `<div class="cmp-item ${st==='encerrada'?'fim':''}">
     <div class="cmp-cab">
