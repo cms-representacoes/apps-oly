@@ -774,6 +774,12 @@
     .selo-desm.ok{ background:#DCFCE7; color:#166534; border-color:#BBF7D0; }
     .dark .selo-desm{ background:rgba(180,83,9,.22)!important; color:#fcd34d!important; border-color:rgba(180,83,9,.4)!important; }
     .dark .selo-desm.ok{ background:rgba(22,101,52,.25)!important; color:#86efac!important; border-color:rgba(22,101,52,.45)!important; }
+    /* A observacao do parcial: texto corrido embaixo do nome do produto,
+       nao outro selo. Pedido do Chris em 09/12/2026 - ele queria LER
+       quanto ja tinha ido, sem ter de passar o mouse no selo. */
+    .obs-parcial{ display:block; margin-top:2px; font-size:10.5px; font-weight:700;
+      color:#B45309; line-height:1.25; white-space:normal; }
+    .dark .obs-parcial{ color:#fcd34d!important; }
     .badge-parcial { font-size:10px; background:linear-gradient(135deg,#fb923c,#c2410c); color:#fff; border-radius:999px; padding:1px 7px; margin-left:5px; font-weight:700; box-shadow:0 2px 6px rgba(194,65,12,.3); }
     .badge-total { font-size:10px; background:linear-gradient(135deg,#4ade80,#16a34a); color:#fff; border-radius:999px; padding:1px 7px; margin-left:5px; font-weight:700; box-shadow:0 2px 6px rgba(22,163,74,.3); }
     /* Tooltips */
@@ -1581,6 +1587,15 @@
                  E "Todos" virou "A distribuir", porque deixou de mostrar
                  tudo - mostra o que ainda tem par para dar, que é o trabalho
                  do dia. Em 16/11 isso era 14 de 322 linhas. -->
+            <!-- "Tudo" é o geralzão do desenho do Chris (09/12/2026): o lote
+                 em qualquer estado, e as DUAS famílias juntas - é a única aba
+                 em que o seletor Repasse/GTM não corta a lista. Ele já existiu
+                 como "Todos" e foi estreitado em 16/11 para virar o trabalho do
+                 dia; voltou porque o Chris quer a visão inteira num clique. -->
+            <button class="filter-pill" data-filter="tudo" id="pillTudo"
+                    data-tip="Todo lote em repasse, sem filtro — Repasse e GTM juntos">Tudo
+              <span id="tudoBadge" class="ml-1 hidden bg-slate-600 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5">0</span>
+            </button>
             <button class="filter-pill" data-filter="all"
                     data-tip="Lotes que ainda têm saldo para distribuir">A distribuir
               <span id="distribuirBadge" class="ml-1 hidden bg-slate-900 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5">0</span>
@@ -1594,8 +1609,19 @@
                  desmembramento vai puxar o trabalho. -->
             <button class="filter-pill active" data-filter="esgotados" id="pillEsgotados"
                     data-tip="Tudo já foi pedido: o lote espera ser desmembrado">
-              <i class="fa-solid fa-hourglass-half text-slate-500 mr-1"></i>Desmembramento
+              <i class="fa-solid fa-hourglass-half text-slate-500 mr-1"></i>Desmembrar
               <span id="esgotadosBadge" class="ml-1 hidden bg-rose-600 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5">0</span>
+            </button>
+            <!-- "Travados": o lote que já foi desmembrado mas cujo saldo foi
+                 para cliente bloqueado. Não se chama "Barrados" de propósito -
+                 esse nome é do botão vermelho ao lado, que mostra outra coisa
+                 (os pedidos esperando a decisão do Chris). Dois "barrados" na
+                 mesma barra, com recortes diferentes, confundem na hora de
+                 cobrar alguém. -->
+            <button class="filter-pill" data-filter="travados" id="pillTravados"
+                    data-tip="Sem ninguém livre para desmembrar: o que sobrou está com cliente barrado ou fora da fila">
+              <i class="fa-solid fa-lock text-rose-600 mr-1"></i>Travados
+              <span id="travadosBadge" class="ml-1 hidden bg-[#7c3aed] text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5">0</span>
             </button>
             <!-- Finalizados fecha a fila: é consulta, não trabalho do dia.
                  Chamava-se "Arquivados" até 19/11/2026; o filtro continua
@@ -2263,7 +2289,15 @@ function loteTodoDesmembrado(row){
    que levaram 24 dos 48 pares, e saiu do Desmembramento com meio lote
    ainda para distribuir. Enquanto sobrar par, o lote e trabalho. */
 function loteEncerrado(row){
-  return loteTodoDesmembrado(row) && Number(row.saldoReal || 0) <= 0;
+  if(Number(row.saldoReal || 0) > 0) return false;   // sobrou par: e trabalho
+  const c = desmFeitosPorLote().get(String(row.num || ''));
+  /* Lote sem pedido NENHUM e sem par sobrando tambem acabou: ou foi
+     distribuido por fora, ou entrou na planilha ja zerado. Ele nao cabia
+     em aba alguma - A distribuir pede saldo, Desmembrar e Travados pedem
+     pedido - e sumia da tela sem explicacao. Eram 111 lotes em
+     09/12/2026, todos de 2026 e todos com saldo zero. */
+  if(!c || !c.total) return true;
+  return c.prontas >= c.total;
 }
 
 /* O que ja foi para o EBM, dito na propria linha. "Desmembrado" quando
@@ -2299,6 +2333,32 @@ function seloDesmembrado(row){
       + (todasAsLinhas ? '' : ` · ${c.prontas} de ${c.total} linhas digitadas`)
     : `${c.prontas} de ${c.total} linha(s) ja digitadas no EBM; o resto continua na fila`;
   return `<span class="selo-desm" title="${dica}">${rotulo}</span>`;
+}
+
+/* A observacao do lote desmembrado em parte, pedida pelo Chris em
+   09/12/2026: "coloca so uma observacao quando voltar no a distribuir nos
+   que eu desmembrei parcial". Ele desmembra parte do lote, o saldo que
+   sobrou volta para "A distribuir", e nada na linha contava essa historia -
+   o numero estava escondido na dica do selo "parcial" desde 01/12, porque
+   escrito no selo esticava a coluna Produto.
+   So aparece onde o lote esta esperando distribuicao: "A distribuir" e
+   "Tudo" (ele: "Pode ser assim"). Em Desmembrar, Travados e Finalizados a
+   linha ja esta falando de outra coisa. */
+function obsParcial(row){
+  const f = STATE.activeFilter;
+  if(f !== 'all' && f !== 'tudo') return '';
+  const c = desmFeitosPorLote().get(String(row && row.num || ''));
+  if(!c || !c.total || !c.prontas) return '';
+  if(loteEncerrado(row)) return '';            // acabou: quem diz isso e o selo verde
+  const sobra = Math.max(0, Number(row.saldoReal || 0));
+  if(!sobra) return '';                        // sem saldo, nao ha o que distribuir
+  const feitos = Number(c.paresFeitos || 0);
+  const corpo = feitos > 0
+    ? `${formatInt(feitos)} de ${formatInt(feitos + sobra)} pares já foram para o EBM`
+      + ` · sobram ${formatInt(sobra)} para distribuir`
+    : `${c.prontas} de ${c.total} linha(s) já digitadas no EBM`
+      + ` · sobram ${formatInt(sobra)} pares para distribuir`;
+  return `<span class="obs-parcial">${corpo}</span>`;
 }
 
 function getSituacao(saldoReal, saldo){
@@ -2484,6 +2544,56 @@ function rotuloMes(ym){
    coleção de hoje - quando houver uma segunda, ele vira "Coleções". */
 const ehColecaoDispo = row => !!String(row?.colecao || '').trim();
 
+/* O trabalho que SOBROU num lote, linha a linha. Devolve
+     { aFazer, livres, barrados }
+   onde "livres" sao as linhas que o robo pode desmembrar hoje e
+   "barrados" as que estao com problema: cliente inativo sem liberacao
+   valendo, ou linha que o Chris tirou da fila.
+   Linha ja desmembrada nao e trabalho e nao entra em nenhuma das duas. */
+function trabalhoDoLote(row){
+  const num = String(row && row.num || '').trim();
+  const conta = { aFazer: 0, livres: 0, barrados: 0 };
+  if(!num) return conta;
+  const inat = window.Inativos;
+  const barrado = cod => {
+    const k = String(cod || '').trim();
+    if(!k || !inat) return false;
+    return typeof inat.clienteBarrado === 'function'
+      ? !!inat.clienteBarrado(k)
+      : !!(inat.clienteInativo && inat.clienteInativo(k));
+  };
+  for(const order of (STATE.orders || [])){
+    if(!order || order.archived) continue;
+    if(canonicalStatus(order.status) === 'Cancelado') continue;
+    for(const item of (order.items || [])){
+      if(String(item && item.num || '').trim() !== num) continue;
+      if(linhaJaDesmembrada(num, order, item)) continue;   // ja foi
+      conta.aFazer++;
+      if(barrado(order.clienteCodigo) || linhaForaDaFila(num, order, item)){
+        conta.barrados++;
+      } else {
+        conta.livres++;
+      }
+    }
+  }
+  return conta;
+}
+
+/* TRAVADO = ainda ha servico, mas nada dele pode ser feito: tudo o que
+   sobrou esta com cliente barrado ou fora da fila.
+   Regra trocada em 09/12/2026 a pedido do Chris. Antes bastava o lote
+   ter alguma coisa desmembrada e algum pedido de cliente barrado - e
+   entao o 519 (DAY 2) continuava em "Desmembrar" com 8 das 9 linhas
+   feitas e a ultima parada num inativo, fingindo um trabalho que nao
+   existia. Nas palavras dele: "so ficaria ai se tivesse pelo menos 1
+   cliente a desmembrar e sem ta com problemas".
+   Por isso Travados e Desmembrar sao exclusivas: ou ha trabalho limpo,
+   ou nao ha. */
+function loteTravado(row){
+  const t = trabalhoDoLote(row);
+  return t.aFazer > 0 && t.livres === 0;
+}
+
 function computeRows(){
   const q = normalizeText(STATE.searchQuery).toLowerCase();
 
@@ -2493,7 +2603,10 @@ function computeRows(){
        repasse comum e bolsão nunca aparecem na mesma lista. Era o pedido de
        19/11/2026 - com os dois juntos, o Desmembramento mostrava lote de um
        lado e de outro, e nada dizia qual era qual. */
-    if(STATE.familia === 'colecao' ? !ehColecaoDispo(row) : ehColecaoDispo(row)) return false;
+    /* "Tudo" e a unica excecao: o geralzao mostra as duas familias, que foi
+       o que o Chris pediu. Em todas as outras a familia manda. */
+    if(f !== 'tudo'
+       && (STATE.familia === 'colecao' ? !ehColecaoDispo(row) : ehColecaoDispo(row))) return false;
     // o mês da Prev. Fat. vale para qualquer aba
     if(STATE.filtroMes){
       const m = mesDaLinha(row) || 'sem';
@@ -2521,6 +2634,11 @@ function computeRows(){
     if(isArquivado(row)) return false;
     if(isOculto(row)) return false;
     if(q && !textoDaLinha(row).includes(q)) return false;
+    /* O geralzao: chegou ate aqui, entra. Arquivado e oculto ja sairam
+       acima - quem os tirou da vista fez isso de proposito, e "Tudo" nao
+       desfaz escolha de ninguem. */
+    if(f === 'tudo') return true;
+    if(f === 'travados') return loteTravado(row);
     if(f === 'pendente') return row.pendente > 0;
     if(f === 'aprovado') return row.aprovado > 0;
     /* A fila do desmembramento, a partir de 17/11/2026, é o TRABALHO do
@@ -2535,9 +2653,13 @@ function computeRows(){
     /* Sai da fila so o lote ENCERRADO. O parcial continua aqui, com o
        selo dizendo quanto ja foi - os pares que sobraram vao virar pedido
        e desmembramento de novo. */
+    /* A fila so mostra o que o robo pode fazer HOJE: pelo menos uma
+       linha por fazer de cliente limpo. Sem isso o lote vai para
+       "Travados" (ver loteTravado) - pedido do Chris em 09/12/2026. */
     if(f === 'esgotados')
       return (Number(row.pendente || 0) + Number(row.aprovado || 0)) > 0
-             && !loteEncerrado(row);
+             && !loteEncerrado(row)
+             && trabalhoDoLote(row).livres > 0;
     if(f === 'saldo-positivo') return row.saldoReal > 0;
     /* 'all' deixou de ser "tudo": é o que ainda tem par para distribuir.
        O resto está esgotado e só atrapalha quem procura o que dar. Não
@@ -7371,6 +7493,7 @@ function renderDispo(){
           <div class="cel-prod">
             <span class="font-extrabold text-slate-800">${safeHtml(row.produto)}</span>
             ${selosProduto ? `<div class="prod-selos">${selosProduto}</div>` : ''}
+            ${obsParcial(row)}
           </div>
         </td>
         <td class="text-slate-500 font-semibold">${safeHtml(row.cor)}</td>
@@ -8314,8 +8437,15 @@ function atualizarBadgeOcultos(){
 function atualizarBadgeFinalizados(){
   if(!STATE.dispoRows?.length) return;
   recalcArquivados();
-  let distribuir = 0, esgotados = 0, arquivados = 0;
+  let distribuir = 0, esgotados = 0, arquivados = 0, travados = 0, tudo = 0;
   for(const r of computeAllRows()){
+    /* "Tudo" conta ANTES do corte de familia, porque a aba dele tambem
+       ignora a familia: o numero da pilula tem de ser o tamanho da lista
+       que o clique abre. Arquivado e oculto ficam de fora aqui pelo mesmo
+       motivo - quem os tirou da vista fez isso de proposito, e "Tudo" nao
+       desfaz escolha de ninguem. O lote encerrado CONTA: ninguem o
+       escondeu, ele so acabou. */
+    if(!isArquivado(r) && !isOculto(r)) tudo++;
     // só a família que está na tela: o número tem de ser o da lista que o
     // clique vai abrir, senão a pílula promete o que a aba não mostra
     if(STATE.familia === 'colecao' ? !ehColecaoDispo(r) : ehColecaoDispo(r)) continue;
@@ -8330,6 +8460,7 @@ function atualizarBadgeFinalizados(){
        um lote com saldo recebesse pedido. */
     if((Number(r.pendente || 0) + Number(r.aprovado || 0)) > 0) esgotados++;
     if(r.saldoReal > 0) distribuir++;
+    if(loteTravado(r)) travados++;
   }
   const pintar = (id, n) => {
     const b = $(id);
@@ -8337,8 +8468,10 @@ function atualizarBadgeFinalizados(){
     b.textContent = n;
     b.classList.toggle('hidden', n === 0);
   };
+  pintar('tudoBadge', tudo);
   pintar('distribuirBadge', distribuir);
   pintar('esgotadosBadge', esgotados);
+  pintar('travadosBadge', travados);
   pintar('arquivadosBadge', arquivados);
 }
 
