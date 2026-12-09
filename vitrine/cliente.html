@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#2c39e2">
+<meta name="theme-color" content="#B45309">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Seleção CMS Representações">
 <meta property="og:description" content="Produtos separados para você">
@@ -21,11 +21,15 @@
   --pronta:#0E6B47;  --pronta-fundo:#DEEFE7;
   --repasse:#2C39E2; --repasse-fundo:#E6E8FC;
   --plano:#7A2FBF;   --plano-fundo:#F1E7FB;
-  --marca:#2c39e2; --marca-claro:#5B69E8; --marca-escuro:#1B27B0;
+  /* Âmbar, por decisão dele em 09/12/2026. Esta página é da CMS, não da
+     marca: ela chega pelo WhatsApp, longe de qualquer tela nossa, e o
+     âmbar é o que diz, antes de ler, que é a seleção do representante. */
+  --marca:#B45309; --marca-claro:#D97706; --marca-escuro:#92400E;
   --sombra:0 1px 2px rgba(15,23,42,.04), 0 10px 28px -16px rgba(15,23,42,.18);
   --sombra-alta:0 1px 2px rgba(15,23,42,.06), 0 18px 36px -16px rgba(15,23,42,.28);
 }
-body[data-marca="ua"]{ --marca:#e52125; --marca-claro:#F2494C; --marca-escuro:#A81215; }
+/* O vermelho da Under Armour saiu junto: a página é a mesma para as duas
+   marcas, e quem diz qual é a marca é o nome no alto, não a cor. */
 *,*::before,*::after{ box-sizing:border-box }
 html,body{ margin:0; padding:0 }
 /* ── o mesmo fundo da vitrine ──
@@ -457,7 +461,22 @@ const norm = v => String(v == null ? '' : v).normalize('NFD')
   .replace(/[̀-ͯ]/g, '').trim().toUpperCase();
 const corArquivo = c => norm(c).replace(/[\/\-]+/g, '_').replace(/_+/g, '_')
   .replace(/^_|_$/g, '');
-const foto = p => IMG + (p.imagem || (p.artigo + '_' + corArquivo(p.cor))) + '.jpg';
+const arquivoFoto = p => (p.imagem || (p.artigo + '_' + corArquivo(p.cor))) + '.jpg';
+const foto = p => IMG + arquivoFoto(p);
+/* O segundo banco de fotos. São dois e eles divergem: o que entra de novo
+   vai para o do catálogo digital, e o Catalogo fica sem. Em 09/12/2026 eram
+   38 produtos da vitrine nessa situação — o AXIS inteiro entre eles, que foi
+   como ele viu: três cards brancos no link do cliente. O Showroom já descia
+   esta escada; aqui a foto parava no primeiro degrau e sumia. */
+const IMG_ALT = 'https://cms-representacoes.github.io/apps-oly-v2/imagens_olympikus/';
+function semFoto(img){
+  if(!img.dataset.tentouAlt){
+    img.dataset.tentouAlt = '1';
+    img.src = IMG_ALT + img.src.split('/').pop();
+    return;
+  }
+  img.style.visibility = 'hidden';
+}
 
 const CODIGO = new URLSearchParams(location.search).get('link') || '';
 const MARCAS = { oly:'Olympikus', ua:'Under Armour' };
@@ -496,7 +515,7 @@ function cardHtml(p){
 
   return `<article class="card${noCarrinho ? ' quero' : ''}" data-k="${esc(k)}">
     <div class="foto"><img src="${esc(foto(p))}" alt="${esc(p.descricao || '')}"
-      loading="lazy" data-zoom="${esc(k)}" onerror="this.style.visibility='hidden'"></div>
+      loading="lazy" data-zoom="${esc(k)}" onerror="semFoto(this)"></div>
     <div class="corpo">
       <span class="nm">${esc(p.descricao || p.artigo)}</span>
       <span class="sb">${esc(p.artigo)} · ${esc(cor)}</span>
@@ -528,7 +547,7 @@ function miniHtml(p){
   const nome = p.descricao || p.artigo;
   return `<div class="mini${noCarrinho ? ' quero' : ''}" data-k="${esc(k)}">
     <span class="f"><img src="${esc(foto(p))}" alt="" loading="lazy"
-      data-zoom="${esc(k)}" onerror="this.style.visibility='hidden'"></span>
+      data-zoom="${esc(k)}" onerror="semFoto(this)"></span>
     <span class="c">
       <span class="n">${esc(nome)}</span>
       <span class="l"><span class="co">${esc(cor)}</span>
@@ -625,9 +644,12 @@ function pintarZoom(){
   const k = chave(p);
   const img = $('zImg');
   img.style.visibility = '';
+  // o zoom reabre com outro produto: sem limpar, o segundo herda o
+  // "já tentei" do primeiro e some sem motivo
+  delete img.dataset.tentouAlt;
   img.src = foto(p);
   img.alt = p.descricao || p.artigo;
-  img.onerror = () => { img.style.visibility = 'hidden'; };
+  img.onerror = () => semFoto(img);
   $('zNome').textContent = p.descricao || p.artigo;
   $('zSub').textContent = `${p.artigo} · ${String(p.cor || '').replace(/_/g, '/')}`;
   $('zPdv').textContent = p.pdv ? brl(p.pdv) : '';
