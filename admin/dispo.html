@@ -8927,6 +8927,282 @@ document.addEventListener('DOMContentLoaded', () => {
   $('topoFab')?.addEventListener('click', voltarAoTopoDaTabela);
 });
 
+
+/* ── Baixa pela planilha do Chris ────────────────────────────────────
+   A planilha (aba RECOLOCAÇÕES) é a verdade do repasse: ela diz o que foi
+   desmembrado, cancelado ou finalizado. A DISPO não sabia disso - a
+   importação só dá entrada - e o saldo morto ficava na vitrine.
+
+   A chave é o Nº do lote (coluna CÓD REPASSE), nunca o GCI: a mesma
+   encomenda vira vários lotes. E o Nº sozinho não basta para APAGAR
+   saldo: antes de zerar, referência e cor do lote têm de bater com a
+   linha da planilha. Nas 425 linhas conferidas em 09/12/2026 bateram em
+   100% das que acharam lote - quando não baterem, é sinal de numeração
+   trocada e a linha fica de fora, à vista. */
+window.BX = { resumo:null, arquivo:'' };
+
+const bxNorm = v => String(v == null ? '' : v)
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+
+function abrirBaixaPlanilha(){
+  BX.resumo = null; BX.arquivo = '';
+  const bt = $('bxAplicar'); if(bt) bt.disabled = true;
+  $('bxRodape').textContent = '';
+  if(!(STATE.dispoRows || []).length){
+    $('bxCorpo').innerHTML = bxAviso('A DISPO ainda não carregou',
+      'Espere a lista aparecer na tela e abra de novo.');
+  }else{
+    bxPintarEscolha();
+  }
+  $('bxModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function fecharBaixaPlanilha(){
+  $('bxModal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+const bxAviso = (tit, txt) => `<div style="padding:18px 2px 6px;text-align:center">
+  <i class="fa-solid fa-circle-info" style="color:var(--brand);font-size:22px"></i>
+  <div style="font-weight:800;margin-top:9px;color:var(--text);font-size:13.5px">${tit}</div>
+  <div style="font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.55">${txt}</div></div>`;
+
+function bxPintarEscolha(){
+  $('bxCorpo').innerHTML = `<div style="padding:16px 2px 8px;text-align:center">
+    <i class="fa-solid fa-file-excel" style="color:#059669;font-size:26px"></i>
+    <div style="font-weight:800;margin-top:10px;color:var(--text);font-size:13.5px">
+      Aponte a planilha de repasse</div>
+    <div style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.55">
+      A do Chris, com a aba <b style="color:var(--text)">RECOLOCAÇÕES</b>.
+      Eu leio, comparo com a DISPO e mostro o que vai zerar <b style="color:var(--text)">antes</b>
+      de gravar qualquer coisa.</div>
+    <button type="button" class="dt-bt" style="margin-top:14px"
+      onclick="document.getElementById('arqBaixa').click()">
+      <i class="fa-solid fa-folder-open"></i> Escolher o arquivo</button>
+  </div>`;
+}
+
+function bxArquivoEscolhido(input){
+  const f = input && input.files && input.files[0];
+  if(!f) return;
+  BX.arquivo = f.name;
+  input.value = '';                       // o mesmo arquivo pode ser escolhido de novo
+  const fr = new FileReader();
+  fr.onload = () => {
+    try{
+      const linhas = bxLerPlanilha(new Uint8Array(fr.result));
+      BX.resumo = bxCasar(linhas);
+      bxPintarResumo();
+    }catch(e){
+      BX.resumo = null;
+      $('bxAplicar').disabled = true;
+      $('bxCorpo').innerHTML = bxAviso('Não consegui ler essa planilha',
+        safeHtml(e.message || e) + '<br><br>' +
+        '<button type="button" class="dt-bt" onclick="bxPintarEscolha()">Escolher outro arquivo</button>');
+    }
+  };
+  fr.onerror = () => showToast('Não consegui abrir o arquivo.', 'error');
+  fr.readAsArrayBuffer(f);
+}
+
+/** Lê a aba das recolocações e devolve uma linha por lote. */
+function bxLerPlanilha(bytes){
+  const wb = XLSX.read(bytes, { type:'array' });
+  const nome = wb.SheetNames.find(n => bxNorm(n).startsWith('RECOLOCA')) || wb.SheetNames[0];
+  const m = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header:1, defval:null, raw:false });
+  /* O cabeçalho mora na linha 4 hoje, mas procurá-lo custa nada e sobrevive
+     ao dia em que alguém acrescentar uma linha de título. */
+  let iCab = -1;
+  for(let i = 0; i < Math.min(m.length, 40); i++){
+    if((m[i] || []).some(c => bxNorm(c) === 'COD REPASSE')){ iCab = i; break; }
+  }
+  if(iCab < 0) throw new Error('Não achei a coluna CÓD REPASSE. É a planilha certa?');
+  const cab = (m[iCab] || []).map(bxNorm);
+  const col = (...nomes) => {
+    for(const n of nomes){ const i = cab.indexOf(bxNorm(n)); if(i >= 0) return i; }
+    return -1;
+  };
+  const cNum = col('CÓD REPASSE'), cRef = col('REFERENCIA', 'REFERÊNCIA', 'CÓDIGO', 'CODIGO'),
+        cCor = col('COR'), cSaldo = col('SALDO'), cStatus = col('STATUS');
+  if(cRef < 0 || cCor < 0 || cSaldo < 0)
+    throw new Error('A planilha precisa ter REFERENCIA, COR e SALDO ao lado do CÓD REPASSE.');
+  const linhas = [];
+  for(let i = iCab + 1; i < m.length; i++){
+    const r = m[i] || [];
+    const num = String(r[cNum] ?? '').trim();
+    if(!num) continue;
+    linhas.push({
+      num,
+      ref: String(r[cRef] ?? '').trim(),
+      cor: String(r[cCor] ?? '').trim(),
+      saldo: Number(String(r[cSaldo] ?? '0').replace(/\./g, '').replace(',', '.')) || 0,
+      status: String(r[cStatus] ?? '').trim()
+    });
+  }
+  if(!linhas.length) throw new Error('A aba veio sem nenhum CÓD REPASSE preenchido.');
+  return linhas;
+}
+
+/** Cruza a planilha com a DISPO em tela. Não grava nada. */
+function bxCasar(linhas){
+  const porNum = new Map((STATE.dispoRows || [])
+    .map(r => [String(r.num ?? '').trim(), r]));
+  const res = { lidas:linhas.length, zerar:[], divergentes:[], semLote:[],
+                ficam:[], bolsao:[], pares:0, detalhe:[], choque:[] };
+  for(const l of linhas){
+    const d = porNum.get(l.num);
+    if(!d){ res.semLote.push(l.num); continue; }
+    if(Number(d.saldo || 0) <= 0) continue;            // já está baixado
+    // O bolsão não vem desta planilha: se um Nº coincidir, é coincidência.
+    if(String(d.colecao || '').trim()){ res.bolsao.push(l.num); continue; }
+    if(l.saldo > 0){ res.ficam.push(l.num); continue; }
+    if(bxNorm(d.codigo) !== bxNorm(l.ref) || bxNorm(d.cor) !== bxNorm(l.cor)){
+      res.divergentes.push(l.num);
+      res.choque.push({ num:l.num, naDispo:`${d.codigo} ${d.cor}`,
+                        naPlanilha:`${l.ref} ${l.cor}` });
+      continue;
+    }
+    res.zerar.push(l.num);
+    res.pares += Number(d.saldo || 0);
+    res.detalhe.push({ num:l.num, codigo:d.codigo, produto:d.produto || '',
+                       cor:d.cor, saldo:Number(d.saldo || 0), status:l.status });
+  }
+  return res;
+}
+
+function bxPintarResumo(){
+  const r = BX.resumo;
+  const bt = $('bxAplicar');
+  bt.disabled = !r.zerar.length;
+  bt.innerHTML = r.zerar.length
+    ? `<i class="fa-solid fa-eraser"></i> Zerar ${formatInt(r.zerar.length)} lote(s)`
+    : '<i class="fa-solid fa-eraser"></i> Nada a zerar';
+  $('bxRodape').textContent = BX.arquivo;
+
+  const linha = (i) => `<tr>
+    <td style="padding:7px 10px;font-weight:800;color:var(--text)">${safeHtml(i.num)}</td>
+    <td style="padding:7px 10px;color:var(--muted)">${safeHtml(i.codigo)} ${safeHtml(i.cor)}</td>
+    <td style="padding:7px 10px;color:var(--muted)">${safeHtml(i.produto)}</td>
+    <td style="padding:7px 10px;text-align:right;font-weight:800;color:var(--text)">${formatInt(i.saldo)}</td>
+    <td style="padding:7px 10px;color:var(--muted);font-size:11.5px">${safeHtml(i.status)}</td>
+  </tr>`;
+
+  const cartao = (cor, tit, n, txt) => `<div style="flex:1;min-width:150px;border:1px solid var(--line);
+    border-radius:14px;padding:10px 13px;background:var(--bg)">
+    <div style="font:800 20px Inter,sans-serif;color:${cor}">${formatInt(n)}</div>
+    <div style="font:800 11px Inter,sans-serif;color:var(--text);text-transform:uppercase;
+      letter-spacing:.05em;margin-top:2px">${tit}</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.45">${txt}</div></div>`;
+
+  $('bxCorpo').innerHTML = `
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      ${cartao('#b91c1c', 'vão zerar', r.zerar.length,
+               `${formatInt(r.pares)} pares que saem da vitrine`)}
+      ${cartao('var(--brand)', 'continuam', r.ficam.length,
+               'a planilha diz que ainda têm saldo')}
+      ${cartao('#b45309', 'não conferem', r.divergentes.length,
+               'referência ou cor diferente — não encosto')}
+    </div>
+    ${r.choque.length ? `<div style="margin-top:12px;border:1px solid #fcd34d;background:#fffbeb;
+      color:#92400e;border-radius:14px;padding:10px 13px;font-size:12px;line-height:1.5">
+      <b>Fora da baixa, confira à mão:</b> ` +
+      r.choque.map(c => `nº${safeHtml(c.num)} (DISPO ${safeHtml(c.naDispo)} ×
+        planilha ${safeHtml(c.naPlanilha)})`).join(' · ') + '</div>' : ''}
+    ${r.zerar.length ? `<div style="margin-top:12px;max-height:300px;overflow:auto;
+      border:1px solid var(--line);border-radius:14px">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr style="position:sticky;top:0;background:var(--bg)">
+          <th style="padding:8px 10px;text-align:left;font:800 11px Inter,sans-serif;
+            color:var(--muted);text-transform:uppercase">Nº</th>
+          <th style="padding:8px 10px;text-align:left;font:800 11px Inter,sans-serif;
+            color:var(--muted);text-transform:uppercase">Ref · cor</th>
+          <th style="padding:8px 10px;text-align:left;font:800 11px Inter,sans-serif;
+            color:var(--muted);text-transform:uppercase">Produto</th>
+          <th style="padding:8px 10px;text-align:right;font:800 11px Inter,sans-serif;
+            color:var(--muted);text-transform:uppercase">Pares</th>
+          <th style="padding:8px 10px;text-align:left;font:800 11px Inter,sans-serif;
+            color:var(--muted);text-transform:uppercase">A planilha diz</th>
+        </tr></thead>
+        <tbody>${r.detalhe.map(linha).join('')}</tbody>
+      </table></div>`
+    : `<div style="margin-top:12px">${bxAviso('Nada a zerar por esta planilha',
+        'Todo lote que ela encerrou já está com saldo zero na DISPO.')}</div>`}
+    <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.5">
+      ${formatInt(r.lidas)} linhas lidas${r.semLote.length
+        ? ` · ${formatInt(r.semLote.length)} sem lote na DISPO (lotes antigos, ignorados)` : ''}${
+        r.bolsao.length ? ` · ${formatInt(r.bolsao.length)} do bolsão, fora desta baixa` : ''}
+    </div>`;
+}
+
+async function bxAplicarBaixa(){
+  const r = BX.resumo;
+  if(!r || !r.zerar.length) return;
+  const bt = $('bxAplicar');
+  const antes = bt.innerHTML;
+  bt.disabled = true;
+  bt.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Zerando…';
+  try{
+    const n = await bxGravar(new Set(r.zerar));
+    showToast(`${formatInt(n)} lote(s) zerado(s) pela planilha.`, 'success');
+    fecharBaixaPlanilha();
+  }catch(e){
+    console.error(e);
+    bt.disabled = false;
+    bt.innerHTML = antes;
+    showToast('Não deu para gravar: ' + (e.message || e), 'error');
+  }
+}
+
+/* Grava como o ajuste de datas: relê a DISPO do servidor antes de mexer.
+   Outra tela pode ter dado entrada em lote enquanto este modal estava
+   aberto, e gravar a lista da tela empurraria o novo lote para fora. */
+async function bxGravar(nums){
+  let lista = null;
+  try{
+    const r = await workerFetch({ method:'PATCH', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'getDispo' }) });
+    if(r.ok){ const j = await r.json(); if(Array.isArray(j) && j.length) lista = j; }
+  }catch(e){ console.warn('Não reli a DISPO antes da baixa.', e); }
+  if(!lista) throw new Error('A DISPO não respondeu — não gravei nada.');
+
+  let n = 0;
+  for(const linha of lista){
+    if(!nums.has(String(linha.num ?? '').trim())) continue;
+    if(String(linha.colecao || '').trim()) continue;     // o bolsão nunca entra
+    if(Number(linha.saldo || 0) <= 0) continue;
+    linha.saldo = 0;
+    n++;
+  }
+  if(!n) return 0;
+
+  const res = await workerFetch({ method:'PATCH', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ action:'saveDispo', data: lista }) });
+  if(!res.ok) throw new Error('A DISPO não salvou (HTTP ' + res.status + ')');
+  const j = await res.json();
+  if(!j.success) throw new Error(j.error || 'A DISPO não salvou');
+
+  // a tela acompanha o que foi gravado, sem recarregar
+  for(const linha of (STATE.dispoRows || [])){
+    if(nums.has(String(linha.num ?? '').trim())) linha.saldo = 0;
+  }
+  try{ renderDispo(); }catch(_){}
+  return n;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('#bxModal [data-bx]');
+  if(!b) return;
+  if(b.dataset.bx === 'fechar') fecharBaixaPlanilha();
+  else if(b.dataset.bx === 'aplicar') bxAplicarBaixa();
+});
+document.addEventListener('change', e => {
+  if(e.target && e.target.id === 'arqBaixa') bxArquivoEscolhido(e.target);
+});
+addEventListener('keydown', e => {
+  if(e.key === 'Escape' && !$('bxModal').classList.contains('hidden')) fecharBaixaPlanilha();
+});
+
 /* ── Menu "..." do cabecalho ──────────────────────────────────────
    Campanhas, colunas, Datas, filtros e tema. Eram cinco pecas na
    barra, e so o atualizar, as encomendas e os desmembramentos sao do
@@ -8962,6 +9238,9 @@ function abrirMenuMaisCab(){
     <button type="button" role="menuitem" data-mais="datas">
       <i class="fa-regular fa-calendar-check"></i><span>Ajustar prev. faturamento</span>
     </button>
+    <button type="button" role="menuitem" data-mais="baixaplanilha">
+      <i class="fa-solid fa-file-circle-check"></i><span>Baixar pela planilha…</span>
+    </button>
     <hr>
     <button type="button" role="menuitem" data-mais="colunas">
       <i class="fa-solid fa-table-columns"></i><span>Colunas da tabela…</span>
@@ -8996,6 +9275,7 @@ document.addEventListener('click', e => {
     fecharMenuMaisCab();
     if(acao === 'campanhas') abrirCampanhas();
     else if(acao === 'datas') abrirAjusteDatas();
+    else if(acao === 'baixaplanilha') abrirBaixaPlanilha();
     else if(acao === 'filtros') toggleBarraFiltros();
     else if(acao === 'tema') toggleDark();
     else if(acao === 'colunas'){
@@ -10330,6 +10610,36 @@ async function dtSalvar(){
   </div>
 
   <!-- ── AJUSTAR PREV. FATURAMENTO EM BLOCO ───────────────────────────────── -->
+  <!-- Baixa pela planilha do Chris (aba RECOLOCAÇÕES).
+       Por que existe: a importação dá ENTRADA no que chegou e ignora o Nº de
+       propósito (toda linha é lote novo). A saída ficava sem dono: quando um
+       lote era desmembrado ou cancelado na planilha, o saldo na DISPO nunca
+       baixava. Em 09/12/2026 eram 268 lotes mortos na vitrine, 17.988 pares
+       que não existem. Aqui a planilha manda, casando pelo Nº. -->
+  <div id="bxModal" class="hidden fixed inset-0 z-[141] bg-slate-950/55 p-4" style="overflow-y:auto">
+    <div class="flex min-h-full items-start justify-center">
+      <div class="dt-caixa" style="max-width:760px">
+        <div class="dt-topo">
+          <div>
+            <div class="dt-eyebrow">Repasses · DISPO</div>
+            <div class="dt-tit">Baixar pela planilha</div>
+            <div class="dt-sub">O que a planilha marcou como desmembrado, cancelado ou
+              finalizado fica com saldo zero e sai da vitrine.</div>
+          </div>
+          <button type="button" class="dt-x" data-bx="fechar" aria-label="Fechar">&times;</button>
+        </div>
+        <div class="dt-corpo" id="bxCorpo"></div>
+        <div class="dt-pe">
+          <button type="button" class="dt-bt dt-bt-fraco" data-bx="fechar">Cancelar</button>
+          <button type="button" class="dt-bt dt-bt-forte" data-bx="aplicar" id="bxAplicar" disabled>
+            <i class="fa-solid fa-eraser"></i> Zerar os lotes</button>
+          <span class="dt-rodape" id="bxRodape"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="arqBaixa" accept=".xlsx,.xlsm,.xls" style="display:none">
+
   <div id="datasModal" class="hidden fixed inset-0 z-[140] bg-slate-950/55 p-4" style="overflow-y:auto">
     <div class="flex min-h-full items-start justify-center">
       <div class="dt-caixa">
