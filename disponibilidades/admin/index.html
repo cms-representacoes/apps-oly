@@ -3951,6 +3951,26 @@ function ehColecaoMeta(categoria){
   return /^\d+S\d+$/.test(String(categoria||'').trim().toUpperCase());
 }
 
+// A coleção que o NOME do arquivo revela: "2 QUINZ JANEIRO 2027" → "1S27".
+// Desde 09/12/2026 o robô escreve o ano no nome de toda janela de quinzena,
+// justamente para isto: antes a tela carimbava "2S26" em qualquer arquivo de
+// meta, e o primeiro arquivo de 2027 entraria na coleção do ano passado.
+// Nome sem ano (arquivo solto, entregue na mão) devolve vazio, e quem chama
+// mantém o 2S26 de sempre.
+const MESES_DO_NOME = { JAN:1, FEV:2, MAR:3, ABR:4, MAI:5, JUN:6,
+                        JUL:7, AGO:8, SET:9, OUT:10, NOV:11, DEZ:12 };
+function colecaoDoNome(nomeNormalizado){
+  const s = String(nomeNormalizado || '');
+  const ano = (s.match(/\b(20\d{2})\b/) || [])[1];
+  if(!ano) return '';
+  for(const [abrev, mes] of Object.entries(MESES_DO_NOME)){
+    if(new RegExp('\\b' + abrev + '[A-Z]*\\b').test(s)){
+      return (mes <= 6 ? '1S' : '2S') + String(ano).slice(-2);
+    }
+  }
+  return '';
+}
+
 // Detecta a MARCA (OLY/UA) pelo padrão do código ARTIGO — funciona linha a linha,
 // independente do nome do arquivo. Baseado em observação real dos exports "Analitico"
 // (tanto Pronta Entrega quanto Quinzena/2S26 seguem o mesmo padrão):
@@ -4969,7 +4989,8 @@ function detectarDoNome(fileName){
   if(ehProntaEntrega){
     categoria = 'AUTO';  // classificado produto a produto na importação
   } else if(ehMeta){
-    categoria = '2S26';  // categoria padrão pra coleção meta
+    // O ano no nome decide a coleção; sem ele, o padrão de sempre.
+    categoria = colecaoDoNome(nome) || '2S26';
   } else if(/\b(TENIS|TÊNIS|CALCAD|SHOES)\b/.test(nome)){
     categoria = 'TENIS';
   } else if(/CHINEL|\bSAND\b/.test(nome)){
