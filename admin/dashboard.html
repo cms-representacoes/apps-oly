@@ -1162,8 +1162,14 @@ function montarSeletorCampanha(){
   const lista = document.getElementById('campLista');
   if(!aba || !lista) return;
 
+  /* A ordem é a da pergunta que o painel responde: o que vale agora vem
+     primeiro. Ordenar só por data punha outubro no topo e a campanha do mês
+     lá embaixo — e quem abre o Pulse quer a de hoje. Dentro do mesmo estado,
+     a mais recente na frente. */
+  const PESO = { ativa:0, agendada:1, pausada:2, rascunho:3, encerrada:4 };
   const cs = [...CAMPANHAS_LISTA].sort((a,b)=>
-    String(a.inicio||'').localeCompare(String(b.inicio||'')));
+    (PESO[INCENTIVO.statusCampanha(a)] - PESO[INCENTIVO.statusCampanha(b)])
+    || String(b.inicio||'').localeCompare(String(a.inicio||'')));
 
   if(!cs.length){
     aba.classList.add('hidden');
@@ -1177,7 +1183,19 @@ function montarSeletorCampanha(){
   conta.textContent = ativas;
   conta.classList.toggle('hidden', !ativas);
 
-  lista.innerHTML = cs.map(htmlCampanha).join('');
+  /* Campanha encerrada não desaparece — ela vira histórico, e histórico se
+     consulta, não se percorre. Fica dobrada atrás de um botão que diz
+     quantas são. */
+  const vivas = cs.filter(c => INCENTIVO.statusCampanha(c) !== 'encerrada');
+  const fim   = cs.filter(c => INCENTIVO.statusCampanha(c) === 'encerrada');
+  lista.innerHTML = vivas.map(htmlCampanha).join('')
+    + (fim.length ? `<button type="button" id="btnEncerradas" class="btn-mais"
+         onclick="alternarEncerradas()" aria-expanded="${CAMP_FIM_ABERTO}">
+         <i class="fa-solid fa-chevron-${CAMP_FIM_ABERTO ? 'up' : 'down'}"></i>
+         ${CAMP_FIM_ABERTO ? 'Ocultar as encerradas'
+           : `Encerradas (${fim.length})`}</button>
+       <div id="campEncerradas"${CAMP_FIM_ABERTO ? '' : ' class="hidden"'}>${
+         fim.map(htmlCampanha).join('')}</div>` : '');
 
   const rot = {ativa:'em andamento', pausada:'pausada', agendada:'programada',
                encerrada:'encerrada', rascunho:'rascunho'};
@@ -1189,6 +1207,12 @@ function montarSeletorCampanha(){
   const fita = document.getElementById('fitaCampanhaTxt');
   if(fita) fita.textContent = cs.length === 1
     ? '1 campanha' : cs.length + ' campanhas · cada uma no período dela';
+}
+
+let CAMP_FIM_ABERTO = false;
+function alternarEncerradas(){
+  CAMP_FIM_ABERTO = !CAMP_FIM_ABERTO;
+  montarSeletorCampanha();
 }
 
 // o código antigo ainda chama por este nome
@@ -1453,12 +1477,19 @@ let dispoSortAtual = 'qtd_desc';
 function renderDispo(maps){
   const porCor=linhasDoEscopo().map(r=>{
     const { p, a } = reservaDoLote(r, maps);
-    const saldoReal=Number(r.saldo||0)-p-a;
+    const bruto=Number(r.saldo||0);
+    /* O saldo livre pode dar NEGATIVO, e dá muito: o lote é baixado quando a
+       planilha diz que acabou, mas os pedidos dele continuam na base e
+       seguem descontando de um saldo que já é zero. Negativo não é uma
+       quantidade — é um resto de conta. Na tela ele vale zero: não há o que
+       pedir. O que decide se o produto aparece é o BRUTO, o que ainda está
+       no lote. */
+    const saldoReal=Math.max(0, bruto-p-a);
     return{
       produto:String(r.produto||'').trim(),
       cor:String(r.cor||'').trim(),
       gci:String(r.gci||'').trim(),
-      saldoReal,
+      saldoReal, bruto,
       prevFat:r.dataEntrega||null
     };
   }).filter(r=>r.produto);
@@ -1466,15 +1497,20 @@ function renderDispo(maps){
   // Agrupa por produto (descrição) — as cores viram o detalhe, exibido ao clicar.
   const porProduto=new Map();
   for(const r of porCor){
-    if(!porProduto.has(r.produto)) porProduto.set(r.produto, { produto:r.produto, saldoTotal:0, cores:[], prevFatMaisProxima:null });
+    if(!porProduto.has(r.produto)) porProduto.set(r.produto, { produto:r.produto, saldoTotal:0, bruto:0, cores:[], prevFatMaisProxima:null });
     const g=porProduto.get(r.produto);
     g.saldoTotal+=r.saldoReal;
+    g.bruto+=r.bruto;
     g.cores.push({ cor:r.cor, gci:r.gci, prevFat:r.prevFat, saldoReal:r.saldoReal });
     const d=parseDataBR(r.prevFat);
     if(d && (!g.prevFatMaisProxima || d<g.prevFatMaisProxima)) g.prevFatMaisProxima=d;
   }
 
-  ultimoDispoLista = [...porProduto.values()].filter(g => g.saldoTotal > 0);
+  /* Filtrar por saldo LIVRE escondia o produto que tem par no lote e já está
+     todo comprometido: depois da baixa dos lotes mortos de 09/12/2026, 46 dos
+     49 produtos sumiam da lista, e o painel dizia "2 produtos" com a DISPO
+     cheia. Quem fica de fora é o lote que acabou de verdade. */
+  ultimoDispoLista = [...porProduto.values()].filter(g => g.bruto > 0);
   dispoExpandido = false;
   document.getElementById('dispoCount').textContent=`${ultimoDispoLista.length} produto${ultimoDispoLista.length!==1?'s':''}`;
   renderDispoLista();
@@ -1505,7 +1541,12 @@ function renderDispoLista(){
     return`<div class="rank-row${i%2?' row-alt':''}" style="cursor:default">
       <div class="rank-info">
         <div class="rank-name">${p.produto}</div>
-        <div class="rank-sub">${new Set(p.cores.map(c=>c.cor)).size} cor${new Set(p.cores.map(c=>c.cor)).size!==1?'es':''}</div>
+        <div class="rank-sub">${new Set(p.cores.map(c=>c.cor)).size} cor${new Set(p.cores.map(c=>c.cor)).size!==1?'es':''}${
+          /* um "0" sozinho na linha parece erro. Quando o lote tem par mas
+             já está todo pedido, a linha diz as duas coisas: o que existe e
+             por que não está livre. */
+          p.saldoTotal === 0 && p.bruto > 0
+            ? ` · ${fmt(p.bruto)} no lote, já pedidos` : ''}</div>
       </div>
       <div class="rank-bar-wrap"><div class="rank-bar" style="width:${pct}%"></div></div>
       <div class="rank-val">${fmt(p.saldoTotal)}</div>
@@ -1559,7 +1600,11 @@ function renderPrazo(){
     if(st==='Cancelado') continue;
     for(const item of (o.items||[])){ gciComPedido.add(String(item.gci||item.codigo||'').trim()); }
   }
-  const semPedido=linhasDoEscopo().filter(r=>{
+  /* Lote zerado não tem prazo a cumprir: ele já saiu do repasse. Depois da
+     baixa dos lotes mortos (09/12/2026), 111 das 118 linhas desta lista eram
+     exatamente isso — e a lista existe para avisar do que ainda dá para
+     fazer alguma coisa. */
+  const semPedido=linhasDoEscopo().filter(r=>Number(r.saldo||0) > 0).filter(r=>{
     const gci=String(r.gci||'').trim();
     const cod=String(r.codigo||'').trim();
     return !gciComPedido.has(gci) && !gciComPedido.has(cod);
