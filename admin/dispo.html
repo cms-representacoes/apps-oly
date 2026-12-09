@@ -273,9 +273,8 @@
       /* Na fileira que rola de lado, o meio não estica: ele empurraria os
          botões para fora da tela em vez de caber. */
       #dispoHeader .hdr-meio{ flex:0 0 auto; }
-      #filterPills{ flex-wrap:nowrap; overflow-x:auto; min-width:0; scrollbar-width:none; -ms-overflow-style:none; }
-      #filterPills::-webkit-scrollbar{ display:none; }
-      #filterPills > *{ flex:0 0 auto; }
+      /* a fileira de filtros: a regra dela saiu daqui em 09/12/2026 e
+         vale agora em toda largura - ver #filterPills mais acima. */
       #dispoHeader .cms-badge{ width:32px;height:32px; }
       /* a fileira rola de lado, então os balões saem dela e ficam presos na
          tela — dentro do que rola eles seriam cortados */
@@ -667,9 +666,28 @@
       .barra-sep{ height:18px; }
     }
 
+    /* A FILEIRA DE FILTROS MORA EM UMA LINHA SO.
+       Isto valia so ate 1024px ate 09/12/2026 - no monitor o Tailwind
+       flex-wrap deixava quebrar, e por volta de 1100px de largura o
+       "Ordenar", ultimo da fila, caia para uma segunda linha. Ele viu
+       e pediu uma linha so. Agora e a mesma receita do celular em
+       qualquer largura: nao quebra; o que nao couber rola de lado,
+       sem barra a vista. Nada vira grade e nada se esconde. */
+    #filterPills{ flex-wrap:nowrap; overflow-x:auto; min-width:0; scrollbar-width:none; -ms-overflow-style:none; }
+    #filterPills::-webkit-scrollbar{ display:none; }
+    #filterPills > *{ flex:0 0 auto; }
+
     .mais-filtros{ position:relative; display:inline-flex; }
+    /* FIXED, nao absolute: o menu mora DENTRO de #filterPills, que rola
+       de lado - e container que rola corta o que e absolute dentro dele.
+       Com a fileira rolando so no celular isso ja cortava o ultimo item
+       ("Ocultos") la; levando a regra para o monitor, cortaria aqui
+       tambem. Fixed escapa do corte (nenhum ancestral tem transform) e
+       o menu continua dentro de #filterPills no DOM, entao a delegacao
+       de clique das pilulas segue valendo. Quem o posiciona e
+       ajustarMenuMais(), como ja faz o menu Ordenar. */
     .mais-menu{
-      position:absolute; top:calc(100% + 6px); left:0; z-index:60;
+      position:fixed; z-index:60;
       display:flex; flex-direction:column; gap:6px;
       padding:8px; min-width:208px; max-width:calc(100vw - 32px);
       background:var(--card,#fff);
@@ -8981,17 +8999,19 @@ function fecharMaisFiltros(){
 // passar da borda, e puxado para dentro. Media query nao resolvia: o que
 // manda e onde o botao caiu, nao o tamanho da tela.
 function ajustarMenuMais(){
-  const m = $('menuMaisFiltros');
-  if(!m || m.classList.contains('hidden')) return;
+  const m = $('menuMaisFiltros'), b = $('btnMaisFiltros');
+  if(!m || !b || m.classList.contains('hidden')) return;
+  /* O menu virou fixed em 09/12/2026 (ver .mais-menu no CSS), entao ele
+     nao herda mais a posicao do botao: quem ancora e esta funcao. Mesma
+     receita do menu Ordenar, logo acima. O transform antigo saiu junto -
+     com left em pixel nao ha o que puxar de volta. */
   m.style.transform = '';
   const folga = 12;
-  const r = m.getBoundingClientRect();
-  const sobra = r.right - (window.innerWidth - folga);
-  if(sobra > 0){
-    // nunca puxa tanto que a borda esquerda saia pelo outro lado
-    const puxa = Math.min(sobra, Math.max(0, r.left - folga));
-    if(puxa > 0) m.style.transform = `translateX(${-puxa}px)`;
-  }
+  const r = b.getBoundingClientRect();
+  const larg = m.offsetWidth || 208;
+  const teto = Math.max(folga, window.innerWidth - larg - folga);
+  m.style.top  = `${Math.round(r.bottom + 6)}px`;
+  m.style.left = `${Math.round(Math.min(Math.max(folga, r.left), teto))}px`;
 }
 
 function toggleMaisFiltros(ev){
@@ -9005,6 +9025,9 @@ function toggleMaisFiltros(ev){
 }
 
 window.addEventListener('resize', ajustarMenuMais);
+/* Fixed nao acompanha a rolagem da pagina nem a da propria fileira:
+   sem isto o menu ficava parado enquanto o botao andava. */
+window.addEventListener('scroll', ajustarMenuMais, true);
 
 // O botao mostra o recorte escolhido. Aba ativa escondida dentro de um menu e
 // aba que o dono da tela nao acha mais - o nome no botao e o que diz onde ele
