@@ -2028,6 +2028,7 @@ function agSistema(ctx) {
     '- boleto: 2ª via dos boletos de um cliente, buscada no EBM da Vulcabras: parcelas em dia, vencidas e as que o sistema não emite (com o motivo), e o PDF para baixar. args: {"cliente","de":"AAAA-MM-DD","ate":"AAAA-MM-DD","todas":true|false}. Primeiro aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa boleto. Se o nome tiver várias lojas, a ferramenta mostra a lista para o vendedor escolher; "todas":true só quando ele pedir todas. O período é o do VENCIMENTO e pode ter vários meses ("de outubro a dezembro" = de 01/10 a 31/12); sem período citado, deixe de fora (vale o mês atual). Quando o resultado chegar, diga SEMPRE o período de vencimento que olhou e ofereça outro (os vencidos de meses anteriores ou os próximos meses). Demora até 1 minuto por cliente.',
     '',
     'REGRAS:',
+    '- O que você já respondeu nesta conversa veio de uma ferramenta, mesmo que o resultado não esteja mais à vista (a memória guarda só as últimas mensagens). Nunca desminta nem "corrija" uma resposta sua por não achar mais o resultado: na dúvida, chame a ferramenta de novo e só corrija se o resultado novo mostrar outra coisa.',
     '- Todo número que você disser tem que ter vindo de uma ferramenta nesta conversa. Nunca invente nem estime; se precisar de outro total, consulte de novo. Diferença e porcentagem entre dois números que vieram das ferramentas você pode calcular.',
     '- Nunca diga que não tem dado de um período sem antes consultar: a base cobre as datas informadas acima.',
     '- Se a ferramenta disser que um nome é ambíguo ou não existe, pergunte ao vendedor qual é em vez de chutar. Se os botões já apareceram, só pergunte ("Qual desses você quis dizer?"); senão, mostre as opções.',
@@ -4694,13 +4695,16 @@ async function agClientesEbm(a) {
   if (vend) { try { const l = await fetch(`../data/clientes/${vend}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : []); for (const c of l || []) { const k = String(c.codigo || '').trim(); meus.add(k); if (c.nome) nomeDe.set(k, c.nome); } } catch (e) {} }
   const cA = A.clientes || {}, cB = B.clientes || {};
   const nome = c => String(nomeDe.get(c) || (cB[c] || {}).razao || c).trim();
+  // De onde vêm os pares (09/12/2026): o total soma o EBM (o que a ficha mostra) e os pedidos do GTM e de
+  // repasse ainda não digitados; sem dizer isso, a ficha (só EBM) parecia desmentir o total.
+  const deOnde = cart => { const p = (cart && cart.pares) || {}; const l = [p.ebm ? `${fmt(p.ebm)} no EBM` : '', p.gtm ? `${fmt(p.gtm)} em pedido do GTM ainda não digitado` : '', p.repasse ? `${fmt(p.repasse)} de repasse` : ''].filter(Boolean); return l.length > 1 ? ` (${l.join(' + ')})` : ''; };
   // "O cliente X está ativo?": a situação de hoje de quem ele citou.
   if (a.cliente) {
     const q = norm(a.cliente);
     const achados = Object.entries(cB).filter(([c, x]) => (!vend || meus.has(c)) && (c === String(a.cliente).trim() || norm(`${x.razao} ${nomeDe.get(c) || ''}`).includes(q))).slice(0, 12);
     if (!achados.length) return { texto: `Não achei "${a.cliente}" na lista de clientes do EBM${vend ? ' de ' + nomeVend : ''}. A lista tem os clientes agrupados por líder; peça o código do cliente.` };
     return { texto: `Situação no EBM (lista de ${new Date(ultimo[0].em).toLocaleDateString('pt-BR')}):\n` + achados.map(([c, x]) => { const cart = carteira.get(c);
-      return `${nome(c)} (${c}): ${x.ativo ? 'ATIVO' : 'INATIVO'}${!x.ativo && cart && cart.total ? `, com ${fmt(cart.total)} pares na carteira` : ''}`; }).join('\n') +
+      return `${nome(c)} (${c}): ${x.ativo ? 'ATIVO' : 'INATIVO'}${!x.ativo && cart && cart.total ? `, com ${fmt(cart.total)} pares na carteira${deOnde(cart)}` : ''}`; }).join('\n') +
       '\nInativo no EBM não fatura nem recebe pedido até ser reativado. Responda com a situação.' };
   }
   const mud = [];
@@ -4711,14 +4715,14 @@ async function agClientesEbm(a) {
   }
   const periodo = dias === 1 ? 'hoje' : `nos últimos ${dias} dias`;
   const quem = vend ? `clientes de ${nomeVend}` : 'todos os clientes';
-  if (!mud.length) return { texto: `Nenhum cliente (${quem}) mudou de situação no EBM ${periodo}. Hoje são ${fmt(Object.values(cB).filter(x => x.ativo === false).length)} inativos na lista geral. Diga isso e ofereça olhar a semana ("o que mudou nos últimos 7 dias").` };
+  if (!mud.length) return { texto: `Nenhum cliente (${quem}) mudou de situação no EBM ${periodo}. Hoje são ${fmt(Object.values(cB).filter(x => x.ativo === false).length)} inativos na lista geral. Diga isso e ofereça olhar a semana ("o que mudou nos últimos 7 dias").${dias === 1 ? ' Vale só para hoje: não desmente o que mudou em dias anteriores (quem ficou inativo antes continua inativo). Para confirmar um cliente, use clientes_ebm com "cliente".' : ''}` };
   const rows = mud.map(c => { const x = cB[c], cart = carteira.get(c);
     return [nome(c), c, x.ativo ? 'Voltou a ativo' : 'Ficou inativo', cart && cart.total ? cart.total : 0, cart && cart.prox && cart.prox.data ? `${cart.prox.data.slice(8, 10)}/${cart.prox.data.slice(5, 7)} (${fmt(cart.prox.pares)} pares)` : '']; })
     .sort((x, y) => (x[2] === 'Ficou inativo' ? 0 : 1) - (y[2] === 'Ficou inativo' ? 0 : 1) || y[3] - x[3]);
   const res = { entendi: ['<b>Clientes no EBM</b>', esc(`${quem} · ${periodo}`)], cols: ['Cliente', 'Código', 'Mudou para', 'Pares na carteira', 'Próxima entrega'], num: [3], data: [], totais: null, resumo: '', rows };
   const ina = rows.filter(r => r[2] === 'Ficou inativo'), vol = rows.filter(r => r[2] !== 'Ficou inativo');
   return { res, texto: `Mudanças no EBM (${quem}, ${periodo}): ${ina.length} ficaram inativos, ${vol.length} voltaram a ativo.\n` +
-    rows.map(r => `${r[0]} (${r[1]}): ${r[2].toLowerCase()}${r[3] ? `, ${fmt(r[3])} pares na carteira${r[4] ? ', próxima entrega ' + r[4] : ''}` : ''}`).join('\n') +
+    rows.map(r => `${r[0]} (${r[1]}): ${r[2].toLowerCase()}${r[3] ? `, ${fmt(r[3])} pares na carteira${deOnde(carteira.get(r[1]))}${r[4] ? ', próxima entrega ' + r[4] : ''}` : ''}`).join('\n') +
     '\nInativo no EBM não fatura nem recebe pedido até ser reativado; quem voltou já pode. A tabela já apareceu; responda com os nomes e o que muda para ele, sem copiar a tabela.' };
 }
 /* ── Carteira do dia: o que entrou e o que faturou (08/12/2026) ──────────────────────────

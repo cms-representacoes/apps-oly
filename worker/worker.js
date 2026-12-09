@@ -1987,7 +1987,12 @@ export default {
             await env.SACOLAS.put(chave, JSON.stringify(subs));
             return resp({ success: true, aparelhos: subs.length });
           }
-          // testeNotif: só para o próprio código.
+          // testeNotif: só para o próprio código. Com chat:true é o teste completo de um aviso (título,
+          // etiqueta e o balão no chat), para conferir como chega (09/12/2026).
+          if (body.chat && AVISO_ATALHO[String(body.tag || "")]) {
+            const r = await enviarNotif(env, codigo, { titulo: String(body.titulo || "Nexo").slice(0, 80), texto: body.texto || "", url: String(body.url || "./").slice(0, 300), tag: String(body.tag) });
+            return resp({ success: true, ...r });
+          }
           const r = await enviarNotif(env, codigo, { titulo: "Nexo", texto: body.texto || "Notificações ligadas! É assim que os avisos do Nexo vão chegar.", url: "./assistente/?agente=1", tag: "teste" });
           return resp({ success: true, ...r });
         }
