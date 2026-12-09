@@ -8147,6 +8147,32 @@ $('lkValidade').addEventListener('click', e => {
 
 // O que o cliente vê. Cada origem leva o que só ela tem: o estoque leva grade,
 // o repasse leva lote e data de faturamento, a produção leva o mês.
+/* Quantos pares tem UMA caixa deste calçado.
+   A página do cliente pede por caixa, e quem sabe o tamanho dela é esta tela:
+   o cliente não tem como. A grade de um lote de repasse É a caixa (soma dos
+   tamanhos) — medido no catálogo, as caixas são de 12, e as de 6 aparecem só
+   em lote, onde a grade manda. Calçado sem lote (o da tira "você já comprou",
+   por exemplo) fica com 12, que é a caixa do calçado nesta operação.
+   Vestuário, meia e acessório não têm caixa e devolvem 0: lá o cliente pede
+   por unidade. */
+function paresPorCaixaDoLink(o){
+  if(ehVestuario(o)) return 0;
+  const lotes = (o.repasse && o.repasse.lotes) || [];
+  // lotes podem divergir: vale a caixa que mais aparece, e no empate a que
+  // tem mais saldo — é a que o cliente tem chance de levar
+  const cont = new Map();
+  for(const l of lotes){
+    const n = Object.values(l.grade || {}).reduce((a, b) => a + Number(b || 0), 0);
+    if(n <= 0) continue;
+    const e = cont.get(n) || { vezes:0, saldo:0 };
+    e.vezes++; e.saldo += Number(l.saldo || 0);
+    cont.set(n, e);
+  }
+  if(cont.size) return [...cont.entries()]
+    .sort((a, b) => (b[1].vezes - a[1].vezes) || (b[1].saldo - a[1].saldo))[0][0];
+  return 12;
+}
+
 function produtoDoLink(o){
   const c = campanhaAtiva(o);
   const p = {
@@ -8157,6 +8183,9 @@ function produtoDoLink(o){
     custo:c ? (c.custo || '') : '',
     origens:o._lkOrigens || []
   };
+  // a caixa vai em TODO calçado, inclusive nos das tiras, que não levam lote
+  const cx = paresPorCaixaDoLink(o);
+  if(cx > 0) p.caixa = cx;
   if(o.pronta && p.origens.includes('estoque'))
     p.estoque = { total:o.pronta.total, grade:{ ...o.pronta.grade } };
   if(o.repasse && p.origens.includes('repasse'))

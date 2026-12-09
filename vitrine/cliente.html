@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#B45309">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#14110A">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Seleção CMS Representações">
 <meta property="og:description" content="Produtos separados para você">
@@ -14,17 +14,30 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
+/* O fundo escuro do Showroom, por decisão dele em 09/12/2026, com os dois
+   prints lado a lado: "eu queria q ficasse assim, como no showroom".
+   É a mesma receita de lá — preto QUENTE (um fio de amarelo), card branco,
+   âmbar nos botões. Preto puro ao lado do âmbar faz a cor vibrar; com o
+   preto da mesma família o conjunto assenta. */
 :root{
-  --barra:#F1F2EF; --papel:#E9EBE7; --carta:#FFFFFF;
+  --barra:rgba(20,17,10,.90); --papel:#14110A; --carta:#FFFFFF;
   --tinta:#16181A; --texto:#3A3F45; --fraco:#6D737A; --tenue:#9AA0A6;
-  --linha:#E2E4E0; --linha-forte:#CDD0CA;
+  --linha:#E2E4E0; --linha-forte:rgba(255,255,255,.10);
+  /* o que se lê SOBRE o preto: o card tem as cores escuras de sempre, mas
+     título, rodapé e rótulos soltos no fundo precisam da cor virada */
+  --sobre-fundo:#F6F2E9; --sobre-fundo-fraco:#B6AE9D;
   --pronta:#0E6B47;  --pronta-fundo:#DEEFE7;
   --repasse:#2C39E2; --repasse-fundo:#E6E8FC;
   --plano:#7A2FBF;   --plano-fundo:#F1E7FB;
   /* Âmbar, por decisão dele em 09/12/2026. Esta página é da CMS, não da
      marca: ela chega pelo WhatsApp, longe de qualquer tela nossa, e o
      âmbar é o que diz, antes de ler, que é a seleção do representante. */
-  --marca:#B45309; --marca-claro:#D97706; --marca-escuro:#92400E;
+  --marca:#FFBE0B; --marca-claro:#FFD35A; --marca-escuro:#D99A00;
+  /* sobre o âmbar, tinta escura: branco sobre ele não se lê */
+  --sobre-marca:#1A1407;
+  /* o âmbar puro como TEXTO sobre o card branco some (contraste 1.8). Esta é
+     a mesma cor levada ao ponto em que se lê — o âmbar de antes. */
+  --marca-tinta:#B45309;
   --sombra:0 1px 2px rgba(15,23,42,.04), 0 10px 28px -16px rgba(15,23,42,.18);
   --sombra-alta:0 1px 2px rgba(15,23,42,.06), 0 18px 36px -16px rgba(15,23,42,.28);
 }
@@ -49,7 +62,7 @@ body::before{
   body::before{ -webkit-mask-size:340px 340px; mask-size:340px 340px; }
 }
 body{
-  background:transparent; color:var(--texto);
+  background:transparent; color:var(--sobre-fundo);
   font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased;
   -webkit-tap-highlight-color:transparent;
@@ -72,15 +85,15 @@ button{ font:inherit }
   box-shadow:0 4px 12px rgba(124,58,237,.35), inset 0 1px 0 rgba(255,255,255,.3);
 }
 .tit{ flex:1; min-width:0 }
-.tit b{ display:block; font-size:14.5px; font-weight:800; color:var(--tinta);
+.tit b{ display:block; font-size:14.5px; font-weight:800; color:var(--sobre-fundo);
   letter-spacing:-.015em; line-height:1.2 }
-.tit span{ display:block; font-size:11px; font-weight:600; color:var(--fraco) }
+.tit span{ display:block; font-size:11px; font-weight:600; color:var(--sobre-fundo-fraco) }
 
 /* ── faixa de abertura ── */
 .intro{ max-width:960px; margin:0 auto; padding:14px 14px 0 }
 .intro h1{ margin:0 0 3px; font-size:17px; font-weight:800; letter-spacing:-.02em;
-  color:var(--tinta) }
-.intro p{ margin:0; font-size:12.5px; color:var(--fraco) }
+  color:var(--sobre-fundo) }
+.intro p{ margin:0; font-size:12.5px; color:var(--sobre-fundo-fraco) }
 
 /* ── grade ── */
 .grade{ max-width:960px; margin:0 auto; padding:12px 14px 0;
@@ -111,7 +124,7 @@ button{ font:inherit }
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
   overflow:hidden; overflow-wrap:anywhere }
 .sb{ font-size:10.5px; font-weight:600; color:var(--tenue); margin-top:1px }
-.pdv{ margin-top:6px; font-size:15px; font-weight:800; color:var(--marca) }
+.pdv{ margin-top:6px; font-size:15px; font-weight:800; color:var(--marca-tinta) }
 
 .origem{ margin-top:9px; border-top:1px dashed var(--linha); padding-top:8px }
 .origem:first-of-type{ border-top:0; padding-top:0 }
@@ -148,19 +161,43 @@ button{ font:inherit }
 /* A cor conta em que passo o cliente está: apagado enquanto falta a
    quantidade, azul pedindo o toque, verde quando já está no carrinho. */
 .btn-quero{ flex:1; border:1px solid transparent; border-radius:9px; padding:9px 8px;
-  font-size:12px; font-weight:800; cursor:pointer; color:#fff;
+  font-size:12px; font-weight:800; cursor:pointer; color:var(--sobre-marca);
   display:flex; align-items:center; justify-content:center; gap:6px;
   background:linear-gradient(145deg,var(--marca-claro),var(--marca) 55%,var(--marca-escuro));
   box-shadow:0 3px 10px color-mix(in srgb,var(--marca) 30%,transparent),
              inset 0 1px 0 rgba(255,255,255,.26) }
 .btn-quero:hover:not(:disabled){ filter:brightness(1.06) }
-.card.quero .btn-quero{
+.card.quero .btn-quero,.mini.quero .btn-quero{
+  color:#fff;
   background:linear-gradient(145deg,#34C77B 0%,#128A4F 55%,#0A5C35 100%);
   box-shadow:0 3px 10px rgba(18,138,79,.32), inset 0 1px 0 rgba(255,255,255,.26) }
-/* Sem quantidade não há o que adicionar: o botão fica de fora até ter número. */
-.btn-quero:disabled{ background:var(--carta); color:var(--tenue);
-  border-color:var(--linha-forte); border-style:dashed; box-shadow:none;
-  cursor:not-allowed }
+/* Sem quantidade não há o que adicionar, mas o botão continua âmbar: era
+   branco tracejado, e no fundo escuro sumia — a cor é o que diz ao cliente
+   onde se pede. Apagado, só não se clica. */
+.btn-quero:disabled{ opacity:.42; box-shadow:none; cursor:not-allowed }
+/* ── pedir por caixa ──
+   O calçado sai de caixa fechada, então o cliente escolhe CAIXA, não par: o
+   − e o + andam de uma caixa por vez, e a linha de baixo diz quantos pares
+   isso dá. A caixa é a do produto — 12 na maioria, 6 em alguns —, então um
+   toque no + já é "uma caixa", seja ela de quanto for. */
+.cx-passo{ flex:none; display:flex; align-items:center; gap:2px;
+  border:1px solid var(--linha); border-radius:10px; background:var(--carta);
+  padding:2px }
+.cx-passo button{ width:40px; height:40px; flex:none; border:0; border-radius:8px;
+  background:color-mix(in srgb,var(--marca) 16%,var(--carta));
+  color:var(--marca-tinta); font-size:19px; font-weight:800; line-height:1;
+  cursor:pointer; display:flex; align-items:center; justify-content:center }
+.cx-passo button:hover:not(:disabled){ background:color-mix(in srgb,var(--marca) 30%,var(--carta)) }
+.cx-passo button:disabled{ opacity:.35; cursor:not-allowed }
+.cx-n{ min-width:30px; text-align:center; font-size:15px; font-weight:800;
+  color:var(--tinta); font-variant-numeric:tabular-nums }
+.cx-diz{ display:block; font-size:10px; font-weight:700; color:var(--tenue);
+  text-align:center; margin-top:3px }
+.card.quero .cx-diz{ color:var(--pronta) }
+/* na miniatura da tira o passo é menor, mas o alvo do dedo continua de pé */
+.mini .cx-passo{ width:100% ; justify-content:space-between }
+.mini .cx-passo button{ width:34px; height:34px; font-size:17px }
+.mini .cx-diz{ font-size:9px }
 .qtd{ width:74px; flex:none }
 .qtd input{ width:100%; border:1px solid var(--linha); border-radius:9px; padding:8px 6px;
   text-align:center; font:inherit; font-size:12.5px; font-weight:800; color:var(--tinta);
@@ -176,14 +213,15 @@ button{ font:inherit }
   border-top:1px solid var(--linha-forte);
   padding:11px 14px calc(11px + env(safe-area-inset-bottom));
   display:flex; align-items:center; gap:11px }
-.pe .cont{ flex:1; font-size:12px; font-weight:700; color:var(--fraco) }
-.pe .cont b{ color:var(--tinta) }
-/* Laranja, e não a cor da marca: enviar é a única saída da página, e precisa
-   se destacar dos botões verdes dos cards. */
-.enviar{ flex:none; border:0; border-radius:999px; padding:11px 20px; color:#fff;
+.pe .cont{ flex:1; font-size:12px; font-weight:700; color:var(--sobre-fundo-fraco) }
+.pe .cont b{ color:var(--sobre-fundo) }
+/* Âmbar, o mesmo dos botões do Showroom: enviar é a única saída da página, e
+   continua se separando dos cards escolhidos, que são verdes. */
+.enviar{ flex:none; border:0; border-radius:999px; padding:11px 20px;
+  color:var(--sobre-marca);
   font-size:13px; font-weight:800; cursor:pointer;
-  background:linear-gradient(145deg,#FDBA74 0%,#F97316 48%,#C2410C 100%);
-  box-shadow:0 4px 14px rgba(249,115,22,.42), inset 0 1px 0 rgba(255,255,255,.3) }
+  background:linear-gradient(145deg,var(--marca-claro) 0%,var(--marca) 48%,var(--marca-escuro) 100%);
+  box-shadow:0 4px 14px rgba(255,190,11,.34), inset 0 1px 0 rgba(255,255,255,.3) }
 .enviar:disabled{ opacity:.45; cursor:not-allowed; box-shadow:none }
 /* Vermelho, como todo PDF do projeto: a cor ja diz o que sai antes de ler. */
 .pdf{ flex:none; display:inline-flex; align-items:center; gap:6px; cursor:pointer;
@@ -233,8 +271,8 @@ button{ font:inherit }
 .tira[hidden]{ display:none }
 .tira-cab{ display:flex; align-items:baseline; gap:9px; margin-bottom:7px }
 .tira-cab h2{ margin:0; font-size:11px; font-weight:800; letter-spacing:.09em;
-  text-transform:uppercase; color:var(--tinta) }
-.tira-cab span{ font-size:11.5px; color:var(--fraco) }
+  text-transform:uppercase; color:var(--sobre-fundo) }
+.tira-cab span{ font-size:11.5px; color:var(--sobre-fundo-fraco) }
 .rolo{ display:flex; gap:9px; overflow-x:auto; padding:2px 2px 4px;
   scroll-snap-type:x proximate; -webkit-overflow-scrolling:touch }
 .rolo::-webkit-scrollbar{ height:0 }
@@ -306,7 +344,7 @@ button{ font:inherit }
 .z-cab{ display:flex; align-items:flex-end; gap:12px }
 .z-pe .nm{ font-size:15px; -webkit-line-clamp:2 }
 .z-pe .sb{ font-size:11px; font-weight:600; color:var(--tenue); margin-top:2px }
-.z-pe .pdv{ margin-left:auto; font-size:17px; font-weight:800; color:var(--marca);
+.z-pe .pdv{ margin-left:auto; font-size:17px; font-weight:800; color:var(--marca-tinta);
   white-space:nowrap }
 .z-conta{ font-size:11px; color:var(--fraco); margin-top:4px }
 /* Ampliar a foto é o gesto de quem está decidindo. O pedir tinha ficado
@@ -486,6 +524,49 @@ let LINK = null;
 
 const chave = p => p.artigo + '|' + p.cor;
 
+/* Quantos pares tem uma caixa deste produto. Quem decide é o Showroom, que
+   grava `caixa` em todo calçado do link (a grade do lote, ou 12 quando não
+   há lote). Meia e acessório vêm sem o campo e continuam por unidade — e
+   link gerado ANTES de 09/12/2026 não tem o campo em nada, então a página
+   cai no campo de pares de sempre, sem quebrar. */
+const caixaDe = p => Math.max(0, Math.floor(Number((p && p.caixa) || 0)));
+const porCaixa = p => caixaDe(p) > 0;
+const caixasNoCarrinho = (p, k) => {
+  const cx = caixaDe(p);
+  if(!cx) return 0;
+  const e = ESCOLHA.get(k);
+  return e ? Math.max(0, Math.round((Number(e.pares) || 0) / cx)) : 0;
+};
+
+/* O − e o + mexem direto no carrinho: aqui a escolha É a quantidade, não
+   existe passo de "digitar e confirmar" para destravar. */
+function andarCaixa(k, d){
+  const p = achar(k);
+  const cx = caixaDe(p);
+  if(!cx) return;
+  const n = Math.max(0, caixasNoCarrinho(p, k) + d);
+  if(n <= 0) ESCOLHA.delete(k);
+  else ESCOLHA.set(k, { pares: n * cx, caixas: n });
+  pintar();
+}
+
+/* O bloco do − e do + , igual no card, na miniatura e na janela de zoom. */
+function passoHtml(p, k){
+  const cx = caixaDe(p);
+  const n = caixasNoCarrinho(p, k);
+  const pares = n * cx;
+  return `<label class="qtd" style="width:auto">
+    <span class="cx-passo">
+      <button type="button" data-menos="${esc(k)}"${n <= 0 ? ' disabled' : ''}
+        aria-label="Uma caixa a menos">&minus;</button>
+      <span class="cx-n" data-cx="${esc(k)}">${n}</span>
+      <button type="button" data-mais="${esc(k)}"
+        aria-label="Uma caixa a mais">+</button>
+    </span>
+    <em class="cx-diz">${n ? `${nf(pares)} pares` : `caixa de ${cx} pares`}</em>
+  </label>`;
+}
+
 /* O link traz tudo em `produtos`, separado pelo campo `tira`:
      sem tira  → o que o vendedor escolheu para este cliente
      'ja'      → ele já comprou e ainda está disponível
@@ -522,12 +603,13 @@ function cardHtml(p){
       <span class="pdv">${p.pdv ? brl(p.pdv) : ''}</span>
       ${p.jaComprou ? '<span class="ja">você já comprou este</span>' : ''}
       <div class="quero-bar">
-        <label class="qtd"><input type="number" inputmode="numeric" min="0"
+        ${porCaixa(p) ? passoHtml(p, k)
+          : `<label class="qtd"><input type="number" inputmode="numeric" min="0"
           placeholder="0" value="${pares}" data-pares="${esc(k)}"
           aria-label="Quantos pares de ${esc(p.descricao || p.artigo)}">
-          <em>pares</em></label>
+          <em>pares</em></label>`}
         <button class="btn-quero" data-quero="${esc(k)}"
-          ${podeAdicionar || noCarrinho ? '' : 'disabled'}>
+          ${porCaixa(p) || podeAdicionar || noCarrinho ? '' : 'disabled'}>
           ${noCarrinho ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
               stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>No carrinho`
@@ -553,11 +635,12 @@ function miniHtml(p){
       <span class="l"><span class="co">${esc(cor)}</span>
         ${p.pdv ? `<span class="p">${esc(brl(p.pdv))}</span>` : ''}</span>
       <span class="add-lin">
-        <input type="number" inputmode="numeric" min="0" placeholder="0"
+        ${porCaixa(p) ? passoHtml(p, k)
+          : `<input type="number" inputmode="numeric" min="0" placeholder="0"
           value="${esc(pares)}" data-pares="${esc(k)}"
-          aria-label="Quantos pares de ${esc(nome)}">
-        <button data-quero="${esc(k)}"${
-          Number(pares) > 0 || noCarrinho ? '' : ' disabled'}>${
+          aria-label="Quantos pares de ${esc(nome)}">`}
+        <button class="btn-quero" data-quero="${esc(k)}"${
+          porCaixa(p) || Number(pares) > 0 || noCarrinho ? '' : ' disabled'}>${
           noCarrinho ? 'no carrinho' : '+ pedir'}</button>
       </span>
     </span>
@@ -663,10 +746,11 @@ function pintarZoom(){
   const zadd = $('zAdd');
   zadd.classList.toggle('quero', noCarrinho);
   zadd.innerHTML = `
-    <span class="rot">pares</span>
+    ${porCaixa(p) ? passoHtml(p, k) : `<span class="rot">pares</span>
     <input type="number" inputmode="numeric" min="0" placeholder="0"
-      value="${esc(pares)}" data-pares="${esc(k)}" aria-label="Quantos pares">
-    <button data-quero="${esc(k)}"${Number(pares) > 0 || noCarrinho ? '' : ' disabled'}>${
+      value="${esc(pares)}" data-pares="${esc(k)}" aria-label="Quantos pares">`}
+    <button class="btn-quero" data-quero="${esc(k)}"${
+      porCaixa(p) || Number(pares) > 0 || noCarrinho ? '' : ' disabled'}>${
       noCarrinho ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
           stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>No carrinho`
@@ -692,10 +776,24 @@ addEventListener('keydown', e => {
   if(e.key === 'ArrowRight') andarZoom(1);
 });
 
+/* O − e o + do pedido por caixa. Vem antes do botão de adicionar porque os
+   dois moram dentro da mesma barra. */
+document.addEventListener('click', e => {
+  const mais = e.target.closest('[data-mais]');
+  if(mais && !mais.disabled) return andarCaixa(mais.dataset.mais, 1);
+  const menos = e.target.closest('[data-menos]');
+  if(menos && !menos.disabled) return andarCaixa(menos.dataset.menos, -1);
+});
+
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-quero]');
   if(!b || b.disabled) return;
   const k = b.dataset.quero;
+  /* Produto de caixa: o botão é atalho do +, e o verde tira tudo. Sem isto
+     ele entraria no carrinho com zero caixa e o cliente veria "no carrinho"
+     sem ter escolhido nada. */
+  const p = achar(k);
+  if(porCaixa(p)) return andarCaixa(k, ESCOLHA.has(k) ? -caixasNoCarrinho(p, k) : 1);
   if(ESCOLHA.has(k)){
     // Sai do carrinho, mas o número digitado fica: tirar por engano não pode
     // custar a digitação de novo.
