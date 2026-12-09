@@ -1835,13 +1835,17 @@ export default {
             await env.SACOLAS.put("notif:showroom:lotes", JSON.stringify(lotes.slice(-15)));
           }
           if (body.msg && body.msg.titulo) {
-            // Todo mundo que ligou as notificações no Nexo.
-            const codigos = []; let cursor;
-            do {
-              const pg = await env.SACOLAS.list({ prefix: "notif:subs:", cursor });
-              for (const k of pg.keys) codigos.push(k.name.slice("notif:subs:".length));
-              cursor = pg.list_complete ? null : pg.cursor;
-            } while (cursor);
+            // Todo mundo que usa o Nexo: quem ligou as notificações e quem tem conversa guardada
+            // (esse recebe o aviso só no chat) (09/12/2026).
+            const codigos = new Set();
+            for (const prefixo of ["notif:subs:", "nexo:conversa:"]) {
+              let cursor;
+              do {
+                const pg = await env.SACOLAS.list({ prefix: prefixo, cursor });
+                for (const k of pg.keys) codigos.add(k.name.slice(prefixo.length));
+                cursor = pg.list_complete ? null : pg.cursor;
+              } while (cursor);
+            }
             envio = [];
             for (const c of codigos) envio.push({ codigo: c, ...(await enviarNotif(env, c, body.msg)) });
           }
@@ -5612,17 +5616,22 @@ async function vapidCabecalho(env, endpoint) {
 // Põe a mensagem na fila de cada aparelho da pessoa e acorda o aparelho (push vazio).
 // Aparelho que o serviço de push diz que não existe mais (404/410) sai da lista.
 async function enviarNotif(env, codigo, msg) {
-  if (!env.VAPID_PRIVATE) return { enviados: 0, falhas: 0, erro: "Falta o segredo VAPID_PRIVATE no Cloudflare." };
-  const chave = `notif:subs:${codigo}`;
-  const subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
-  if (!subs.length) return { enviados: 0, falhas: 0, erro: "Nenhum aparelho com notificação ativada." };
-  // O vendedor desligou esse aviso nas configurações do Nexo (o de teste sempre passa).
+  // O vendedor desligou esse aviso nas configurações do Nexo (o de teste sempre passa): não vai nem
+  // para o celular nem para o chat.
   const etiqueta = String(msg.tag || "");
   if (etiqueta && etiqueta !== "teste") {
     const pr = (await env.SACOLAS.get(`notif:prefs:${codigo}`, { type: "json" })) || {};
     if (Array.isArray(pr.off) && pr.off.includes(etiqueta)) return { enviados: 0, falhas: 0, desligado: true };
   }
-  const m = { titulo: String(msg.titulo || "Nexo").slice(0, 80), texto: String(msg.texto || "").slice(0, 300), url: String(msg.url || "./assistente/?agente=1").slice(0, 300), tag: String(msg.tag || "").slice(0, 40), em: new Date().toISOString() };
+  // O aviso também fica no chat do Nexo, como caixa de entrada: chega mesmo para quem não ativou as
+  // notificações no celular (09/12/2026). O de teste não entra.
+  let chat = false;
+  if (etiqueta && etiqueta !== "teste") { try { chat = await avisoNoChat(env, codigo, msg); } catch (e) {} }
+  if (!env.VAPID_PRIVATE) return { enviados: 0, falhas: 0, chat, erro: "Falta o segredo VAPID_PRIVATE no Cloudflare." };
+  const chave = `notif:subs:${codigo}`;
+  const subs = (await env.SACOLAS.get(chave, { type: "json" })) || [];
+  if (!subs.length) return { enviados: 0, falhas: 0, chat, erro: "Nenhum aparelho com notificação ativada." };
+  const m = { titulo: String(msg.titulo || "Nexo").slice(0, 80), texto: String(msg.texto || "").slice(0, 900), url: String(msg.url || "./assistente/?agente=1").slice(0, 300), tag: String(msg.tag || "").slice(0, 40), em: new Date().toISOString() };
   let enviados = 0, falhas = 0; const vivos = [];
   for (const s of subs) {
     const kf = "notif:fila:" + await notifId(s.endpoint);
@@ -5637,5 +5646,38 @@ async function enviarNotif(env, codigo, msg) {
     vivos.push(s);
   }
   if (vivos.length !== subs.length) await env.SACOLAS.put(chave, JSON.stringify(vivos));
-  return { enviados, falhas, aparelhos: vivos.length };
+  return { enviados, falhas, chat, aparelhos: vivos.length };
+}
+
+// O balão do aviso no histórico do Nexo (nexo:conversa:<código>, o mesmo do addConversaNexo): o texto
+// da notificação, "Ver detalhes" (faz a pergunta do aviso) e o atalho da tela (09/12/2026).
+const AVISO_ATALHO = {
+  "showroom":       ["Ver no Showroom", "https://cms-representacoes.github.io/apps-oly/vitrine/"],
+  "alerta-produto": ["Ver no Showroom", "https://cms-representacoes.github.io/apps-oly/vitrine/"],
+  "carteira-dia":   ["Abrir a Detalhada", "https://cms-representacoes.github.io/apps-oly-v2/detalhada/"],
+  "clientes-ebm":   ["Ver clientes", "https://cms-representacoes.github.io/apps-oly/clientes/"],
+};
+async function avisoNoChat(env, codigo, msg) {
+  if (!env.SACOLAS || !/^[0-9A-Za-z_-]{1,32}$/.test(String(codigo))) return false;
+  const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const tag = String(msg.tag || "").slice(0, 40);
+  let pergunta = "";
+  try { pergunta = new URL(String(msg.url || ""), "https://x/").searchParams.get("pergunta") || ""; } catch (e) {}
+  const at = AVISO_ATALHO[tag];
+  const html = `<div class="aviso-nx" data-tag="${esc(tag)}"><div class="aviso-cab">🔔 Aviso</div>`
+    + `<div class="aviso-tit">${esc(String(msg.titulo || "Nexo").slice(0, 120))}</div>`
+    + `<div class="aviso-txt">${esc(String(msg.texto || "").slice(0, 900)).replace(/\n/g, "<br>")}</div>`
+    + `<div class="aviso-bts">${pergunta ? `<button type="button" class="aviso-bt" data-opcao="${esc(pergunta.slice(0, 200))}">Ver detalhes</button>` : ""}`
+    + `${at ? `<a class="aviso-bt sec" href="${at[1]}" target="_blank" rel="noopener">${at[0]}</a>` : ""}</div></div>`;
+  const chave = `nexo:conversa:${codigo}`;
+  const TTL = 60 * 60 * 24 * 30, corte = Date.now() - TTL * 1000;
+  const g = (await env.SACOLAS.get(chave, { type: "json" })) || {};
+  const itens = (Array.isArray(g.itens) ? g.itens : []).filter(x => Date.parse(x.em) >= corte);
+  const em = new Date().toISOString();
+  itens.push({ id: ("av" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(0, 40), em, quem: "ia", html });
+  const novo = { itens, msgs: Array.isArray(g.msgs) ? g.msgs : [] };
+  let valor = JSON.stringify(novo);
+  while (valor.length > 4e6 && novo.itens.length > 2) { novo.itens.splice(0, 2); valor = JSON.stringify(novo); }
+  await env.SACOLAS.put(chave, valor, { expirationTtl: TTL });
+  return true;
 }
