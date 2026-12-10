@@ -382,6 +382,11 @@ header .buscar-conversa:not([hidden]){ order:2; margin-left:auto; }
 .aviso-nx .aviso-bts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .aviso-nx .aviso-bt{ min-height:44px; padding:0 16px; border-radius:22px; border:none; background:#2E4A00; color:#fff; font:inherit; font-weight:600; display:inline-flex; align-items:center; text-decoration:none; cursor:pointer; }
 .aviso-nx .aviso-bt.sec{ background:#fff; color:#2E4A00; border:1.5px solid #2E4A00; }
+/* Boleto em cartório (ou indo) em destaque na linha (10/12/2026). */
+tr.lin-cart > td, .tem-det.lin-cart:hover > td, .tem-det.lin-cart.aberto > td{ background:rgba(220,38,38,.14); font-weight:700; }
+tr.lin-cart > td:first-child{ box-shadow:inset 4px 0 0 #dc2626; }
+tr.lin-cart-perto > td, .tem-det.lin-cart-perto:hover > td, .tem-det.lin-cart-perto.aberto > td{ background:rgba(245,158,11,.16); }
+tr.lin-cart-perto > td:first-child{ box-shadow:inset 4px 0 0 #f59e0b; }
 .alerta-cores{ display:flex; flex-wrap:wrap; gap:8px; padding:4px 0 6px; }
 .alerta-cores .sug{ flex:none; min-height:44px; white-space:nowrap; }
 .alerta-onde{ margin:6px 0; padding-left:0; list-style:none; font-size:14px; }
@@ -1576,7 +1581,10 @@ function tabelaHtml(res, limite) {
     const vdCel = res.detalhe ? '<span class="ver-det vd-cel"><span class="vd-abre">Ver detalhes</span><span class="vd-fecha">Fechar</span></span>' : '';
     const tds = mostra.map((j, i) => i === 0 && vdCel ? cel(r[j], j).replace(/<\/td>$/, vdCel + '</td>') : cel(r[j], j)).join('') + vd + bot;
     const txt = res.detalhe ? res.detalhe(r) : '';
-    return res.detalhe ? `<tr class="tem-det" onclick="if (!event.target.closest('button')) { const d = this.nextElementSibling; d.hidden = !d.hidden; this.classList.toggle('aberto', !d.hidden); if (!d.hidden) fotosDoDetalhe(d); }">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + 1 + (res.pdfLinha ? 1 : 0)}">${txt ? esc(txt) : ''}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
+    // res.linhaClasse: destaque da linha (boletos: em cartório / perto do cartório) (10/12/2026).
+    const cls = res.linhaClasse ? res.linhaClasse(r) : '';
+    if (!res.detalhe) return `<tr${cls ? ` class="${cls}"` : ''}>${tds}</tr>`;
+    return res.detalhe ? `<tr class="tem-det ${cls}" onclick="if (!event.target.closest('button')) { const d = this.nextElementSibling; d.hidden = !d.hidden; this.classList.toggle('aberto', !d.hidden); if (!d.hidden) fotosDoDetalhe(d); }">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + 1 + (res.pdfLinha ? 1 : 0)}">${txt ? esc(txt) : ''}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
   };
   const corpo = res.rows.slice(0, limite).map(linha).join('');
   const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${fmt(v)}</td>`; }).join('')}${res.detalhe ? '<td></td>' : ''}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
@@ -5604,11 +5612,13 @@ async function buscarBoletos({ codigos, de, ate }) {
     const partes = [];
     for (const k of Object.keys(sit)) {
       for (const it of c[k] || []) {
-        const ct = k === 'impostos' ? { txt: '' } : cartorioDe(it);
-        rows.push([c.nome || c.codigo, c.codigo, it.nota || '', it.parcela || '', it.vencimento || '', it.valor || '', sit[k], it.motivo || '', ct.txt]);
+        // O EBM recusa a 2ª via com o motivo "título em cartório": essa já está lá (10/12/2026).
+        const emCart = k === 'bloqueadas' && /cart[oó]rio/i.test(it.motivo || '');
+        const ct = emCart ? { txt: '🔴 EM CARTÓRIO', nivel: 'em' } : k === 'impostos' ? { txt: '' } : cartorioDe(it);
+        rows.push([c.nome || c.codigo, c.codigo, it.nota || '', it.parcela || '', it.vencimento || '', it.valor || '', emCart ? 'Em cartório' : sit[k], it.motivo || '', ct.txt]);
         partes.push(`${sit[k]}: NF ${it.nota || '?'} parcela ${it.parcela || '?'}, vence ${it.vencimento || '?'}, R$ ${it.valor || '?'}` +
           (k === 'atrasadas' && it.dias ? `, ${it.dias} dias de atraso` : k === 'em_dia' && it.dias ? `, vence em ${it.dias} dias` : '') + (it.motivo ? `, motivo: ${it.motivo}` : '') +
-          (ct.nivel === 'foi' ? `, JÁ FOI PARA O CARTÓRIO em ${it.dia_cartorio}` : ct.txt ? `, vai para o cartório em ${it.dia_cartorio}${ct.nivel === 'perto' ? ` (faltam ${ct.falta} dia(s))` : ''}` : ''));
+          (ct.nivel === 'em' ? ', ESTÁ EM CARTÓRIO (o EBM não emite a 2ª via)' : ct.nivel === 'foi' ? `, JÁ FOI PARA O CARTÓRIO em ${it.dia_cartorio}` : ct.txt ? `, vai para o cartório em ${it.dia_cartorio}${ct.nivel === 'perto' ? ` (faltam ${ct.falta} dia(s))` : ''}` : ''));
       }
     }
     // No PDF entram as vencidas e as em dia; as não emitidas o próprio EBM não libera.
@@ -5626,7 +5636,8 @@ async function buscarBoletos({ codigos, de, ate }) {
     // Na tela vai o que cabe no celular; NF, parcela e código abrem ao tocar. O Excel leva tudo.
     // rotuloPdf: esta tabela também vai para o cliente, como resumo; "Baixar PDF" se confundia com os boletos.
     oculta: [...(new Set(rows.map(x => x[1])).size === 1 ? [0] : []), 1, 2, 3, 7],
-    detalhe: x => [`NF ${x[2]}`, x[3] && `Parcela ${x[3]}`, `Cód. ${x[1]}`, x[7] && `Motivo: ${x[7]}`].filter(Boolean).join(' · ') };
+    detalhe: x => [`NF ${x[2]}`, x[3] && `Parcela ${x[3]}`, `Cód. ${x[1]}`, x[7] && `Motivo: ${x[7]}`].filter(Boolean).join(' · '),
+    linhaClasse: x => String(x[8]).startsWith('🔴') ? 'lin-cart' : String(x[8]).startsWith('⚠️') ? 'lin-cart-perto' : '' };
   return { res, links, texto: `Boletos com vencimento de ${resp.de} a ${resp.ate}:\n${linhas.join('\n')}\n` +
     (links.length ? 'O PDF já foi gerado com todas as parcelas em dia e vencidas, e o botão para abrir apareceu para o vendedor: diga quantos boletos há nele.' : 'Nenhum PDF foi gerado.') + ' "Não emitida" = o sistema não libera a 2ª via (cartório ou banco correspondente): explique o motivo.' +
     ' Cartório: a partir das 0h do dia indicado a parcela não paga segue para o cartório. Avise PRIMEIRO as que já foram e as que vão em até 3 dias, com o dia; o sistema não diz se o título foi protestado de fato, então diga "foi para o cartório", nunca "está protestado".' };
@@ -5644,10 +5655,10 @@ document.addEventListener('click', async ev => {
   if (out.erro) { st.innerHTML = `<span class="aviso">${esc(out.erro)}</span>`; cart.querySelectorAll('button').forEach(x => { x.disabled = false; }); rolar(); return; }
   st.remove(); cart.querySelector('.acoes').remove();
   const conta = n => out.res.rows.filter(x => String(x[6]).startsWith(n)).length;
-  const partes = [['Vencida', 'vencida(s)'], ['Em dia', 'em dia'], ['Não emitida', 'não emitida(s)'], ['Imposto', 'imposto(s)']].map(([k, r]) => conta(k) ? `${conta(k)} ${r}` : '').filter(Boolean).join(', ');
+  const partes = [['Vencida', 'vencida(s)'], ['Em dia', 'em dia'], ['Em cartório', 'em cartório'], ['Não emitida', 'não emitida(s)'], ['Imposto', 'imposto(s)']].map(([k, r]) => conta(k) ? `${conta(k)} ${r}` : '').filter(Boolean).join(', ');
   const per = out.texto.match(/vencimento de ([\d/]+) a ([\d/]+)/) || [];
-  const nCart = n => out.res.rows.filter(x => String(x[8]).startsWith(n)).length, foi = nCart('🔴'), perto = nCart('⚠️');
-  const avisoCart = [foi ? `🔴 ${foi} já ${foi === 1 ? 'foi' : 'foram'} para o cartório` : '', perto ? `⚠️ ${perto} ${perto === 1 ? 'vai' : 'vão'} para o cartório em até 3 dias` : ''].filter(Boolean).join(' · ');
+  const nCart = n => out.res.rows.filter(x => String(x[8]).startsWith(n)).length, emc = nCart('🔴 EM'), foi = nCart('🔴') - emc, perto = nCart('⚠️');
+  const avisoCart = [emc ? `🔴 ${emc} em cartório` : '', foi ? `🔴 ${foi} já ${foi === 1 ? 'foi' : 'foram'} para o cartório` : '', perto ? `⚠️ ${perto} ${perto === 1 ? 'vai' : 'vão'} para o cartório em até 3 dias` : ''].filter(Boolean).join(' · ');
   const fim = document.createElement('div');
   fim.innerHTML = `<div class="ag-texto"><p>Boletos com vencimento de ${esc(per[1] || '')} a ${esc(per[2] || '')}: ${esc(partes || 'nenhum')}.</p>${avisoCart ? `<p><b>${esc(avisoCart)}</b></p>` : ''}${conta('Não emitida') ? '<p>Toque numa linha para ver os detalhes. As não emitidas não têm 2ª via.</p>' : ''}</div>` +
     (out.links.length ? `<div class="acoes">${out.links.map(l => linkPdf(l.url, l.nome, l.rotulo)).join('')}</div>` : '') + agTabelaHtml(out.res, 0);
