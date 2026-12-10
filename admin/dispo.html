@@ -1606,12 +1606,15 @@
                  tudo - mostra o que ainda tem par para dar, que é o trabalho
                  do dia. Em 16/11 isso era 14 de 322 linhas. -->
             <!-- "Tudo" é o geralzão do desenho do Chris (09/12/2026): o lote
-                 em qualquer estado, e as DUAS famílias juntas - é a única aba
-                 em que o seletor Repasse/GTM não corta a lista. Ele já existiu
-                 como "Todos" e foi estreitado em 16/11 para virar o trabalho do
-                 dia; voltou porque o Chris quer a visão inteira num clique. -->
+                 em qualquer estado. Ele já existiu como "Todos" e foi
+                 estreitado em 16/11 para virar o trabalho do dia; voltou
+                 porque o Chris quer a visão inteira num clique.
+                 Em 10/12/2026 ele PASSOU A OBEDECER A FAMÍLIA ("se tiver só
+                 no GTM, mostra só tudo do GTM"): nasceu atravessando as duas
+                 e era a única aba assim - a pílula dizia 1011 e a lista
+                 abria 633. -->
             <button class="filter-pill" data-filter="tudo" id="pillTudo"
-                    data-tip="Todo lote em repasse, sem filtro — Repasse e GTM juntos">Tudo
+                    data-tip="Todo lote desta família, em qualquer estado">Tudo
               <span id="tudoBadge" class="ml-1 hidden bg-slate-600 text-white text-[10px] font-extrabold rounded-full px-1.5 py-0.5">0</span>
             </button>
             <button class="filter-pill" data-filter="all"
@@ -2621,10 +2624,13 @@ function computeRows(){
        repasse comum e bolsão nunca aparecem na mesma lista. Era o pedido de
        19/11/2026 - com os dois juntos, o Desmembramento mostrava lote de um
        lado e de outro, e nada dizia qual era qual. */
-    /* "Tudo" e a unica excecao: o geralzao mostra as duas familias, que foi
-       o que o Chris pediu. Em todas as outras a familia manda. */
-    if(f !== 'tudo'
-       && (STATE.familia === 'colecao' ? !ehColecaoDispo(row) : ehColecaoDispo(row))) return false;
+    /* "Tudo" tambem obedece, desde 10/12/2026: "se tiver so no GTM, mostra
+       so tudo do GTM" (Chris). Ele nasceu em 09/12 atravessando a familia -
+       era a unica aba assim, e duas listas com cortes diferentes debaixo do
+       mesmo seletor enganavam: o numero da pilula nao fechava com o da
+       familia escolhida. Agora "Tudo" quer dizer "o lote DESTA familia em
+       qualquer estado". */
+    if(STATE.familia === 'colecao' ? !ehColecaoDispo(row) : ehColecaoDispo(row)) return false;
     // o mês da Prev. Fat. vale para qualquer aba
     if(STATE.filtroMes){
       const m = mesDaLinha(row) || 'sem';
@@ -8457,16 +8463,15 @@ function atualizarBadgeFinalizados(){
   recalcArquivados();
   let distribuir = 0, esgotados = 0, arquivados = 0, travados = 0, tudo = 0;
   for(const r of computeAllRows()){
-    /* "Tudo" conta ANTES do corte de familia, porque a aba dele tambem
-       ignora a familia: o numero da pilula tem de ser o tamanho da lista
-       que o clique abre. Arquivado e oculto ficam de fora aqui pelo mesmo
-       motivo - quem os tirou da vista fez isso de proposito, e "Tudo" nao
-       desfaz escolha de ninguem. O lote encerrado CONTA: ninguem o
-       escondeu, ele so acabou. */
-    if(!isArquivado(r) && !isOculto(r)) tudo++;
     // só a família que está na tela: o número tem de ser o da lista que o
     // clique vai abrir, senão a pílula promete o que a aba não mostra
     if(STATE.familia === 'colecao' ? !ehColecaoDispo(r) : ehColecaoDispo(r)) continue;
+    /* "Tudo" conta DEPOIS do corte de familia desde 10/12/2026, quando a
+       aba passou a respeitar a familia (pedido do Chris). Contava 1011 e
+       abria 633. Arquivado e oculto ficam de fora - quem os tirou da vista
+       fez isso de proposito. O lote encerrado CONTA: ninguem o escondeu,
+       ele so acabou. */
+    if(!isArquivado(r) && !isOculto(r)) tudo++;
     /* O encerrado conta em Finalizados mesmo sem ninguem ter arquivado:
        e la que a aba o mostra. Sem isto, o numero da pilula e a lista que
        o clique abre diziam coisas diferentes. */
@@ -8476,7 +8481,12 @@ function atualizarBadgeFinalizados(){
        não por "saldo zerado". Eram duas contas diferentes para a mesma
        pílula: o número batia por coincidência e ia divergir no dia em que
        um lote com saldo recebesse pedido. */
-    if((Number(r.pendente || 0) + Number(r.aprovado || 0)) > 0) esgotados++;
+    /* ...e com ALGUEM LIVRE para desmembrar, que e a outra metade da
+       regra da aba (ver computeRows). Sem este pedaco a pilula contava
+       os travados junto: dizia 211 e abria 203, e os 8 da diferenca
+       apareciam tambem na pilula roxa ao lado. */
+    if((Number(r.pendente || 0) + Number(r.aprovado || 0)) > 0
+       && trabalhoDoLote(r).livres > 0) esgotados++;
     if(r.saldoReal > 0) distribuir++;
     if(loteTravado(r)) travados++;
   }
