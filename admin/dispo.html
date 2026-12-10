@@ -809,6 +809,15 @@
     .col-hide-pedidoMae .col-pedidoMae { display:none!important; }
     .col-hide-desmembrado .col-desmembrado { display:none!important; }
     .col-hide-origem .col-origem { display:none!important; }
+    /* "A desmembrar": quanto FALTA digitar no EBM deste lote. Pedida por
+       ele em 10/12/2026, depois do KPI por aba - a faixa diz o total, a
+       coluna diz de quem ele e. Nao esta no menu de colunas: quem manda
+       nela e a aba (ver renderDispo), porque fora de Desmembrar e
+       Travados o numero seria sempre travessao. */
+    .col-hide-afazer .col-afazer { display:none!important; }
+    .afazer-n { font-weight:800; color:#d97706; }
+    .afazer-de { font-size:10.5px; font-weight:700; color:#94a3b8;
+                 line-height:1.1; margin-top:1px; }
 
     /* ── Informações da encomenda (19/11/2026) ────────────────────────
        Tudo que se sabe de um lote numa tela só: a foto, a grade, os
@@ -1222,6 +1231,33 @@
        tamanho de uma legenda, nao um painel de cartoes.
        Ela acompanha a pilula, o filtro e a busca: le a MESMA lista que
        a tabela mostra. */
+    /* A fileira dos recortes de "A distribuir". Mesma regra das abas:
+       uma linha so, rolando de lado quando nao couber - nunca grade. */
+    .recorte-faixa{ display:flex; align-items:center; gap:8px;
+      margin:10px 0 2px; flex-wrap:nowrap; overflow-x:auto; min-width:0;
+      scrollbar-width:none; -ms-overflow-style:none; }
+    .recorte-faixa::-webkit-scrollbar{ display:none }
+    .recorte-faixa > *{ flex:0 0 auto }
+    .recorte-chip{ display:inline-flex; align-items:center; gap:6px;
+      border:1px solid #e2e8f0; background:#fff; color:#475569;
+      border-radius:999px; padding:6px 13px; font-size:12px;
+      font-weight:700; cursor:pointer; line-height:1.1;
+      transition:background .12s, border-color .12s, color .12s }
+    .recorte-chip:hover{ background:#f8fafc; border-color:#cbd5e1 }
+    .recorte-chip b{ font-weight:800; font-variant-numeric:tabular-nums }
+    .recorte-chip.ligado{ background:#0f172a; border-color:#0f172a; color:#fff }
+    .recorte-chip.ligado:hover{ background:#1e293b }
+    .recorte-nota{ font-size:11.5px; font-weight:600; color:#94a3b8;
+      white-space:nowrap }
+    .recorte-nota b{ color:#b45309; font-weight:800;
+      font-variant-numeric:tabular-nums }
+    .dark .recorte-chip{ background:#0f172a; border-color:#1e293b; color:#cbd5e1 }
+    .dark .recorte-chip.ligado{ background:#e2e8f0; border-color:#e2e8f0; color:#0f172a }
+    .dark .recorte-nota{ color:#64748b }
+    .dark .recorte-nota b{ color:#fcd34d }
+    body.theme-premium .recorte-chip{ background:#18181b; border-color:#27272a; color:#a1a1aa }
+    body.theme-premium .recorte-chip.ligado{ background:#fafafa; border-color:#fafafa; color:#18181b }
+
     .kpi-faixa{ display:flex; align-items:center; gap:0; margin:8px 0 2px;
       overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none }
     .kpi-faixa::-webkit-scrollbar{ display:none }
@@ -1697,6 +1733,14 @@
         <!-- Os numeros do recorte que esta na tela. Nascem da mesma lista
              que a tabela mostra, entao mudam junto com a pilula, o filtro,
              a familia e a busca. -->
+        <!-- Os dois recortes de "A distribuir" (Opcao 1 dele, 10/12/2026,
+             depois das ressalvas do Chris). Na familia GTM a aba trazia 581
+             lotes, dos quais 378 nunca tinham recebido pedido e 203 ja
+             estavam em andamento - e esses 203 apareciam tambem em
+             Desmembrar, o que fazia as abas nao somarem. A aba continua
+             inteira; os chips so estreitam, e a frase ao lado conta a
+             historia que faltava. -->
+        <div class="recorte-faixa" id="recorteDistribuir" hidden></div>
         <div class="kpi-faixa" id="kpiFaixa" hidden></div>
         <div class="kpi-detalhe" id="kpiDetalhe"></div>
 
@@ -1804,7 +1848,7 @@
         <div id="dispoAchouFaixa" class="hidden"></div>
 
         <div id="tableWrap" class="table-wrap hidden">
-          <table class="col-hide-pendente col-hide-aprovado col-hide-pedidoMae col-hide-desmembrado">
+          <table class="col-hide-pendente col-hide-aprovado col-hide-pedidoMae col-hide-desmembrado col-hide-afazer">
             <thead>
               <tr>
                 <th class="th-chk" style="width:36px;text-align:center"><input type="checkbox" id="dispoCheckAll" class="dispo-chk-all" title="Selecionar todos"></th>
@@ -1818,6 +1862,7 @@
                 <th class="sortable text-right col-pendente" data-col="pendente">Pendente<i class="fa-solid fa-sort sort-icon"></i></th>
                 <th class="sortable text-right col-aprovado" data-col="aprovado">Aprovado<i class="fa-solid fa-sort sort-icon"></i></th>
                 <th class="sortable text-right" data-col="saldoReal">Saldo real<i class="fa-solid fa-sort sort-icon"></i></th>
+                <th class="text-right col-afazer" data-col="afazer" title="Pares já pedidos que ainda não foram digitados no EBM">A desmembrar</th>
                 <th class="text-right col-desmembrado" data-col="desmembrado">Desmembrado</th>
                 <th class="sortable col-pedidoMae" data-col="pedidoMae">Pedido Mãe<i class="fa-solid fa-sort sort-icon"></i></th>
                 <th></th>
@@ -1980,6 +2025,9 @@ const STATE = {
   searchQuery: '',
   filtroMes: '',      // AAAA-MM da Prev. Fat, ou 'sem' para linhas sem data
   filtroNum: '',      // pedaço do Nº digitado na coluna
+  /* O recorte de "A distribuir" (10/12/2026): null | 'sem' | 'parcial'.
+     Vive so enquanto a aba e a familia nao mudam - ver zerarRecorte. */
+  recorteDistribuir: null,
   rateio: {},
   campanhas: [],
   cancelamentos: []
@@ -2133,6 +2181,7 @@ function desmFeitosPorLote(){
 }
 
 function buildImpactMap(){
+  _trabalho = null;   // o cache do trabalho vale por render (ver trabalhoDoLote)
   // Chave principal = Nº da linha DISPO (identidade única).
   // Pedidos antigos SEM Nº são reconhecidos por GCI (legado) e aplicados
   // a UMA linha do GCI (sem multiplicar) — ver computeAllRows.
@@ -2362,12 +2411,15 @@ function seloDesmembrado(row){
    sobrou volta para "A distribuir", e nada na linha contava essa historia -
    o numero estava escondido na dica do selo "parcial" desde 01/12, porque
    escrito no selo esticava a coluna Produto.
-   So aparece onde o lote esta esperando distribuicao: "A distribuir" e
-   "Tudo" (ele: "Pode ser assim"). Em Desmembrar, Travados e Finalizados a
-   linha ja esta falando de outra coisa. */
+   Nasceu so em "A distribuir" e "Tudo" (ele: "Pode ser assim"). Em
+   10/12/2026 ganhou tambem a aba DESMEMBRAR, a pedido dele: ali o selo
+   amarelo diz QUE o lote e parcial, mas nao diz QUANTO falta - e e
+   olhando a fila do robo que ele decide o que ainda vai distribuir.
+   Travados e Finalizados continuam de fora: a linha ja esta falando de
+   outra coisa. */
 function obsParcial(row){
   const f = STATE.activeFilter;
-  if(f !== 'all' && f !== 'tudo') return '';
+  if(f !== 'all' && f !== 'tudo' && f !== 'esgotados') return '';
   const c = desmFeitosPorLote().get(String(row && row.num || ''));
   if(!c || !c.total || !c.prontas) return '';
   if(loteEncerrado(row)) return '';            // acabou: quem diz isso e o selo verde
@@ -2571,10 +2623,20 @@ const ehColecaoDispo = row => !!String(row?.colecao || '').trim();
    "barrados" as que estao com problema: cliente inativo sem liberacao
    valendo, ou linha que o Chris tirou da fila.
    Linha ja desmembrada nao e trabalho e nao entra em nenhuma das duas. */
-function trabalhoDoLote(row){
-  const num = String(row && row.num || '').trim();
-  const conta = { aFazer: 0, livres: 0, barrados: 0 };
-  if(!num) return conta;
+/* Cache de UM render: zerado no inicio de buildImpactMap, que roda a cada
+   computeAllRows. Antes desta conta ser pedida tambem pela aba "A
+   distribuir" (10/12/2026), ela custava uma varredura de todos os pedidos
+   por linha da tabela - 580 linhas vezes a lista inteira de pedidos. */
+let _trabalho = null;
+const TRABALHO_VAZIO = Object.freeze(
+  { aFazer: 0, livres: 0, barrados: 0, paresAFazer: 0, paresLivres: 0 });
+
+/* UMA varredura dos pedidos para TODOS os lotes de uma vez. Antes era
+   uma varredura por lote: com a conta passando a valer tambem em "A
+   distribuir" (10/12/2026), eram 633 lotes vezes a lista inteira de
+   pedidos a cada tecla da busca - 230 ms por desenho na familia GTM. */
+function construirTrabalho(){
+  _trabalho = new Map();
   const inat = window.Inativos;
   const barrado = cod => {
     const k = String(cod || '').trim();
@@ -2586,18 +2648,35 @@ function trabalhoDoLote(row){
   for(const order of (STATE.orders || [])){
     if(!order || order.archived) continue;
     if(canonicalStatus(order.status) === 'Cancelado') continue;
+    const clienteBarrado = barrado(order.clienteCodigo);
     for(const item of (order.items || [])){
-      if(String(item && item.num || '').trim() !== num) continue;
+      const num = String(item && item.num || '').trim();
+      if(!num) continue;
       if(linhaJaDesmembrada(num, order, item)) continue;   // ja foi
-      conta.aFazer++;
-      if(barrado(order.clienteCodigo) || linhaForaDaFila(num, order, item)){
-        conta.barrados++;
+      let c = _trabalho.get(num);
+      if(!c){
+        c = { aFazer: 0, livres: 0, barrados: 0,
+              paresAFazer: 0, paresLivres: 0 };
+        _trabalho.set(num, c);
+      }
+      const pares = getItemUnits(item);
+      c.aFazer++;
+      c.paresAFazer += pares;
+      if(clienteBarrado || linhaForaDaFila(num, order, item)){
+        c.barrados++;
       } else {
-        conta.livres++;
+        c.livres++;
+        c.paresLivres += pares;
       }
     }
   }
-  return conta;
+}
+
+function trabalhoDoLote(row){
+  const num = String(row && row.num || '').trim();
+  if(!num) return TRABALHO_VAZIO;
+  if(!_trabalho) construirTrabalho();
+  return _trabalho.get(num) || TRABALHO_VAZIO;
 }
 
 /* TRAVADO = ainda ha servico, mas nada dele pode ser feito: tudo o que
@@ -2613,6 +2692,32 @@ function trabalhoDoLote(row){
 function loteTravado(row){
   const t = trabalhoDoLote(row);
   return t.aFazer > 0 && t.livres === 0;
+}
+
+/* "Tem pedido" e a pergunta que separa os dois recortes de "A
+   distribuir" e e a mesma que poe o lote na fila do desmembramento:
+   pendente ou aprovado, tanto faz - os dois sao par ja prometido. */
+function temPedidoNoLote(row){
+  return (Number(row && row.pendente || 0)
+          + Number(row && row.aprovado || 0)) > 0;
+}
+
+/* Os numeros dos dois chips, medidos SEM o recorte ligado - senao o
+   chip mostraria a conta de si mesmo e o outro zeraria.
+   Desde 10/12/2026 a aba so tem lote SEM nada esperando o robo, entao
+   "ja com pedido" quer dizer: ja recebeu pedido, ja foi desmembrado, e
+   sobrou par para dar de novo. Era aqui que morava a frase "N destes
+   tambem estao em Desmembrar" - ela saiu porque agora nunca ha nenhum. */
+function contasDistribuir(){
+  const salvo = STATE.recorteDistribuir;
+  STATE.recorteDistribuir = null;
+  const linhas = computeRows();
+  STATE.recorteDistribuir = salvo;
+  let sem = 0, parcial = 0;
+  for(const r of linhas){
+    if(temPedidoNoLote(r)) parcial++; else sem++;
+  }
+  return { sem, parcial, total: linhas.length };
 }
 
 function computeRows(){
@@ -2651,7 +2756,13 @@ function computeRows(){
        mas com par sobrando continua sendo trabalho: ele volta para "A
        distribuir", com o selo dizendo o que ja foi (ver seloDesmembrado).
        Sem este "&&", o 496 do teste de 23/11 aparecia nas duas abas. */
-    if(f === 'arquivados') return isArquivado(row) || loteEncerrado(row);
+    /* ...menos o OCULTO, que so aparece na aba dele - a mesma regra que
+       vale para todas as outras abas tres linhas abaixo. Sem este pedaco,
+       4 lotes ocultos e encerrados do Repasse apareciam em Finalizados, e
+       entao a soma das quatro abas dava 382 onde "Tudo" mostrava 378.
+       Achado em 10/12/2026 ao conferir que cada lote vive em uma aba so. */
+    if(f === 'arquivados')
+      return !isOculto(row) && (isArquivado(row) || loteEncerrado(row));
     if(f === 'ocultos') return isOculto(row);
     // Arquivado só aparece na aba dele. Vale para TODAS as outras, inclusive
     // a busca por Nº: quem arquivou tirou da vista de propósito.
@@ -2690,7 +2801,31 @@ function computeRows(){
        precisa mais tirar o bolsão à mão - a família já cuidou disso lá
        em cima, e aqui dentro "A distribuir" quer dizer a mesma coisa nas
        duas: o que ainda tem par para dar. */
-    if(f === 'all' || f === 'colecao') return row.saldoReal > 0;
+    if(f === 'all' || f === 'colecao'){
+      if(row.saldoReal <= 0) return false;
+      /* ...E NADA esperando o robo. Regra ditada por ele em 10/12/2026,
+         saindo de uma chamada com o Chris, e que acabou com a confusao
+         entre as duas abas - antes o mesmo lote aparecia nas duas (203 de
+         203 em 09/12) e ninguem sabia dizer o que as diferenciava:
+
+           "na tela distribuir, deixa o que tem saldo aguardando pedido do
+            vendedor, se ele n tem nenhum pedido ainda, mantem nela, mas se
+            aparecer um pedido, ele vai pro a desmembrar e sai dela, depois
+            q desmembrar, se for parcial, ele sai de la e volta pra ela"
+
+         Agora cada lote tem UM endereco: pedido esperando desmembramento
+         manda ele para Desmembrar (ou para Travados, se o que sobrou esta
+         barrado); desmembrado e com par sobrando, ele volta para ca com a
+         observacao dizendo quanto ja foi. */
+      if(trabalhoDoLote(row).aFazer > 0) return false;
+      /* Os dois recortes de "A distribuir" (Opcao 1, 10/12/2026). A aba
+         continua inteira; o chip e quem estreita. SEM PEDIDO nunca recebeu
+         pedido - e o trabalho puro de vender; JA COM PEDIDO ja foi
+         desmembrado uma vez e sobrou par para dar de novo. */
+      if(STATE.recorteDistribuir === 'sem' && temPedidoNoLote(row)) return false;
+      if(STATE.recorteDistribuir === 'parcial' && !temPedidoNoLote(row)) return false;
+      return true;
+    }
     return true;
   });
 }
@@ -7254,6 +7389,22 @@ function contasDoRecorte(linhas){
      mostrava 12.348 desmembrados onde havia 336 pares no EBM. */
   const mapaDesm = desmFeitosPorLote();
   let desmOk = 0, desmParcial = 0, desmZero = 0, paresNoEbm = 0;
+  /* Os pares AGUARDANDO desmembramento: par ja pedido que ainda nao foi
+     digitado no EBM. Nao confundir com `veio`, que e o tamanho do lote -
+     no Repasse de 10/12 a aba Desmembrar dizia "648 pares / 780
+     desmembrados / 120%", porque comparava o lote cheio com o que foi
+     feito. O numero que interessa na fila do robo e este. */
+  /* ...e os pares PEDIDOS, que sao o universo do desmembramento: o
+     "desmembrados / %" e "a desmembrar" falam deles, nao do tamanho do
+     lote. Com o lote como denominador, a aba Tudo do Repasse dizia
+     "3.120 pares / 17.400 desmembrados / 558%" em 10/12/2026 - o lote
+     chega e e distribuido varias vezes, entao o que passou pelo EBM
+     pode ser muitas vezes o saldo que sobrou na planilha. */
+  /* ...e, dentro deles, os que o robo PODE digitar hoje: o resto esta
+     em linha de cliente barrado ou fora da fila. A diferenca vai na
+     dica do numero, para quem se perguntar por que o robo paga menos
+     do que a faixa promete. */
+  let paresAguardando = 0, paresPedidos = 0, paresLivres = 0;
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const porMes = new Map();
   for(const r of linhas){
@@ -7266,6 +7417,10 @@ function contasDoRecorte(linhas){
     const cd = mapaDesm.get(String(r.num || ''));
     const pf = cd ? Number(cd.paresFeitos || 0) : 0;
     paresNoEbm += pf;
+    paresPedidos += cd ? Number(cd.pares || 0) : 0;
+    const tr = trabalhoDoLote(r);
+    paresAguardando += Number(tr.paresAFazer || 0);
+    paresLivres += Number(tr.paresLivres || 0);
     if(loteEncerrado(r)) desmOk++;
     else if(pf > 0) desmParcial++;
     else desmZero++;
@@ -7278,14 +7433,66 @@ function contasDoRecorte(linhas){
     if(d && d < hoje) vencidoPend += p;
   }
   return { itens: linhas.length, veio, sobra, saiu: Math.max(0, veio - sobra),
-           desmOk, desmParcial, desmZero, paresNoEbm,
-           paresFalta: Math.max(0, veio - paresNoEbm),
-           pct: veio > 0 ? Math.round((paresNoEbm / veio) * 100) : 0,
+           desmOk, desmParcial, desmZero, paresNoEbm, paresAguardando,
+           paresPedidos, paresLivres,
+           paresFalta: paresAguardando,
+           pct: paresPedidos > 0
+                  ? Math.round((paresNoEbm / paresPedidos) * 100) : 0,
            vencidoPend, porMes };
 }
 
+/* A fileira dos dois recortes. So existe em "A distribuir": nas outras
+   abas a pergunta "tem pedido?" ou ja foi respondida (Desmembrar,
+   Travados) ou nao vem ao caso (Tudo, Finalizados). */
+function pintarRecorteDistribuir(){
+  const faixa = $('recorteDistribuir');
+  if(!faixa) return;
+  if(STATE.activeFilter !== 'all'){
+    faixa.hidden = true;
+    faixa.innerHTML = '';
+    return;
+  }
+  const c = contasDistribuir();
+  if(!c.total){
+    faixa.hidden = true;
+    faixa.innerHTML = '';
+    return;
+  }
+  const chip = (id, rot, n, valor, dica) =>
+    `<button type="button" id="${id}" class="recorte-chip`
+    + `${STATE.recorteDistribuir === valor ? ' ligado' : ''}"`
+    + ` data-recorte="${valor}" title="${dica}">`
+    + `<b>${formatInt(n)}</b> ${rot}</button>`;
+
+  faixa.innerHTML =
+      chip('chipSemPedido', 'sem pedido', c.sem, 'sem',
+           'Lotes com par sobrando e nenhum pedido ainda — o trabalho de vender')
+    + chip('chipParcial', 'já com pedido', c.parcial, 'parcial',
+           'Lotes que já receberam pedido, já foram desmembrados '
+           + 'e ainda têm par para dar');
+  faixa.hidden = false;
+}
+
+/* Recorte e da aba, nao da sessao: trocar de aba ou de familia o
+   desfaz. Sem isto o chip ficaria ligado por baixo de uma lista que
+   nao o mostra, e a pessoa veria a aba "faltando" lotes. */
+function zerarRecorteDistribuir(){
+  STATE.recorteDistribuir = null;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('#recorteDistribuir .recorte-chip');
+  if(!b) return;
+  const v = b.dataset.recorte;
+  STATE.recorteDistribuir = (STATE.recorteDistribuir === v) ? null : v;
+  /* A selecao era de OUTRA lista - mesma razao de limparFiltrosDispo. */
+  if(typeof limparSelecaoDispo === 'function') limparSelecaoDispo();
+  renderDispo();
+});
+
 function pintarKpis(linhas){
   const faixa = $('kpiFaixa'), det = $('kpiDetalhe');
+  pintarRecorteDistribuir();   // a fileira dos recortes mora logo acima
   if(!faixa) return;
   if(!linhas.length){
     /* Sem o botao de voltar, o filtro de "aguardando" prenderia a tela
@@ -7312,10 +7519,93 @@ function pintarKpis(linhas){
     + `<b>${val}</b><span>${rot}</span></span>`;
   const barra = '<span class="kpi-div"></span>';
 
-  faixa.innerHTML =
+  /* Pecas comuns as tres faixas. O chip "lotes aguardando" nao aparece
+     em "A distribuir" nem em "Desmembrar". Na primeira a mesma pergunta
+     ja e feita pelos dois recortes logo acima (sem pedido / ja com
+     pedido). Na segunda, ele MENTIA: os 192 lotes da fila estao TODOS
+     aguardando o robo, e "2 lotes aguardando" ao lado fazia parecer que
+     so dois esperavam. Palavras dele em 10/12/2026:
+
+       "deixa somente a informacao de 192 lotes e 7.656 pares aguardando
+        desmembramento. Essa outra informacao de 2 lotes aguardando causa
+        confusao. Voce pega o aguardando e coloca la nos 192 lotes,
+        porque ai ficam so 2 informacoes."
+
+     Entao o numero dos comecados virou dica dos "lotes" (ver abaixo). O
+     chip so reaparece nessas duas abas se estiver LIGADO, para nao
+     prender ninguem num recorte sem saida. */
+  const semChip = STATE.activeFilter === 'all'
+               || STATE.activeFilter === 'esgotados';
+  const chipAguardando = (c.desmParcial > 0
+      && (!semChip || STATE.soAguardando))
+    ? barra + `<button type="button" id="kpiAguardando"
+           class="kpi-n meio kpi-clic${STATE.soAguardando ? ' ligado' : ''}"
+           title="${STATE.soAguardando
+             ? 'Mostrando so os lotes que esperam terminar - clique para ver todos'
+             : 'Lotes com parte das linhas no EBM, esperando terminar. Clique para ver so eles'}">`
+          + `<b>${n(c.desmParcial)}</b><span>lotes aguardando</span></button>`
+    : '';
+  const btnDetalhe = `<button type="button" id="kpiMais" aria-expanded="${aberto}"
+         title="${aberto ? 'Esconder o detalhe por mês' : 'Ver o detalhe por mês de faturamento'}">
+         ${aberto ? 'menos' : 'detalhe'}
+         <i class="fa-solid fa-chevron-${aberto ? 'up' : 'down'}" style="font-size:8px"></i>
+       </button>`;
+
+  /* O KPI responde a pergunta DA ABA - ditado por ele em 10/12/2026,
+     saindo de uma chamada com o Chris:
+
+       "[na A Desmembrar] nos kpis coloca a qtde de pares aguardando
+        desmembramento e qtde de lotes. (...) na tela distribuir (...) nos
+        kpis mostra a qtde de saldo aguardando pedido, lotes e tbm a qtde
+        q foi desmembrados"
+
+     As duas abrian com a faixa completa, e nela dois numeros mentiam:
+     "pares" era o lote CHEIO - no Repasse a fila dizia "648 pares / 780
+     desmembrados / 120%", comparando o tamanho do lote com o servico
+     feito - e o "a desmembrar" repetia esse mesmo valor com outro nome.
+     Tudo, Travados e Finalizados seguem com a faixa completa: e dela que
+     ele gostou, e la os tres numeros querem dizer o que dizem. */
+  if(STATE.activeFilter === 'esgotados'){
+    faixa.innerHTML =
+        um('lotes', n(c.itens), '',
+           'Lotes com pedido esperando o robô digitar no EBM'
+           + (c.desmParcial > 0
+               ? ` - ${n(c.desmParcial)} deles já começados, esperando terminar`
+               : ''))
+      + barra
+      + um('pares aguardando desmembramento', n(c.paresAguardando), 'pend',
+           'Pares já pedidos que ainda não foram digitados no EBM'
+           + (c.paresAguardando > c.paresLivres
+               ? ` - ${n(c.paresAguardando - c.paresLivres)} estão em linha`
+                 + ' barrada (cliente inativo ou fora da fila)'
+               : ''))
+      + chipAguardando
+      + btnDetalhe;
+  } else if(STATE.activeFilter === 'all'){
+    faixa.innerHTML =
+        um('lotes', n(c.itens), '',
+           'Lotes com par sobrando, esperando pedido do vendedor')
+      + barra
+      + um('saldo aguardando pedido', n(c.sobra), 'pend',
+           'Pares que ainda não têm dono - o trabalho de vender')
+      + barra
+      + um('desmembrados', n(c.paresNoEbm), 'feito',
+           'Pares destes lotes que já foram para o EBM'
+           + (c.desmParcial > 0
+               ? ` - de ${n(c.desmParcial)} lote(s) que voltaram com par sobrando`
+               : ''))
+      + chipAguardando
+      + btnDetalhe;
+  } else {
+    faixa.innerHTML =
       um('lotes', n(c.itens), '', `${n(c.desmOk)} ja desmembrados por inteiro`)
     + barra
-    + um('pares', n(c.veio), '', 'Pares que vieram nestes lotes')
+    /* "pares PEDIDOS", nao os que vieram no lote: e deles que falam o
+       "desmembrados" e o "a desmembrar" ao lado, e so assim os tres
+       numeros fecham entre si (ver contasDoRecorte). Quanto veio nos
+       lotes continua a mao, na dica. */
+    + um('pares pedidos', n(c.paresPedidos), '',
+         `Pares já vendidos destes lotes - ${n(c.veio)} pares vieram neles`)
     + barra
     + um('desmembrados', n(c.paresNoEbm), 'feito',
          'Pares ja digitados no EBM'
@@ -7327,19 +7617,9 @@ function pintarKpis(linhas){
          + (c.desmParcial > 0
              ? ` - inclui o que falta nos ${n(c.desmParcial)} lote(s) comecados`
              : ''))
-    + (c.desmParcial > 0
-        ? barra + `<button type="button" id="kpiAguardando"
-             class="kpi-n meio kpi-clic${STATE.soAguardando ? ' ligado' : ''}"
-             title="${STATE.soAguardando
-               ? 'Mostrando so os lotes que esperam terminar - clique para ver todos'
-               : 'Lotes com parte das linhas no EBM, esperando terminar. Clique para ver so eles'}">`
-            + `<b>${n(c.desmParcial)}</b><span>lotes aguardando</span></button>`
-        : '')
-    + `<button type="button" id="kpiMais" aria-expanded="${aberto}"
-         title="${aberto ? 'Esconder o detalhe por mês' : 'Ver o detalhe por mês de faturamento'}">
-         ${aberto ? 'menos' : 'detalhe'}
-         <i class="fa-solid fa-chevron-${aberto ? 'up' : 'down'}" style="font-size:8px"></i>
-       </button>`;
+    + chipAguardando
+    + btnDetalhe;
+  }
 
   if(!det) return;
   det.classList.toggle('aberto', aberto);
@@ -7401,6 +7681,16 @@ function renderDispo(){
      situação continua viva no código — é ela que pinta a linha e o número
      do saldo real. */
   const { lista: sorted, corte: corteBusca } = linhasVisiveis();
+
+  /* Quem manda na coluna "A desmembrar" e a ABA, nao o menu de colunas:
+     ele a quis so onde a pergunta e "quanto falta digitar" (10/12/2026).
+     Nas outras abas o numero seria travessao em toda linha. */
+  const tabelaDispo = document.querySelector('.table-wrap table');
+  if(tabelaDispo){
+    const cabe = STATE.activeFilter === 'esgotados'
+              || STATE.activeFilter === 'travados';
+    tabelaDispo.classList.toggle('col-hide-afazer', !cabe);
+  }
 
   atualizarBadgeRateados();
   updateSortHeaders();
@@ -7486,6 +7776,31 @@ function renderDispo(){
        GCI/EBM empilhados na coluna ao lado. */
     const selosProduto = desmBadge + seloDesmembrado(row);
 
+    /* A coluna "A desmembrar" (10/12/2026): o que falta digitar no EBM
+       DESTE lote - o mesmo paresAFazer que soma no numero grande da
+       faixa. O "de N" so acende em lote que ja comecou: sem ele a
+       segunda linha apareceria em todo lote dizendo uma conta obvia
+       (o que falta = o pedido inteiro). */
+    const trabLote    = trabalhoDoLote(row);
+    const paresAFazer = Number(trabLote.paresAFazer || 0);
+    const contaLote   = desmFeitosPorLote().get(String(row.num || ''));
+    const paresPedido = contaLote ? Number(contaLote.pares || 0) : 0;
+    const jaComecou   = !!(contaLote && Number(contaLote.paresFeitos || 0) > 0);
+    const barrados    = Math.max(0, paresAFazer - Number(trabLote.paresLivres || 0));
+    const dicaAFazer  = paresAFazer > 0
+      ? `${formatInt(paresAFazer)} pares em ${trabLote.aFazer} linha(s) de pedido`
+        + (barrados > 0
+            ? ` · ${formatInt(barrados)} em linha barrada (cliente inativo ou fora da fila)`
+            : '')
+        + (jaComecou
+            ? ` · ${formatInt(Number(contaLote.paresFeitos || 0))} de ${formatInt(paresPedido)} já foram`
+            : '')
+      : 'Nada esperando o robô neste lote';
+    const celAFazer = paresAFazer > 0
+      ? `<span class="afazer-n">${formatInt(paresAFazer)}</span>`
+        + (jaComecou ? `<div class="afazer-de">de ${formatInt(paresPedido)}</div>` : '')
+      : '<span class="text-slate-300">—</span>';
+
     /* De onde o lote veio: o cliente que abriu mão da encomenda. Nos
        repasses do Chris isso vinha só na planilha dele e se perdia na
        importação; desde 19/11/2026 fica guardado no lote (origem = código,
@@ -7527,6 +7842,7 @@ function renderDispo(){
         <td class="col-pendente text-right tabular-nums ${row.pendente > 0 ? 'text-amber-600 font-extrabold' : 'text-slate-400 font-semibold'}">${formatInt(row.pendente)}</td>
         <td class="col-aprovado text-right tabular-nums ${row.aprovado > 0 ? 'text-emerald-600 font-extrabold' : 'text-slate-400 font-semibold'}">${formatInt(row.aprovado)}</td>
         <td class="text-right tabular-nums">${saldoRealDisplay}</td>
+        <td class="text-right tabular-nums col-afazer" title="${safeHtml(dicaAFazer)}">${celAFazer}</td>
         <td class="text-right tabular-nums col-desmembrado ${totalDesm > 0 ? 'text-[var(--brand)] font-extrabold' : 'text-slate-300'}">${totalDesm > 0 ? formatInt(totalDesm) : '—'}</td>
         <td class="col-pedidoMae text-center font-semibold text-[11px] ${row.pedidoMae === 'SIM' ? 'text-emerald-600' : 'text-slate-400'}">${safeHtml(row.pedidoMae || '—')}</td>
         <td>
@@ -8070,6 +8386,7 @@ function atualizarFabLimpar(){
 function limparFiltrosDispo(){
   STATE.activeFilter = 'all';
   STATE.soAguardando = false;
+  STATE.recorteDistribuir = null;
   STATE.searchQuery = '';
   STATE.filtroMes = '';
   STATE.filtroNum = '';
@@ -8475,8 +8792,8 @@ function atualizarBadgeFinalizados(){
     /* O encerrado conta em Finalizados mesmo sem ninguem ter arquivado:
        e la que a aba o mostra. Sem isto, o numero da pilula e a lista que
        o clique abre diziam coisas diferentes. */
+    if(isOculto(r)) continue;   // oculto so conta na aba dele (ver computeRows)
     if(isArquivado(r) || loteEncerrado(r)){ arquivados++; continue; }
-    if(isOculto(r)) continue;
     /* Desmembramento conta pela MESMA regra da aba (lote que já tem pedido),
        não por "saldo zerado". Eram duas contas diferentes para a mesma
        pílula: o número batia por coincidência e ia divergir no dia em que
@@ -8487,7 +8804,10 @@ function atualizarBadgeFinalizados(){
        apareciam tambem na pilula roxa ao lado. */
     if((Number(r.pendente || 0) + Number(r.aprovado || 0)) > 0
        && trabalhoDoLote(r).livres > 0) esgotados++;
-    if(r.saldoReal > 0) distribuir++;
+    /* ...e sem pedido esperando o robo, a outra metade da regra da aba
+       desde 10/12/2026 (ver computeRows): quem tem pedido aguardando
+       desmembramento esta em Desmembrar ou em Travados, nao aqui. */
+    if(r.saldoReal > 0 && trabalhoDoLote(r).aFazer === 0) distribuir++;
     if(loteTravado(r)) travados++;
   }
   const pintar = (id, n) => {
@@ -8556,6 +8876,7 @@ $('filterPills').addEventListener('click', (e) => {
   if(!pill) return;
 
   STATE.activeFilter = pill.dataset.filter;
+  zerarRecorteDistribuir();   // outra aba, outro recorte
 
   document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
   pill.classList.add('active');
@@ -8779,6 +9100,7 @@ function setFamilia(nome){
   if(nome !== 'repasse' && nome !== 'colecao') return;
   if(STATE.familia === nome) return;
   STATE.familia = nome;
+  zerarRecorteDistribuir();         // outra familia, outro recorte
   document.querySelectorAll('#familiaTabs .familia-tab').forEach(t => {
     const on = t.dataset.familia === nome;
     t.classList.toggle('active', on);
