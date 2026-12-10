@@ -5573,6 +5573,18 @@ async function agBoleto(a) {
     texto: `O cartão de ${quem.map(x => x.fant).join(', ')} apareceu para o vendedor. A busca só começa quando ele tocar no botão: peça para conferir o cliente e confirmar, e NÃO diga que já buscou nem invente boleto.` };
 }
 const dataIso = s => String(s).split('-').reverse().join('/');
+/* Quando a parcela vai para o cartório (10/12/2026): a data vem do robô de boletos (dia_cartorio, a mesma
+   regra da planilha da Débora: a partir das 0h desse dia o arquivo segue). O EBM não diz se o título foi
+   protestado de fato: passado o dia, "foi para o cartório em". */
+function cartorioDe(it) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(it.dia_cartorio || ''));
+  if (!m) return { txt: '', nivel: '' };
+  const dia = Date.UTC(+m[3], +m[2] - 1, +m[1]), h = new Date(), hoje = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate());
+  const falta = Math.round((dia - hoje) / 864e5), dm = `${m[1]}/${m[2]}`;
+  if (falta <= 0) return { txt: `🔴 foi em ${dm}`, nivel: 'foi', falta };
+  if (falta <= 3) return { txt: `⚠️ ${dm} (${falta === 1 ? 'amanhã' : `em ${falta} dias`})`, nivel: 'perto', falta };
+  return { txt: dm, nivel: '', falta };
+}
 async function buscarBoletos({ codigos, de, ate }) {
   let resp;
   try {
@@ -5592,9 +5604,11 @@ async function buscarBoletos({ codigos, de, ate }) {
     const partes = [];
     for (const k of Object.keys(sit)) {
       for (const it of c[k] || []) {
-        rows.push([c.nome || c.codigo, c.codigo, it.nota || '', it.parcela || '', it.vencimento || '', it.valor || '', sit[k], it.motivo || '']);
+        const ct = k === 'impostos' ? { txt: '' } : cartorioDe(it);
+        rows.push([c.nome || c.codigo, c.codigo, it.nota || '', it.parcela || '', it.vencimento || '', it.valor || '', sit[k], it.motivo || '', ct.txt]);
         partes.push(`${sit[k]}: NF ${it.nota || '?'} parcela ${it.parcela || '?'}, vence ${it.vencimento || '?'}, R$ ${it.valor || '?'}` +
-          (k === 'atrasadas' && it.dias ? `, ${it.dias} dias de atraso` : k === 'em_dia' && it.dias ? `, vence em ${it.dias} dias` : '') + (it.motivo ? `, motivo: ${it.motivo}` : ''));
+          (k === 'atrasadas' && it.dias ? `, ${it.dias} dias de atraso` : k === 'em_dia' && it.dias ? `, vence em ${it.dias} dias` : '') + (it.motivo ? `, motivo: ${it.motivo}` : '') +
+          (ct.nivel === 'foi' ? `, JÁ FOI PARA O CARTÓRIO em ${it.dia_cartorio}` : ct.txt ? `, vai para o cartório em ${it.dia_cartorio}${ct.nivel === 'perto' ? ` (faltam ${ct.falta} dia(s))` : ''}` : ''));
       }
     }
     // No PDF entram as vencidas e as em dia; as não emitidas o próprio EBM não libera.
@@ -5607,14 +5621,15 @@ async function buscarBoletos({ codigos, de, ate }) {
     linhas.push(`${c.nome || ''} (código ${c.codigo}): ${c.status}${c.obs ? ' — ' + c.obs : ''}${(c.arquivos || []).length ? ` · ${c.arquivos.length} PDF pronto para baixar` : ''}` +
       (partes.length ? '\n  ' + partes.join('\n  ') : ''));
   }
-  const res = { entendi: ['<b>Boletos no EBM</b>', esc(`vencimento de ${resp.de} a ${resp.ate}`)], cols: ['Cliente', 'Código', 'NF', 'Parcela', 'Vencimento', 'Valor (R$)', 'Situação', 'Motivo'],
+  const res = { entendi: ['<b>Boletos no EBM</b>', esc(`vencimento de ${resp.de} a ${resp.ate}`)], cols: ['Cliente', 'Código', 'NF', 'Parcela', 'Vencimento', 'Valor (R$)', 'Situação', 'Motivo', 'Cartório'],
     num: [], data: [], rows, totais: null, resumo: '', rotuloPdf: 'PDF do resumo',
     // Na tela vai o que cabe no celular; NF, parcela e código abrem ao tocar. O Excel leva tudo.
     // rotuloPdf: esta tabela também vai para o cliente, como resumo; "Baixar PDF" se confundia com os boletos.
     oculta: [...(new Set(rows.map(x => x[1])).size === 1 ? [0] : []), 1, 2, 3, 7],
     detalhe: x => [`NF ${x[2]}`, x[3] && `Parcela ${x[3]}`, `Cód. ${x[1]}`, x[7] && `Motivo: ${x[7]}`].filter(Boolean).join(' · ') };
   return { res, links, texto: `Boletos com vencimento de ${resp.de} a ${resp.ate}:\n${linhas.join('\n')}\n` +
-    (links.length ? 'O PDF já foi gerado com todas as parcelas em dia e vencidas, e o botão para abrir apareceu para o vendedor: diga quantos boletos há nele.' : 'Nenhum PDF foi gerado.') + ' "Não emitida" = o sistema não libera a 2ª via (cartório ou banco correspondente): explique o motivo.' };
+    (links.length ? 'O PDF já foi gerado com todas as parcelas em dia e vencidas, e o botão para abrir apareceu para o vendedor: diga quantos boletos há nele.' : 'Nenhum PDF foi gerado.') + ' "Não emitida" = o sistema não libera a 2ª via (cartório ou banco correspondente): explique o motivo.' +
+    ' Cartório: a partir das 0h do dia indicado a parcela não paga segue para o cartório. Avise PRIMEIRO as que já foram e as que vão em até 3 dias, com o dia; o sistema não diz se o título foi protestado de fato, então diga "foi para o cartório", nunca "está protestado".' };
 }
 // O toque no cartão: o robô roda sem passar pela IA, então funciona até com a cota esgotada.
 document.addEventListener('click', async ev => {
@@ -5631,8 +5646,10 @@ document.addEventListener('click', async ev => {
   const conta = n => out.res.rows.filter(x => String(x[6]).startsWith(n)).length;
   const partes = [['Vencida', 'vencida(s)'], ['Em dia', 'em dia'], ['Não emitida', 'não emitida(s)'], ['Imposto', 'imposto(s)']].map(([k, r]) => conta(k) ? `${conta(k)} ${r}` : '').filter(Boolean).join(', ');
   const per = out.texto.match(/vencimento de ([\d/]+) a ([\d/]+)/) || [];
+  const nCart = n => out.res.rows.filter(x => String(x[8]).startsWith(n)).length, foi = nCart('🔴'), perto = nCart('⚠️');
+  const avisoCart = [foi ? `🔴 ${foi} já ${foi === 1 ? 'foi' : 'foram'} para o cartório` : '', perto ? `⚠️ ${perto} ${perto === 1 ? 'vai' : 'vão'} para o cartório em até 3 dias` : ''].filter(Boolean).join(' · ');
   const fim = document.createElement('div');
-  fim.innerHTML = `<div class="ag-texto"><p>Boletos com vencimento de ${esc(per[1] || '')} a ${esc(per[2] || '')}: ${esc(partes || 'nenhum')}.</p>${conta('Não emitida') ? '<p>Toque numa linha para ver os detalhes. As não emitidas não têm 2ª via.</p>' : ''}</div>` +
+  fim.innerHTML = `<div class="ag-texto"><p>Boletos com vencimento de ${esc(per[1] || '')} a ${esc(per[2] || '')}: ${esc(partes || 'nenhum')}.</p>${avisoCart ? `<p><b>${esc(avisoCart)}</b></p>` : ''}${conta('Não emitida') ? '<p>Toque numa linha para ver os detalhes. As não emitidas não têm 2ª via.</p>' : ''}</div>` +
     (out.links.length ? `<div class="acoes">${out.links.map(l => linkPdf(l.url, l.nome, l.rotulo)).join('')}</div>` : '') + agTabelaHtml(out.res, 0);
   fim.querySelector('details').open = true;
   // A tabela daqui não é das que a bolha conhece: os botões dela param aqui.
