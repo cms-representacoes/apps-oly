@@ -140,7 +140,23 @@ with sync_playwright() as p:
     checa('grade digitada é lida sem IA', 'para quando' in m.inner_text().lower(), m.inner_text()[:300])
     print('espera antes do imediato:', pg.evaluate('JSON.stringify(AG.pedidoAberto && AG.pedidoAberto.espera)'), m.locator('button.sug').all_inner_texts())
     m = toca(pg, 'Imediato')
+    # Tabela promocional (11/12): se algum produto está numa, avisa e o vendedor escolhe.
+    if m.locator('button.sug', has_text='Sim, na').count():
+        checa('promo: avisa a tabela e recomenda', 'tabela promocional' in m.inner_text() and '(Recomendada)' in m.locator('button.sug').first.inner_text(), m.inner_text()[:300])
+        m = manda(pg, 'esses produtos tem tabela promocional?')
+        checa('promo: pergunta respondida sem IA, com a lista', 'promocional' in m.inner_text() and m.locator('li', has_text='vigência').count() >= 1, m.inner_html()[:600])
+        checa('promo: a pergunta não mexe no pedido', pg.evaluate('AG.pedidoAberto.espera.campo') == 'promo')
+        m = manda(pg, 'Não, tabela normal')
+    else:
+        print('   (nenhum produto do teste em tabela promocional nos dados de hoje)')
     checa('volta o resumo com 2 itens', m.locator('[data-pedido-ok]').count() == 1 and 'COSMO' in m.inner_text(), m.inner_text()[:400])
+
+    # Trocar a tabela de um produto e depois voltar tudo para a normal, sem IA.
+    m = manda(pg, 'muda a tabela do cosmo para E9999')
+    checa('tabela: troca só o produto citado', 'E9999 (promocional)' in m.inner_text() and m.inner_text().count('E9999 (promocional)') == 1, m.inner_text()[:500])
+    checa('tabela: avisa que não está nas listas', 'não aparece na E9999' in m.inner_text(), m.inner_text()[:300])
+    m = manda(pg, 'coloca tudo na tabela normal')
+    checa('tabela: tudo de volta na normal', 'E9999' not in m.inner_text() and m.locator('[data-pedido-ok]').count() == 1, m.inner_text()[:500])
 
     # Confirmar: planilha + um PDF por cliente da carteira.
     m.locator('[data-pedido-ok]').click()

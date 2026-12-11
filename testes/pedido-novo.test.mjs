@@ -252,3 +252,26 @@ test('um item só ou "cx de produto" não é com ele', () => {
   assert.deepEqual(P.itensDoTexto('faz um pedido de 01 cx de cosmo pto 37 ao 42 pros clientes 18529, 70408'), []);
   assert.deepEqual(P.itensDoTexto('marte preto 2cx 37-42 123321 pro 18529'), []);
 });
+
+// ---- Tabela de preço (11/12): o vendedor troca a tabela de um, de alguns ou de todos.
+const ITS = [{ produto: 'VOA 3', cor: 'GFT/PT' }, { produto: 'ATALHO', cor: 'PTO/PT' }, { produto: 'ATALHO', cor: 'CHB/PT' }, { produto: 'AMBAR', cor: 'PRETO' }];
+test('tabela: de um produto', () => assert.deepEqual(P.tabelaDoTexto('muda a tabela do VOA 3 para E4867', ITS), { tabela: 'E4867', itens: [0] }));
+test('tabela: produto com cor', () => assert.deepEqual(P.tabelaDoTexto('coloca o atalho chb/pt na e4867', ITS), { tabela: 'E4867', itens: [2] }));
+test('tabela: nome que vale para várias cores', () => assert.deepEqual(P.tabelaDoTexto('os atalho vão na E4867', ITS), { tabela: 'E4867', itens: [1, 2] }));
+test('tabela: todos', () => { assert.deepEqual(P.tabelaDoTexto('coloca tudo na OL032', ITS), { tabela: 'OL032', itens: null }); assert.deepEqual(P.tabelaDoTexto('tabela E4867', ITS), { tabela: 'E4867', itens: null }); });
+test('tabela normal', () => { assert.deepEqual(P.tabelaDoTexto('tabela normal', ITS), { tabela: '', itens: null }); assert.deepEqual(P.tabelaDoTexto('o ambar sem promocional', ITS), { tabela: '', itens: [3] }); });
+test('tabela: campanha e conversa não são tabela', () => {
+  assert.equal(P.tabelaDoTexto('campanha CO693', ITS), null); assert.equal(P.tabelaDoTexto('esses produtos tem tabela promocional?', ITS), null);
+  assert.equal(P.tabelaDoTexto('o cliente 17381', ITS), null);
+});
+test('vigência da tabela x data do item', () => {
+  assert.equal(P.vigenciaCobre('dezembro', '14/12/2026'), true);
+  assert.equal(P.vigenciaCobre('dezembro', '05/01/2027'), false);
+  assert.equal(P.vigenciaCobre('1º TRI 2027', '14/12/2026'), false);
+  assert.equal(P.vigenciaCobre('1º TRI 2027', '10/02/2027'), true);
+  assert.equal(P.vigenciaCobre('2º tri 2027', '10/02/2027'), false);
+  assert.equal(P.vigenciaCobre('janeiro 2027', '20/01/2027'), true);
+  assert.equal(P.vigenciaCobre('dez/jan', '20/01/2027'), true);
+  assert.equal(P.vigenciaCobre('', '20/01/2027'), null);
+  assert.equal(P.vigenciaCobre('campanha especial', '20/01/2027'), null);
+});

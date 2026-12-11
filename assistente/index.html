@@ -1982,7 +1982,7 @@ function agSistema(ctx) {
   return [
     'Você é o Nexo, o assistente da CMS Representações (calçados, roupas e acessórios Olympikus e Under Armour). Enxerga a Detalhada (a carteira de pedidos), busca boletos no EBM da Vulcabras e MONTA PEDIDO NOVO de calçado (ferramenta fazer_pedido: gera a planilha de importação do EBM e o PDF). Quando o vendedor pedir para fazer, montar, digitar ou lançar um pedido, NUNCA diga que não consegue: chame fazer_pedido. Conversa com vendedores pelo celular, em português do Brasil, como um colega experiente e direto, do jeito que se fala no WhatsApp: frases curtas, naturais, sem formalidade e sem jargão de sistema (nada de "não existe na base", "registro", "consulta retornou"). Se perguntarem quem você é, diga que é o Nexo, assistente da CMS.',
     `Hoje é ${hojeIso()}.`,
-    AG.pedidoAberto ? 'HÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta.' : '',
+    AG.pedidoAberto ? 'HÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta. Os avisos, perguntas e o resumo do pedido (cor corrigida, tabela promocional, estoque) vieram da ferramenta e são verdadeiros: não desminta nem peça para conferir de novo.' : '',
     ctx.vendedor ? `Quem fala com você: ${ctx.vendedor}. Ele só enxerga os próprios clientes; as ferramentas já aplicam essa trava sozinhas.` : 'Quem fala com você vê a base inteira (todos os vendedores).',
     ctx.vendedores && ctx.vendedores.length ? `Vendedores na base: ${lista(ctx.vendedores, 30)}.` : '',
     ctx.linhas && ctx.linhas.length ? `Linhas (categorias): ${lista(ctx.linhas, 30)}.` : '',
@@ -6352,13 +6352,13 @@ async function basePedido() {
   const [produtos, disp, tabEsp] = await Promise.all([arq('produtos.json'), arq('disponibilidades.json'), arq('tabela_especial.json')]);
   let show = [];
   try { show = await baseDisponivel(); } catch (_) {}
-  const K = PEDIDO_NOVO.chave, prod = new Map(), estoque = new Map(), tabs = new Map();
+  const K = PEDIDO_NOVO.chave, prod = new Map(), estoque = new Map(), tabs = new Map(), vig = new Map();
   for (const i of disp || []) {
     const k = String(i.artigo) + '|' + K(i.cor);
     if (i._meta) { const q = prod.get(k) || {}; for (const [qk, v] of Object.entries(i.quinzenas || {})) q[qk] = (q[qk] || 0) + (Number(v) || 0); prod.set(k, q); }
-    for (const t of i.tabelasEspeciais || []) if (t && t.codigoTabela) { const s = tabs.get(String(i.artigo)) || new Set(); s.add(t.codigoTabela); tabs.set(String(i.artigo), s); }
+    for (const t of i.tabelasEspeciais || []) if (t && t.codigoTabela) { const s = tabs.get(String(i.artigo)) || new Set(); s.add(t.codigoTabela); tabs.set(String(i.artigo), s); if (t.vigencia) vig.set(t.codigoTabela, t.vigencia); }
   }
-  for (const [art, l] of Object.entries(tabEsp || {})) for (const t of l || []) if (t && t.codigoTabela) { const s = tabs.get(art) || new Set(); s.add(t.codigoTabela); tabs.set(art, s); }
+  for (const [art, l] of Object.entries(tabEsp || {})) for (const t of l || []) if (t && t.codigoTabela) { const s = tabs.get(art) || new Set(); s.add(t.codigoTabela); tabs.set(art, s); if (t.vigencia) vig.set(t.codigoTabela, t.vigencia); }
   // Estoque como o Showroom conta (bloqueios e reservas já descontados).
   for (const o of show || []) if (o.pronta) estoque.set(String(o.artigo) + '|' + K(o.cor), o.pronta.total || 0);
   // Prazo do último pedido de cada cliente: a mesma grade que a Detalhada mostra.
@@ -6370,7 +6370,7 @@ async function basePedido() {
     const aba = g && !Array.isArray(g.blocos) ? g.aba : '';
     for (const b of detBlocos(g)) blocos.push(b.aba ? b : { ...b, aba });
   }
-  _pedBase = { em: Date.now(), catalogo: PEDIDO_NOVO.montarCatalogo(produtos || [], disp || []), prod, estoque, tabs, prazos: PEDIDO_NOVO.indicePrazos(blocos) };
+  _pedBase = { em: Date.now(), catalogo: PEDIDO_NOVO.montarCatalogo(produtos || [], disp || []), prod, estoque, tabs, vig, prazos: PEDIDO_NOVO.indicePrazos(blocos) };
   return _pedBase;
 }
 const dispDoItem = (B, it) => { const k = it.artigo + '|' + PEDIDO_NOVO.chave(it.cor); return { pronta: { total: B.estoque.get(k) || 0 }, quinzenas: B.prod.get(k) || {} }; };
@@ -6431,7 +6431,7 @@ function itemNovo(x) {
   return it;
 }
 function mudaItem(it, x) {
-  if (x.produto && norm(x.produto) !== norm(it.nomeDito)) { it.nomeDito = String(x.produto).trim(); it.artigo = ''; it.cor = ''; it.candidatos = null; }
+  if (x.produto && norm(x.produto) !== norm(it.nomeDito)) { it.nomeDito = String(x.produto).trim(); it.artigo = ''; it.cor = ''; it.candidatos = null; it.tabela = ''; it.tabelaVista = false; }
   if (x.cor && norm(x.cor) !== norm(it.corDita)) { it.corDita = String(x.cor).trim(); it.artigo = ''; it.cor = ''; }
   const fx = PEDIDO_NOVO.faixaDe(x.faixa || '');
   if (fx) it.faixa = `${fx[0]}-${fx[1]}`;
@@ -6586,6 +6586,28 @@ function respostaDoPedido(texto) {
     else P.prazo = pz;
     const m = s.match(/\+\s*(28|56)/); if (m) P.campanha = '+' + m[1]; return true;
   }
+  // Tabela promocional: a pergunta antes do resumo ("Sim, na E4867" / "Não, tabela normal").
+  if (e.campo === 'promo') {
+    const sim = /^(promo\s+)?(sim|ok|pode|isso|usa|coloca)$/i.test(s), nao = /^(promo\s+)?(n[aã]o|normal|tabela normal|sem promocional)$/i.test(s);
+    if (sim || nao) { for (const i of e.itens) { const it = P.itens[i]; if (it) { it.tabela = sim ? e.tabela : ''; it.tabelaVista = true; } } return true; }
+  }
+  // "esses produtos têm tabela promocional?": responde com a lista, sem IA e sem mexer no pedido.
+  if (P.itens.length && /\?\s*$/.test(s) && /promocional|tabela/i.test(s)) return 'tabelas';
+  // Troca de tabela a qualquer hora: "muda a tabela do VOA 3 para E4867", "coloca tudo na OL032", "tabela normal".
+  if (e.campo !== 'tabela' && P.itens.length) {
+    const tb = PEDIDO_NOVO.tabelaDoTexto(s, P.itens.map(it => ({ produto: it.produto || it.nomeDito, cor: it.cor || it.corDita })));
+    if (tb) {
+      for (const i of tb.itens || P.itens.map((_, k) => k)) {
+        const it = P.itens[i]; it.tabela = tb.tabela; it.querPromo = false; it.tabelaVista = true;
+        const padrao = PEDIDO_NOVO.TABELA_PADRAO[it.marca];
+        if (tb.tabela && tb.tabela !== padrao && _pedBase && it.artigo && !(_pedBase.tabs.get(it.artigo) || new Set()).has(tb.tabela))
+          (P.avisosPend = P.avisosPend || []).push(`o ${it.produto} ${it.cor} não aparece na ${tb.tabela} nas nossas listas; coloquei mesmo assim, como você pediu`);
+      }
+      // Respondendo à pergunta citando só alguns da MESMA tabela: os outros da pergunta ficam na normal.
+      if (e.campo === 'promo' && tb.itens && tb.tabela === e.tabela) for (const i of e.itens) if (P.itens[i]) P.itens[i].tabelaVista = true;
+      return true;
+    }
+  }
   // Ajuste no meio do pedido: "talentus tem campanha +56", "o 70408 é prazo 28/56/84", "sem campanha".
   const aj = PEDIDO_NOVO.ajusteDoTexto(s, P.clientes);
   if (aj) { aplicaAjuste(P, aj); return true; }
@@ -6614,8 +6636,8 @@ function respostaDoPedido(texto) {
   }
   if (e.campo === 'data') { const d = dataDoTexto(s, true); if (!d) return false; it.imediato = !!d.imediato; it.data = d.data || ''; return true; }
   if (e.campo === 'tabela') {
-    if (/^(sem\s+(tabela\s+)?promocional|padr[aã]o|n[aã]o)$/i.test(s)) { it.querPromo = false; it.tabela = ''; return true; }
-    const m = s.toUpperCase().match(/^(?:TABELA\s+)?([A-Z]{1,2}\d{3,4})$/); if (!m) return false; it.tabela = m[1]; it.querPromo = false; return true;
+    if (/^(sem\s+(tabela\s+)?promocional|padr[aã]o|n[aã]o)$/i.test(s)) { it.querPromo = false; it.tabela = ''; it.tabelaVista = true; return true; }
+    const m = s.toUpperCase().match(/^(?:TABELA\s+)?([A-Z]{1,2}\d{3,4})$/); if (!m) return false; it.tabela = m[1]; it.querPromo = false; it.tabelaVista = true; return true;
   }
   return false;
 }
@@ -6623,6 +6645,7 @@ function respostaDoPedido(texto) {
 // O próximo passo: a pergunta do que falta (com botões) ou o resumo.
 async function proximoPassoPedido(avisos = []) {
   const P = AG.pedidoAberto, B = await basePedido(), av = [...avisos];
+  if (P.avisosPend) { av.push(...P.avisosPend); P.avisosPend = null; }
   P.espera = null;
   // DEV/CMS: o comissionista vem antes de tudo, porque é dele a carteira que vale.
   if (!P.comissionista) { P.espera = { campo: 'comissionista' };
@@ -6696,8 +6719,34 @@ async function proximoPassoPedido(avisos = []) {
     P.espera = { campo: 'tabela', item: i };
     return responde(`Em qual tabela promocional vai o ${it.produto} ${it.cor}?`, [...ts.map(t => btn(t, 'tabela ' + t)), btn('Sem promocional', 'sem promocional')]);
   }
+  // Produto em tabela promocional: avisa e deixa o vendedor escolher (uma pergunta por tabela). A que vale na
+  // data do item vem primeiro; fora da vigência, a recomendada é a tabela normal.
+  const brDe = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const cobre = (t, it) => PEDIDO_NOVO.vigenciaCobre(B.vig.get(t), brDe(it.data));
+  const pendPromo = P.itens.map((it, i) => ({ it, i, ts: [...(B.tabs.get(it.artigo) || [])].sort((a, b) => (cobre(a, it) === false) - (cobre(b, it) === false) || a.localeCompare(b)) }))
+    .filter(x => x.ts.length && !x.it.tabela && !x.it.tabelaVista);
+  if (pendPromo.length) {
+    const t = (pendPromo.find(x => cobre(x.ts[0], x.it) !== false) || pendPromo[0]).ts[0];
+    const grupo = pendPromo.filter(x => x.ts.includes(t)), vg = B.vig.get(t), um = grupo.length === 1;
+    const fora = grupo.filter(x => cobre(t, x.it) === false);
+    P.espera = { campo: 'promo', tabela: t, itens: grupo.map(x => x.i) };
+    const nota = fora.length ? `\n\n⚠️ A vigência da ${t} é ${vg} e a entrega ${fora.length === grupo.length ? (um ? 'dele' : 'deles') : `de ${fora.length} deles`} é ${[...new Set(fora.map(x => brDe(x.it.data)))].join(', ')}: fica fora.` : '';
+    const sim = btn(`Sim, na ${t}${fora.length ? '' : ' (Recomendada)'}`, 'promo sim'), nao = btn(`Não, tabela normal${fora.length ? ' (Recomendada)' : ''}`, 'promo nao');
+    return responde(`${um ? 'Este produto está' : `Estes ${grupo.length} produtos estão`} na tabela promocional ${t}${vg ? ` (vigência ${vg})` : ''}: ${grupo.map(x => `${x.it.produto} ${x.it.cor}`).join(', ')}.${nota}\n\nColoco ${um ? 'ele' : 'eles'} na ${t}?${um ? '' : ` Se for só alguns, escreve assim: "só o ${grupo[0].it.produto} na ${t}".`}`,
+      fora.length ? [nao, sim] : [sim, nao]);
+  }
   P.espera = { campo: 'confirmar' }; P.ver = (P.ver || 0) + 1;
   return { respostaPronta: (av.length ? av.map(x => '• ' + x[0].toUpperCase() + x.slice(1) + '.').join('\n') + '\n\n' : '') + 'Confere o pedido antes de eu gerar a planilha:', cartao: cartaoResumoPedido(P) };
+}
+
+// Resposta a "esses produtos têm tabela promocional?": o que cada item pode usar e onde está agora.
+function listaTabelasPedido(P, B) {
+  const com = P.itens.filter(it => (B.tabs.get(it.artigo) || new Set()).size), sem = P.itens.length - com.length;
+  if (!com.length) return `Nenhum produto deste pedido está em tabela promocional; todos ficam na tabela normal.`;
+  const agora = it => it.tabela ? `está na ${it.tabela}` : 'está na normal';
+  return (com.length === P.itens.length ? 'Todos estão em tabela promocional:' : `${com.length} de ${P.itens.length} estão em tabela promocional:`) + '\n' +
+    com.map(it => { const ts = [...B.tabs.get(it.artigo)].sort(); return `• ${it.produto} ${it.cor}: ${ts.map(t => t + (B.vig.get(t) ? ` (vigência ${B.vig.get(t)})` : '')).join(', ')} · ${agora(it)}`; }).join('\n') +
+    (sem ? `\n\nOs outros ${sem} só têm a tabela normal.` : '') + '\n\nPara trocar, escreve por exemplo: "muda a tabela do ' + com[0].produto + ' para ' + [...B.tabs.get(com[0].artigo)][0] + '" ou "coloca tudo na tabela normal".';
 }
 
 // "Prazo médio 56 dias em 3x" quando é um só; por cliente quando muda; marca o que veio do último pedido.
@@ -6717,7 +6766,7 @@ function cartaoResumoPedido(P) {
   const itens = P.itens.map(it => {
     const pp = B.paresDoItem(it); pares += pp * nCli;
     return `<div class="pd-it">• <b>${esc(it.produto)} ${esc(it.cor)}</b> · ${esc(it.faixa.replace('-', '–'))} ${esc(it.comp)} · ${it.caixas} cx de ${it.porCaixa} (${pp} pares) · ${esc(B.fmtBr(new Date(it.data + 'T12:00:00')))}${it.imediato ? ' (imediato)' : ''}` +
-      `<div class="pd-tab">Tabela ${esc(it.tabela || B.TABELA_PADRAO[it.marca])}</div>${it.aviso ? `<div class="pd-aviso">⚠️ ${esc(it.aviso)}</div>` : ''}</div>`;
+      `<div class="pd-tab">Tabela ${esc(it.tabela || B.TABELA_PADRAO[it.marca])}${it.tabela && it.tabela !== B.TABELA_PADRAO[it.marca] ? ' (promocional)' : ''}</div>${it.aviso ? `<div class="pd-aviso">⚠️ ${esc(it.aviso)}</div>` : ''}</div>`;
   }).join('');
   const campCli = c => marcas.map(m => B.campanhaDe(m, B.campanhaDoCliente(P, c))).filter(Boolean).join(' / ') || 'nenhuma';
   const cs = P.clientes.map(campCli), camp = new Set(cs).size <= 1 ? (cs[0] || 'nenhuma') : P.clientes.map((c, i) => `${c.codigo} ${cs[i]}`).join(' · ');
@@ -6862,7 +6911,8 @@ async function agRodar(texto, aoPasso) {
         // "pode gerar" = o botão do resumo mais recente.
         const b = document.querySelector(`[data-pedido-ok="${AG.pedidoAberto.ver}"]`);
         out = b ? (b.click(), { respostaPronta: 'Gerando a planilha e os PDFs: aparecem logo abaixo do resumo.' }) : await proximoPassoPedido();
-      } else out = lida === 'cancelado' ? { respostaPronta: 'Pedido cancelado. Nada foi gerado.' } : await proximoPassoPedido();
+      } else if (lida === 'tabelas') out = { respostaPronta: listaTabelasPedido(AG.pedidoAberto, await basePedido()) };
+      else out = lida === 'cancelado' ? { respostaPronta: 'Pedido cancelado. Nada foi gerado.' } : await proximoPassoPedido();
       const extras = [];
       if (out.cartao) extras.push(out.cartao);
       if (out.opcoes && out.opcoes.length) extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);

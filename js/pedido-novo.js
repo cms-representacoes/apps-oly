@@ -87,6 +87,39 @@
     return { faixa, comp, caixas, imediato, data, prazo, campanha: cm ? '+' + cm[1] : '', produto: pm ? pm[1].trim() : '' };
   }
 
+  // Vigência como vem da tabela especial ("dezembro", "1º TRI 2027", "janeiro 2027", "dez/jan") cobre a data do
+  // item (dd/mm/aaaa)? true | false | null (não deu para ler: quem decide é o vendedor).
+  function vigenciaCobre(vig, dataBr) {
+    const v = semAcento(String(vig || '')).toLowerCase(), d = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!v.trim() || !d) return null;
+    const mes = Number(d[2]), ano = Number(d[3]), anoV = (v.match(/\b(20\d{2})\b/) || [])[1];
+    if (anoV && Number(anoV) !== ano) return false;
+    const tri = v.match(/\b([1-4])\s*[ºo°]?\s*tri/);
+    if (tri) return Math.ceil(mes / 3) === Number(tri[1]);
+    const meses = MESES_LONGOS.map((m, i) => (new RegExp('\\b(' + m + '|' + MESES_CURTOS[i] + ')\\b').test(v) ? i + 1 : 0)).filter(Boolean);
+    return meses.length ? meses.includes(mes) : null;
+  }
+
+  // "muda a tabela do VOA 3 para E4867", "coloca tudo na OL032", "o ambar sem promocional", "tabela normal"
+  // → { tabela: 'E4867' | '' (normal), itens: [índices] | null (todos) }. Pergunta ("…tem promocional?") não é ordem.
+  function tabelaDoTexto(txt, itens) {
+    const s = semAcento(String(txt || '')).trim();
+    if (!s || /\?\s*$/.test(s)) return null;
+    let tabela = null;
+    const m = s.match(/\b(?!CO\d)([A-Z]{1,2}\d{3,4})\b/i);
+    if (m && /\b(tabela|muda|troca|coloca|poe|bota|passa|usa|vai|vao|na|no|para|pra)\b/i.test(s)) tabela = m[1].toUpperCase();
+    else if (/\btabela\s+(normal|padrao|tradicional|cheia)\b|\bsem\s+(tabela\s+)?promocional\b|\btira\w*\s+(da|a)\s+(tabela\s+)?promocional\b/i.test(s)) tabela = '';
+    if (tabela == null) return null;
+    const T = ' ' + s.toUpperCase().replace(m ? new RegExp('\\b' + m[1] + '\\b', 'i') : /^$/, ' ').replace(/[^A-Z0-9/]+/g, ' ') + ' ';
+    if (/\b(TUDO|TODOS|TODAS)\b/.test(T)) return { tabela, itens: null };
+    const toks = new Set(T.trim().split(' ').map(chave));
+    const nome = i => ' ' + semAcento(i.produto).toUpperCase().replace(/[^A-Z0-9/]+/g, ' ').trim() + ' ';
+    const ditos = (itens || []).map((it, i) => T.includes(nome(it)) ? i : -1).filter(i => i >= 0);
+    if (!ditos.length) return { tabela, itens: null };
+    const comCor = ditos.filter(i => itens[i].cor && toks.has(chave(itens[i].cor)));
+    return { tabela, itens: comCor.length ? comCor : ditos };
+  }
+
   // Vários produtos escritos em fila ("VOA 3 GFT/PT 1CX DE 12 PARES 37-42 GRADE 123321 SOMA 2 …"): cada item é
   // nome (com a cor) + caixas + faixa + composição. Para quando a IA devolve só o texto. Com menos de dois itens,
   // ou no formato "1 cx de cosmo", devolve [] e fica com o caminho de sempre.
@@ -460,6 +493,6 @@
     return { aoa, numeros };
   }
 
-  raiz.PEDIDO_NOVO = { lerDoTexto, completarItens, itensDoTexto, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
+  raiz.PEDIDO_NOVO = { lerDoTexto, completarItens, itensDoTexto, tabelaDoTexto, vigenciaCobre, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.PEDIDO_NOVO;
 })(typeof window !== 'undefined' ? window : globalThis);
