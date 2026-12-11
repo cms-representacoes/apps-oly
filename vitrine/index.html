@@ -3933,6 +3933,8 @@ const esc  = v => String(v==null?'':v).replace(/[&<>"']/g, c =>
 // Cor no nome do arquivo de imagem: / e - viram _
 const corArquivo = c => norm(c).replace(/[\/\-]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
 const chave = (artigo, cor) => norm(artigo) + '|' + corArquivo(cor);
+// Cor na tela como o EBM escreve (PTO/PT): a planilha da fábrica troca a barra por "_". Chave e foto seguem com "_".
+const corVer = c => String(c == null ? '' : c).replace(/_/g, '/');
 const arquivoFoto = o => (o.imagem || (o.artigo + '_' + corArquivo(o.cor))) + '.jpg';
 const foto = o => IMG + arquivoFoto(o);
 // As fotos do catálogo têm até 3000 px e meio MB cada — numa lista de 500
@@ -4292,11 +4294,11 @@ function pintarVistos(){
        <button type="button" class="vt-limpar" onclick="limparVistos()">Limpar</button></div>
      <div class="vt-fila">` +
     itens.map(o => `<button type="button" class="vt-item" onclick="abrirVisto('${esc(o.k)}')"
-        title="${esc(o.nome || o.artigo)} · ${esc(o.cor)}">
+        title="${esc(o.nome || o.artigo)} · ${esc(corVer(o.cor))}">
         <span class="vt-foto"><img src="${esc(fotoMini(o))}" data-cheia="${esc(foto(o))}" alt=""
           loading="lazy" decoding="async" onerror="semMiniatura(this)"></span>
         <span class="vt-nome">${esc(o.nome || o.artigo)}</span>
-        <span class="vt-cor">${esc(o.cor)}</span>
+        <span class="vt-cor">${esc(corVer(o.cor))}</span>
       </button>`).join('') + `</div>`;
 }
 function abrirVisto(k){
@@ -6174,7 +6176,7 @@ function abrirFicha(i){
   const f = o && fichaDe(o);
   if(!f) return;
   $('fichaTit').textContent = o.nome || o.artigo;
-  $('fichaSub').textContent = `${o.artigo} · ${o.cor}` + (o.pdv ? ` · ${brl(o.pdv)}` : '');
+  $('fichaSub').textContent = `${o.artigo} · ${corVer(o.cor)}` + (o.pdv ? ` · ${brl(o.pdv)}` : '');
   const html = blocoFicha(o, true, true);
   $('fichaCorpo').innerHTML = html;
   $('fichaBg').hidden = false;
@@ -6202,7 +6204,7 @@ function cardHtml(o, i){
     `<div class="campanha">${esc(c.codigoTabela||'')}` +
     `${c.mkp ? ' · MKP <b>' + esc(c.mkp) + '</b>' : ''}` +
     `${c.custo ? ' · custo <b>' + brl(c.custo) + '</b>' : ''}</div>`).join('');
-  const quem = esc(o.nome || o.artigo) + ' ' + esc(o.cor);
+  const quem = esc(o.nome || o.artigo) + ' ' + esc(corVer(o.cor));
   const premio = premioDoProduto(o);
   return `<article class="card">
     <div class="foto">
@@ -6232,7 +6234,7 @@ function cardHtml(o, i){
     <div class="corpo">
       <span>
         <span class="nome">${esc(o.nome || o.artigo)}</span>
-        <span class="cod">${esc(o.artigo)} · ${esc(o.cor)}${(() => {
+        <span class="cod">${esc(o.artigo)} · ${esc(corVer(o.cor))}${(() => {
           const f = fabricaDe(o);
           return f ? `<span class="chip-fabrica" title="Fábrica que produz este artigo">${esc(f)}</span>` : '';
         })()}</span>
@@ -7115,7 +7117,7 @@ function pedidoHtml(p){
           loading="lazy" decoding="async" onerror="semMiniatura(this)"></span>
         <span class="txt">
           <span class="nm">${esc(i.nome || i.artigo)}</span>
-          <span class="sb">${esc(i.artigo)} · ${esc(i.cor)} · ${nf(i.total)} un${
+          <span class="sb">${esc(i.artigo)} · ${esc(corVer(i.cor))} · ${nf(i.total)} un${
             i.caixas > 1 ? ` · ${nf(i.caixas)} caixas` : ''}${
             i.dataDesejada ? ' · fat. ' + dataBR(i.dataDesejada) : ''}</span>
           <span class="ped-selo ${i.origem === 'repasse' ? 'rep' : i.origem === 'producao' ? 'pro' : 'est'}">${
@@ -8945,7 +8947,7 @@ async function gerarCatalogoPdf(){
       doc.text(doc.splitTextToSize(String(o.nome || o.artigo), tw).slice(0,1), tx, ty);
       ty += 13;
       cor(C.fraco); doc.setFont('helvetica','normal'); doc.setFontSize(8);
-      const linhaCod = `${o.artigo}  ·  ${o.cor}`;
+      const linhaCod = `${o.artigo}  ·  ${corVer(o.cor)}`;
       doc.text(linhaCod, tx, ty);
       // A fábrica do bolsão, em pílula: é o que o lojista pergunta e no papel
       // não dá para clicar em nada (ver carregarFabricas).
@@ -10263,7 +10265,7 @@ function editarGrade(k){
   if(!it) return;
   poeFoto($('mgImg'), it);
   $('mgTit').textContent = it.nome || it.artigo;
-  $('mgSub').textContent = `${it.artigo} · ${it.cor}` + (it.pdv ? ` · ${brl(it.pdv)}` : '');
+  $('mgSub').textContent = `${it.artigo} · ${corVer(it.cor)}` + (it.pdv ? ` · ${brl(it.pdv)}` : '');
   montarGradeDe(it);
   for(const i of $('mgTam').querySelectorAll('input')){
     const q = Number(it.gradePedido[i.dataset.t] || 0);
@@ -10416,7 +10418,7 @@ function itemHtml(it){
       <span class="mini"><img src="${esc(fotoMini(it))}" data-cheia="${esc(foto(it))}" alt=""
         loading="lazy" decoding="async" onerror="semMiniatura(this)"></span>
       <span class="txt"><span class="nm-linha"><span class="nm">${esc(it.nome || it.artigo)}</span>
-        <span class="sb sb-art">${esc(it.artigo)} · ${esc(it.cor)}</span></span>
+        <span class="sb sb-art">${esc(it.artigo)} · ${esc(corVer(it.cor))}</span></span>
         <span class="sb">` +
         (it.origem === 'repasse' ? `Nº ${esc(it.num)}${it.gci ? ' · GCI ' + esc(it.gci) : ''}` : '') +
         (it.origem === 'producao' ? `</span><span class="selo-pro">${svgIcone('c-plano', 10)}
@@ -10746,7 +10748,7 @@ function pintarItensRepasse(){
       <span class="mini"><img src="${esc(fotoMini(it))}" data-cheia="${esc(foto(it))}" alt=""
         loading="lazy" onerror="semMiniatura(this)"></span>
       <span class="tx"><b>${esc(it.nome || it.artigo)}</b>
-        <small>${esc(it.artigo)} · ${esc(it.cor)} · Nº ${esc(it.num)} · fatura ${esc(it.prevFaturamento || '—')}</small></span>
+        <small>${esc(it.artigo)} · ${esc(corVer(it.cor))} · Nº ${esc(it.num)} · fatura ${esc(it.prevFaturamento || '—')}</small></span>
       <span class="q">${n ? `<b>${nf(n)} cx</b>${nf(totalUnidades(it))} pares`
                          : '<b>—</b>fica fora'}</span></li>`;
   }).join('') + `<li class="rp-total" style="border:0;background:none;padding:6px 4px 0">
@@ -11063,7 +11065,7 @@ async function enviarRepasse(op = {}){
       return a + (c ? c.cabe : Number(it.amount));
     }, 0);
     const lista = conflitos.map(({ it, cabe, porCota }) =>
-      `<li><b>${esc(it.nome || it.artigo)}</b> ${esc(it.cor)} · Nº ${esc(it.num)} — ` +
+      `<li><b>${esc(it.nome || it.artigo)}</b> ${esc(corVer(it.cor))} · Nº ${esc(it.num)} — ` +
       (cabe ? `pediu ${nf(it.amount)}, cabem <b>${nf(cabe)}</b>` : '<b>esgotou</b>') +
       (porCota ? ' (cota do vendedor)' : '') + '</li>').join('');
     const ajustar = () => {
@@ -11099,7 +11101,7 @@ async function enviarRepasse(op = {}){
     liberado(btn);
     const nomeDele = (PREPOSTOS_REP.find(([c]) => c === preposto) || [preposto, ''])[1] || preposto;
     const lista = furos.map(({ it, cabe }) =>
-      `<li><b>${esc(it.nome || it.artigo)}</b> ${esc(it.cor)} · Nº ${esc(it.num)} — ` +
+      `<li><b>${esc(it.nome || it.artigo)}</b> ${esc(corVer(it.cor))} · Nº ${esc(it.num)} — ` +
       (cabe ? `a cota cobre ${nf(cabe)}` : 'a cota já está esgotada') +
       `, o pedido leva <b>${nf(it.amount)}</b></li>`).join('');
     mostrarDialogo({
@@ -11144,7 +11146,7 @@ async function enviarRepasse(op = {}){
         const meses = porProduto.get(k);
         if(!meses) continue;
         const mesDele = mesAnoDaData(it.prevFaturamento);
-        const linha = `<li><b>${esc(it.produto || it.codigo)}</b> ${esc(it.cor)} · ` +
+        const linha = `<li><b>${esc(it.produto || it.codigo)}</b> ${esc(corVer(it.cor))} · ` +
           `${esc(mesPorExtenso(mesDele) || dataCurta(it.prevFaturamento))} — pedido ` +
           `${esc(p.id)} (${esc(p.status || 'Pendente')})</li>`;
         if(mesDele && meses.has(mesDele)) iguais.push(linha); else outros.push(linha);
@@ -11454,7 +11456,7 @@ function abrirZoom(i){
   ZC.i = ZC.cores.indexOf(o);
   $('zoom').classList.toggle('uma-cor', ZC.cores.length < 2);
   $('zcMinis').innerHTML = ZC.cores.map((c, n) =>
-    `<button class="zc-mini" data-zc-i="${n}" title="${esc(c.cor)}" aria-label="Ver cor ${esc(c.cor)}">` +
+    `<button class="zc-mini" data-zc-i="${n}" title="${esc(corVer(c.cor))}" aria-label="Ver cor ${esc(corVer(c.cor))}">` +
     `<img src="${esc(fotoMini(c))}" data-cheia="${esc(foto(c))}" alt="" loading="lazy"
        decoding="async" onerror="semMiniatura(this)"></button>`).join('');
   pintarZoom();
