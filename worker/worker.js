@@ -1626,6 +1626,13 @@ export default {
           const { content, sha } = await getFile(GITHUB_DESM);
           const desm = { ...(content || {}) };
           let novas = 0;
+          /* O que foi PULADO por estar fora da fila volta na resposta
+             (11/12/2026). Pular continua certo — quem tirou da fila tem
+             a última palavra —, mas o robô ACABOU DE DIGITAR essa linha
+             no EBM: a digitação existe lá e a CMS segue achando que o
+             cliente está fora da fila. Calado, isso não aparecia para
+             ninguém; agora o robô grita no Registro da rodada. */
+          const foraDaFila = [];
           for (const [lote, chave] of linhas) {
             const k = "lote:" + String(lote);
             const atual = { ...(desm[k] || {}) };
@@ -1638,7 +1645,10 @@ export default {
                e manda marcar — e a marca de "fora da fila" sumiria sem aviso,
                dando o serviço por feito. Quem decide é quem parou, não a
                planilha velha. */
-            if (ja.startsWith("fora da fila")) continue;
+            if (ja.startsWith("fora da fila")) {
+              foraDaFila.push([String(lote), String(chave)]);
+              continue;
+            }
             atual[chave] = "Desmembrado";
             desm[k] = atual;
             novas++;
@@ -1660,7 +1670,8 @@ export default {
           const quantosLotes = Object.keys(desm)
             .filter((k) => k.startsWith("lote:")).length;
           return new Response(
-            JSON.stringify({ success: true, novas, lotes: quantosLotes }),
+            JSON.stringify({ success: true, novas, lotes: quantosLotes,
+                             foraDaFila }),
             { status: 200, headers: corsHeaders });
         }
 
