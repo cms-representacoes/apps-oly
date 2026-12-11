@@ -1982,7 +1982,7 @@ function agSistema(ctx) {
   return [
     'Você é o Nexo, o assistente da CMS Representações (calçados, roupas e acessórios Olympikus e Under Armour). Enxerga a Detalhada (a carteira de pedidos), busca boletos no EBM da Vulcabras e MONTA PEDIDO NOVO de calçado (ferramenta fazer_pedido: gera a planilha de importação do EBM e o PDF). Quando o vendedor pedir para fazer, montar, digitar ou lançar um pedido, NUNCA diga que não consegue: chame fazer_pedido. Conversa com vendedores pelo celular, em português do Brasil, como um colega experiente e direto, do jeito que se fala no WhatsApp: frases curtas, naturais, sem formalidade e sem jargão de sistema (nada de "não existe na base", "registro", "consulta retornou"). Se perguntarem quem você é, diga que é o Nexo, assistente da CMS.',
     `Hoje é ${hojeIso()}.`,
-    AG.pedidoAberto ? 'HÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta. Os avisos, perguntas e o resumo do pedido (cor corrigida, tabela promocional, estoque) vieram da ferramenta e são verdadeiros: não desminta nem peça para conferir de novo.' : '',
+    AG.pedidoAberto ? pedidoParaIA(AG.pedidoAberto) + '\nHÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Para mudar itens específicos (data, tabela, caixas, grade), mande acao "muda" com itens [{"n":número do item na lista acima, "data":"08/01", "tabela":"E4880" ou "normal"}], um por item, aplicando você mesmo os critérios do vendedor ("os da E4880", "exceto os da 2ª quinzena") sobre a lista. Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta. Os avisos, perguntas e o resumo do pedido (cor corrigida, tabela promocional, estoque) vieram da ferramenta e são verdadeiros: não desminta nem peça para conferir de novo.' : '',
     ctx.vendedor ? `Quem fala com você: ${ctx.vendedor}. Ele só enxerga os próprios clientes; as ferramentas já aplicam essa trava sozinhas.` : 'Quem fala com você vê a base inteira (todos os vendedores).',
     ctx.vendedores && ctx.vendedores.length ? `Vendedores na base: ${lista(ctx.vendedores, 30)}.` : '',
     ctx.linhas && ctx.linhas.length ? `Linhas (categorias): ${lista(ctx.linhas, 30)}.` : '',
@@ -6443,6 +6443,7 @@ function mudaItem(it, x) {
   if (x.imediato) { it.imediato = true; it.data = ''; }
   else if (x.data) { const d = dataDoTexto(x.data); if (d) { it.imediato = !!d.imediato; it.data = d.data || ''; } }
   if (x.tabela_promocional) { it.querPromo = true; it.tabela = ''; }
+  if (x.tabela != null && x.tabela !== '') { const t = String(x.tabela).toUpperCase().trim(); it.tabela = /^(NORMAL|PADR[AÃ]O|TRADICIONAL)$/.test(t) ? '' : t; it.querPromo = false; it.tabelaVista = true; }
 }
 function casaItem(B, it) {
   if (it.artigo) return;
@@ -6474,6 +6475,18 @@ async function resolverClientes(P, lista) {
 function pedidoVazio() {
   const eu = String(APP.sessao.codigo || '').trim();
   return { comissionista: APP.veTudo ? '' : eu, clientes: [], fora: [], prazo: null, campanha: '', itens: [], espera: null, escolhaCliente: null };
+}
+
+// O pedido aberto como a IA precisa enxergar para entender "os da E4880", "exceto os da 2ª quinzena":
+// itens numerados com tabela atual, promocionais possíveis, data e aviso da fábrica.
+function pedidoParaIA(P) {
+  const B = _pedBase, br = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const linhas = P.itens.map((it, i) => {
+    const ts = B ? [...(B.tabs.get(it.artigo) || [])].sort().map(t => t + (B.vig.get(t) ? ` (vigência ${B.vig.get(t)})` : '')) : [];
+    return `${i + 1}. ${it.produto || it.nomeDito} ${it.cor || it.corDita} · ${it.faixa} ${it.comp} · ${it.caixas} cx de ${it.porCaixa} · tabela ${it.tabela || 'normal'}` +
+      (ts.length ? ` · promocionais possíveis: ${ts.join(', ')}` : '') + ` · data ${it.imediato && !it.data ? 'imediato' : br(it.data) || '?'}` + (it.aviso ? ` · fábrica: ${it.aviso}` : '');
+  });
+  return `PEDIDO ABERTO AGORA (clientes ${P.clientes.map(c => c.codigo).join(', ')}):\n${linhas.join('\n')}`;
 }
 
 // Funde o que a IA leu no pedido aberto.
@@ -6541,7 +6554,12 @@ async function aplicarArgs(a) {
       if (!a.campanha && t.campanha) a.campanha = t.campanha;
     }
     for (const x of itens) {
-      const alvo = acao === 'muda' ? (P.itens.find(it => x.produto && (norm(it.produto).includes(norm(x.produto)) || norm(it.nomeDito) === norm(x.produto))) || (P.itens.length === 1 ? P.itens[0] : null)) : null;
+      // "muda" acha o item pelo número (n, como a IA vê na lista do pedido) ou por produto+cor.
+      const nItem = Number(x.n || x.item || x.numero) || 0;
+      const pc = norm([x.produto, x.cor].filter(Boolean).join(' '));
+      const alvo = acao === 'muda' ? ((nItem && P.itens[nItem - 1]) || (pc && P.itens.find(it => norm(`${it.produto} ${it.cor}`) === pc))
+        || P.itens.find(it => x.produto && (norm(it.produto).includes(norm(x.produto)) || norm(it.nomeDito) === norm(x.produto))) || (P.itens.length === 1 ? P.itens[0] : null)) : null;
+      if (alvo && nItem) { delete x.produto; delete x.cor; }
       if (alvo) mudaItem(alvo, x); else if (x.produto) P.itens.push(itemNovo(x));
       else if (P.itens.length) mudaItem(P.itens[P.itens.length - 1], x);
     }
@@ -6594,7 +6612,8 @@ function respostaDoPedido(texto) {
   // "esses produtos têm tabela promocional?": responde com a lista, sem IA e sem mexer no pedido.
   if (P.itens.length && /\?\s*$/.test(s) && /promocional|tabela/i.test(s)) return 'tabelas';
   // Troca de tabela a qualquer hora: "muda a tabela do VOA 3 para E4867", "coloca tudo na OL032", "tabela normal".
-  if (e.campo !== 'tabela' && P.itens.length) {
+  // Só ordem curta e sem data; instrução composta ("os da e4880 pra 08/01, exceto…") é trabalho da IA.
+  if (e.campo !== 'tabela' && P.itens.length && s.length <= 70 && !/\d{1,2}\s*\/\s*\d{1,2}|\b(exceto|menos|quinzena|data|fatur\w*|dia)\b/i.test(s)) {
     const tb = PEDIDO_NOVO.tabelaDoTexto(s, P.itens.map(it => ({ produto: it.produto || it.nomeDito, cor: it.cor || it.corDita })));
     if (tb) {
       for (const i of tb.itens || P.itens.map((_, k) => k)) {
