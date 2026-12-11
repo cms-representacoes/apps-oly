@@ -2228,13 +2228,169 @@ function buildImpactMap(){
 }
 
 
+/* Quem ficou de fora num lote que o robô não terminou. Separa dois
+   grupos que parecem iguais na tabela e não são:
+     · fora da fila → alguém já olhou e tirou de propósito (02/12/2026);
+     · em aberto    → ninguém decidiu nada. É AQUI que mora o problema:
+       o EBM recusou o cliente, ou o robô não chegou nele. Este grupo é
+       o alerta que o Chris precisa conferir.
+   Varre os pedidos, e não a tabela: o lote parcial quase nunca está na
+   aba aberta. */
+function pendentesDoLote(num){
+  const alvo = String(num);
+  const aberto = [], foraDaFila = [];
+  for(const order of STATE.orders){
+    if(order.archived) continue;
+    if(canonicalStatus(order.status) === 'Cancelado') continue;
+    for(const item of (order.items || [])){
+      if(sanitizeDisplayText(String(item.num || '')) !== alvo) continue;
+      if(linhaJaDesmembrada(alvo, order, item)) continue;
+      const quem = {
+        cod:   sanitizeDisplayText(String(order.clienteCodigo || '')) || '—',
+        nome:  sanitizeDisplayText(String(order.clienteNome || '')),
+        pares: getItemUnits(item),
+        // a mesma chave que a gravação usa — ver desmLineKey
+        chave: desmLineKey(order, item),
+        // "fora da fila: <motivo>" — guardamos só o motivo
+        motivo: situacaoDaLinhaDesm(alvo, order, item)
+                  .replace(/^fora da fila[:\s-]*/i, '').trim()
+      };
+      (linhaForaDaFila(alvo, order, item) ? foraDaFila : aberto).push(quem);
+    }
+  }
+  return { aberto, foraDaFila };
+}
+
+/* Tirar da fila pelo próprio aviso (11/12/2026). A tela de
+   Desmembramentos já fazia isso; aqui a ação nasce onde o problema
+   aparece, para o Chris não precisar ir atrás da linha.
+   Os motivos são os mesmos da outra tela — para contar depois ("o 92328
+   saiu 4 vezes por cadastro inativo") os dois lugares precisam escrever
+   igual — mais o motivo que trouxe este botão. */
+const MOTIVOS_FILA_DISPO = [
+  'Não gerou no EBM (recusado)',
+  'Cliente inativo no EBM',
+  'Cliente bloqueado',
+  'Limite de crédito',
+];
+
+/* Grava as linhas como "Fora da fila - <motivo>". O Worker troca o
+   arquivo INTEIRO das marcas, então relemos antes de gravar: o robô pode
+   ter marcado alguma coisa depois que esta tela carregou, e mandar o
+   STATE velho apagaria o trabalho dele. */
+async function _gravarForaDaFila(num, itens, motivo){
+  let base = STATE.desmembramentos || {};
+  const r = await workerFetch({
+    method:'PATCH', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action:'get'})
+  });
+  if(r.ok) base = await r.json();
+  const copia = JSON.parse(JSON.stringify(base || {}));
+  const chave = `lote:${String(num)}`;
+  if(!copia[chave]) copia[chave] = {};
+  for(const it of itens) copia[chave][it.chave] = 'Fora da fila - ' + motivo;
+  const res = await workerFetch({
+    method:'PATCH', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action:'save', data: copia})
+  });
+  if(!res.ok) throw new Error(await res.text().catch(() => res.status));
+  STATE.desmembramentos = copia;
+}
+
+/* O modal do motivo, por cima do aviso. Pergunta em modal, nunca no
+   confirm() do navegador. */
+function abrirTirarDaFila(num, itens, aoTerminar){
+  if(!itens || !itens.length) return;
+  const nf = n => Number(n || 0).toLocaleString('pt-BR');
+  const n = itens.length;
+  const fundo = document.createElement('div');
+  fundo.style.cssText = 'position:fixed;inset:0;z-index:160;background:rgba(15,23,42,.5);'
+    + 'display:flex;align-items:center;justify-content:center;padding:16px';
+  fundo.innerHTML = `
+    <div style="background:var(--card,#fff);border-radius:18px;max-width:460px;width:100%;
+                padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-height:88vh;
+                overflow-y:auto">
+      <div style="font-size:16.5px;font-weight:800;margin-bottom:6px">Tirar da fila</div>
+      <div style="font-size:13px;color:var(--muted,#64748b);line-height:1.5;margin-bottom:12px">
+        ${nf(n)} destino${n > 1 ? 's' : ''} do lote <b>${safeHtml(String(num))}</b>
+        sai${n > 1 ? 'em' : ''} da fila do robô e fica${n > 1 ? 'm' : ''} guardado${n > 1 ? 's' : ''}
+        com o motivo. Nada é apagado: quando o cadastro for resolvido, é só devolver
+        à fila na tela de Desmembramentos.</div>
+      <div style="font-size:11px;font-weight:800;color:var(--muted,#64748b);
+                  text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Por quê</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+        ${MOTIVOS_FILA_DISPO.map((m, i) => `
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+            <input type="radio" name="tfm" value="${safeHtml(m)}"${i === 0 ? ' checked' : ''}>
+            ${safeHtml(m)}</label>`).join('')}
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+          <input type="radio" name="tfm" value="__outro"> Outro:
+          <input id="tfOutro" type="text" placeholder="escreva o motivo"
+                 style="flex:1;min-width:0;padding:5px 8px;border:1px solid var(--line,#e2e8f0);
+                        border-radius:8px;font-size:12px"></label>
+      </div>
+      <div style="max-height:130px;overflow:auto;font-size:12.5px;border-radius:10px;
+                  border:1px solid var(--line,#e2e8f0);padding:8px;margin-bottom:14px">
+        ${itens.map(q => `<div style="padding:2px 0"><b>${safeHtml(q.cod)}</b>${
+          q.nome ? ' — ' + safeHtml(q.nome) : ''} · ${nf(q.pares)} pares</div>`).join('')}
+      </div>
+      <div id="tfErro" style="display:none;font-size:12.5px;font-weight:700;
+                              color:#B91C1C;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" id="tfCancel"
+                style="height:40px;padding:0 14px;border-radius:11px;cursor:pointer;
+                       border:1px solid var(--line,#e2e8f0);background:#fff;font-weight:800">
+          Cancelar</button>
+        <button type="button" id="tfOk"
+                style="height:40px;padding:0 16px;border-radius:11px;border:0;cursor:pointer;
+                       background:#B45309;color:#fff;font-weight:800">
+          Tirar da fila</button>
+      </div>
+    </div>`;
+  document.body.appendChild(fundo);
+  const fechar = () => fundo.remove();
+  fundo.querySelector('#tfCancel').onclick = fechar;
+  fundo.onclick = e => { if(e.target === fundo) fechar(); };
+  fundo.querySelector('#tfOk').onclick = async () => {
+    const sel = fundo.querySelector('input[name="tfm"]:checked');
+    let motivo = sel ? sel.value : '';
+    if(motivo === '__outro'){
+      motivo = (fundo.querySelector('#tfOutro').value || '').trim();
+      if(!motivo){ fundo.querySelector('#tfOutro').focus(); return; }
+    }
+    const bt = fundo.querySelector('#tfOk');
+    bt.disabled = true; bt.textContent = 'Tirando…';
+    try{
+      await _gravarForaDaFila(num, itens, motivo);
+      fechar();
+      _desmFeitos = null;            // o trabalho do lote mudou
+      if(typeof renderDispo === 'function') renderDispo();
+      if(typeof showToast === 'function'){
+        showToast(`${nf(n)} destino(s) fora da fila · ${motivo}`, 'success');
+      }
+      if(aoTerminar) aoTerminar(motivo);
+    }catch(err){
+      console.error(err);
+      const cx = fundo.querySelector('#tfErro');
+      cx.style.display = '';
+      cx.textContent = 'Não deu para gravar: ' + (err && err.message ? err.message : err);
+      bt.disabled = false; bt.textContent = 'Tirar da fila';
+    }
+  };
+}
+
 /* ── Conclusão do desmembramento ────────────────────────────────────────
-   A tela avisa UMA vez por lote concluído: guarda o que já mostrou em
+   A tela avisa UMA vez por avanço de lote: guarda o que já mostrou em
    dispo_desm_avisados (Nº + quantas linhas), então remarcar não repete o
-   aviso, e um lote que ganhou linha nova e foi concluído de novo avisa de
-   novo. Hoje a marca vem da planilha ou da mão; quando o robô passar a
-   avisar sozinho, é aqui que a rodada dele aparece. */
+   aviso, e um lote que andou mais um destino avisa de novo.
+   Até 11/12/2026 só avisava lote 100% concluído — e os lotes 527 e 530,
+   que voltaram parciais com um cliente recusado em cada, não disseram
+   nada. Agora o parcial também avisa, e vem marcado para conferência. */
 const DESM_AVISADOS = 'dispo_desm_avisados';
+/* A virada de regra precisa da própria semeadura: sem isto, a primeira
+   abertura depois da mudança despejaria todo lote parcial que já existia. */
+const DESM_AVISOS_VER = 'dispo_desm_avisos_ver';
+const VERSAO_AVISO = '2';   // 2 = passou a avisar também o parcial
 
 function _desmAvisados(){
   try{ return new Set(JSON.parse(localStorage.getItem(DESM_AVISADOS) || '[]')); }
@@ -2265,25 +2421,53 @@ function avisarDesmembramentosConcluidos(){
      do Chris, e o aviso viraria um despejo do histórico. Então a primeira
      carga só anota o que existe; o modal passa a valer do próximo
      desmembramento em diante - que é o que ele quer ver. */
-  const primeiraVez = jaVistos.size === 0;
-  const novos = [];
+  const migrou = (() => {
+    try{ return localStorage.getItem(DESM_AVISOS_VER) !== VERSAO_AVISO; }
+    catch(e){ return false; }
+  })();
+  const primeiraVez = jaVistos.size === 0 || migrou;
+  let novos = [];
   for(const [num, c] of feitos){
-    if(!c.total || c.prontas < c.total) continue;      // ainda falta linha
+    if(!c.total || !c.prontas) continue;    // nada andou neste lote
     const assinatura = num + ':' + c.prontas;
     if(jaVistos.has(assinatura)) continue;
     novos.push({ num, c });
   }
-  if(!novos.length) return;
+  if(!novos.length){
+    if(migrou){ try{ localStorage.setItem(DESM_AVISOS_VER, VERSAO_AVISO); }catch(e){} }
+    return;
+  }
   /* A linha vem de computeAllRows, não de STATE.rows: esta última é só o que
      a aba aberta mostra, e o lote concluído quase nunca está nela - foi isso
      que fez o modal dizer "encerrado" para um lote com 24 pares sobrando. */
   const todas = computeAllRows();
   for(const x of novos) x.row = todas.find(r => String(r.num || '') === String(x.num));
   if(primeiraVez){
-    for(const x of novos) jaVistos.add(x.num + ':' + x.c.prontas);
+    /* Máquina nova: anota tudo e cala a boca — senão o modal viraria um
+       despejo do histórico.
+       Virada da regra (v2) numa máquina que já usava a tela: lote inteiro
+       já tinha sido avisado antes, então esse a gente só anota; o PARCIAL
+       nunca teve aviso nenhum — em 11/12/2026 eram 15 lotes e 288 pares
+       que ninguém via. Esses aparecem uma vez, e aí entram no histórico. */
+    const estreia = migrou && jaVistos.size > 0;
+    const engolir = estreia ? novos.filter(x => x.c.prontas >= x.c.total) : novos;
+    const mostrar = estreia ? novos.filter(x => x.c.prontas <  x.c.total) : [];
+    for(const x of engolir) jaVistos.add(x.num + ':' + x.c.prontas);
     _guardarAvisados(jaVistos);
-    return;
+    try{ localStorage.setItem(DESM_AVISOS_VER, VERSAO_AVISO); }catch(e){}
+    if(!mostrar.length) return;
+    novos = mostrar;
   }
+
+  /* Quem ficou pelo caminho, lote a lote. O que está "em aberto" é o
+     alerta: ninguém decidiu nada sobre aquele destino. */
+  for(const x of novos){
+    x.falta = pendentesDoLote(x.num);
+    x.alerta = x.falta.aberto.length > 0;
+  }
+  const comAlerta = novos.filter(x => x.alerta);
+  // quem precisa de conferência vem primeiro: o modal corta em 6 cartões
+  novos.sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0));
 
   const nf = n => Number(n || 0).toLocaleString('pt-BR');
   const n = novos.length;
@@ -2292,7 +2476,40 @@ function avisarDesmembramentosConcluidos(){
   const destinos = novos.reduce((s, x) => s + x.c.prontas, 0);
   const pares = novos.reduce((s, x) => s + (x.c.paresFeitos || 0), 0);
   $('desmConcluidoSub').textContent =
-    `${nf(destinos)} destino(s) · ${nf(pares)} pares digitados no EBM`;
+    `${nf(destinos)} destino(s) · ${nf(pares)} pares digitados no EBM`
+    + (comAlerta.length
+        ? ` · ${nf(comAlerta.length)} lote(s) precisam de conferência`
+        : '');
+
+  /* O cabeçalho vira âmbar quando sobrou destino sem explicação: é o
+     sinal de "olha aqui" que o Chris vê antes de ler qualquer número. */
+  const head = $('desmConcluidoHead');
+  const icone = $('desmConcluidoIcone');
+  const eyebrow = $('desmConcluidoEyebrow');
+  const tit = $('desmConcluidoTitulo');
+  const sub = $('desmConcluidoSub');
+  const qdo = $('desmConcluidoQuando');
+  if(head){
+    const al = comAlerta.length > 0;
+    head.style.background  = al ? '#FFFBEB' : '#ECFDF5';
+    head.style.borderColor = al ? '#FDE68A' : '#A7F3D0';
+    if(icone){
+      icone.style.background = al ? '#FEF3C7' : '#D1FAE5';
+      icone.style.color      = al ? '#B45309' : '#047857';
+      icone.innerHTML = al
+        ? '<i class="fa-solid fa-triangle-exclamation"></i>'
+        : '<i class="fa-solid fa-circle-check"></i>';
+    }
+    if(eyebrow){
+      eyebrow.style.color = al ? '#B45309' : '#047857';
+      eyebrow.textContent = al ? 'Desmembramento · conferir' : 'Desmembramento';
+    }
+    if(tit) tit.style.color = al ? '#78350F' : '#065F46';
+    if(sub) sub.style.color = al ? '#B45309' : '#047857';
+    if(qdo) qdo.style.color = al ? '#D97706' : '#059669';
+    const bt = $('desmConcluidoOk');
+    if(bt) bt.style.background = al ? '#B45309' : '#047857';
+  }
 
   /* Quando isto aconteceu. O horário não vem da tela nem da marca: quem
      carimba é o Worker, toda vez que grava o arquivo das marcas
@@ -2309,37 +2526,104 @@ function avisarDesmembramentosConcluidos(){
     const r = x.row || {};
     const sobra = Number(r.saldoReal || 0);
     const nome = [r.produto, r.cor].filter(Boolean).join(' · ') || '—';
-    /* O saldo que sobrou é o que decide o destino do lote na tela: zerou,
-       ele vai para Finalizados; sobrou, volta para "A distribuir" com o
-       selo de desmembrado. Dizer isso aqui evita a pergunta seguinte. */
-    const fim = sobra > 0
-      ? `<span style="color:#B45309;font-weight:700">sobram ${nf(sobra)} pares — volta para A distribuir</span>`
-      : `<span style="color:#047857;font-weight:700">lote encerrado — foi para Finalizados</span>`;
-    return `<div style="border:1px solid var(--line,#e2e8f0);border-radius:14px;
-                        padding:11px 13px;margin-bottom:9px">
+    const completo = x.c.prontas >= x.c.total;
+    /* Lote inteiro: o saldo que sobrou decide para onde ele vai na tela -
+       zerou, Finalizados; sobrou, volta para "A distribuir" com o selo de
+       desmembrado. Lote parcial não foi para lugar nenhum: continua em
+       Desmembrar esperando quem ficou de fora. */
+    const fim = !completo
+      ? `<span style="color:#B45309;font-weight:700">ficou parcial — segue em Desmembrar</span>`
+      : (sobra > 0
+        ? `<span style="color:#B45309;font-weight:700">sobram ${nf(sobra)} pares — volta para A distribuir</span>`
+        : `<span style="color:#047857;font-weight:700">lote encerrado — foi para Finalizados</span>`);
+    /* O alerta: destino que não entrou e ninguém explicou. Mostra até 4
+       clientes para o cartão não virar uma lista. */
+    const ab = x.falta.aberto;
+    const paresAb = ab.reduce((s, q) => s + Number(q.pares || 0), 0);
+    const alerta = ab.length ? `
+      <div style="margin-top:8px;border-radius:11px;background:#FFFBEB;
+                  border:1px solid #FDE68A;padding:8px 10px">
+        <div style="font-size:12px;font-weight:800;color:#B45309;
+                    display:flex;align-items:center;gap:6px">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          Verificar: ${nf(ab.length)} destino(s) não entraram · ${nf(paresAb)} pares
+        </div>
+        ${ab.slice(0, 4).map(q => `
+          <div style="margin-top:4px;font-size:12.5px;color:#78350F">
+            <b>${safeHtml(q.cod)}</b>${q.nome ? ' — ' + safeHtml(q.nome) : ''}
+            <span style="color:#B45309">· ${nf(q.pares)} pares</span>
+          </div>`).join('')}
+        ${ab.length > 4
+          ? `<div style="margin-top:4px;font-size:12px;font-weight:700;color:#B45309">
+               e mais ${nf(ab.length - 4)} destino(s)</div>`
+          : ''}
+        <button type="button" data-tirar="${safeHtml(x.num)}"
+                style="margin-top:8px;height:34px;padding:0 12px;border-radius:10px;
+                       border:1px solid #FCD34D;background:#fff;color:#B45309;
+                       font-weight:800;font-size:12.5px;cursor:pointer">
+          <i class="fa-solid fa-pause" style="font-size:10px"></i>
+          Tirar ${ab.length === 1 ? 'este' : `os ${nf(ab.length)}`} da fila
+        </button>
+      </div>` : '';
+    /* Tirado da fila de propósito não é problema: entra em cinza, só para
+       o número de destinos fechar na cabeça de quem lê. */
+    const fora = x.falta.foraDaFila.length ? `
+      <div style="margin-top:6px;font-size:12px;color:var(--muted,#64748b)">
+        ${nf(x.falta.foraDaFila.length)} destino(s) fora da fila — tirados de propósito
+      </div>` : '';
+    return `<div style="border:1px solid ${ab.length ? '#FDE68A' : 'var(--line,#e2e8f0)'};
+                        border-radius:14px;padding:11px 13px;margin-bottom:9px">
       <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
         <span style="font-weight:800;font-size:14px">Nº ${safeHtml(x.num)}</span>
         <span style="font-weight:700;color:var(--muted,#64748b)">${safeHtml(nome)}</span>
       </div>
       <div style="margin-top:4px;font-size:12.5px;color:var(--muted,#64748b)">
-        ${nf(x.c.prontas)} destino(s) · ${nf(x.c.paresFeitos || 0)} pares
+        ${nf(x.c.prontas)} de ${nf(x.c.total)} destino(s) · ${nf(x.c.paresFeitos || 0)} pares no EBM
       </div>
       <div style="margin-top:3px;font-size:12.5px">${fim}</div>
+      ${alerta}${fora}
     </div>`;
   }).join('') + (sobraLotes > 0
     ? `<div style="font-size:12.5px;font-weight:700;color:var(--muted,#64748b);padding:4px 2px 8px">
-         e mais ${nf(sobraLotes)} lote(s) — a lista inteira está em Finalizados</div>`
+         e mais ${nf(sobraLotes)} lote(s) — a lista inteira está em
+         ${comAlerta.length ? 'Desmembrar' : 'Finalizados'}</div>`
     : '');
 
   for(const x of novos) jaVistos.add(x.num + ':' + x.c.prontas);
   _guardarAvisados(jaVistos);
 
+  /* O botão de cada cartão: tira da fila os destinos daquele lote. Depois
+     de gravar, o cartão troca o alerta por uma linha de confirmação — o
+     aviso continua aberto, caso haja outro lote para resolver. */
+  const porLote = new Map(novos.map(x => [String(x.num), x]));
+  $('desmConcluidoLista').querySelectorAll('[data-tirar]').forEach(bt => {
+    bt.onclick = () => {
+      const x = porLote.get(String(bt.dataset.tirar));
+      if(!x) return;
+      abrirTirarDaFila(x.num, x.falta.aberto, (motivo) => {
+        const caixa = bt.parentElement;
+        if(caixa){
+          caixa.style.background = '#F0FDF4';
+          caixa.style.borderColor = '#A7F3D0';
+          caixa.innerHTML = `<div style="font-size:12.5px;font-weight:800;color:#047857">
+            <i class="fa-solid fa-circle-check"></i>
+            ${nf(x.falta.aberto.length)} destino(s) fora da fila · ${safeHtml(motivo)}</div>`;
+        }
+      });
+    };
+  });
+
   modal.classList.remove('hidden');
   const fechar = () => modal.classList.add('hidden');
   $('desmConcluidoOk').onclick = fechar;
-  $('desmConcluidoVer').onclick = () => {
+  /* Com destino em aberto, o lugar para onde ele quer ir é a aba
+     Desmembrar, não Finalizados: é lá que o serviço ficou. */
+  const ver = $('desmConcluidoVer');
+  const alvoAba = comAlerta.length ? 'esgotados' : 'arquivados';
+  ver.textContent = comAlerta.length ? 'Ver os que faltam' : 'Ver em Finalizados';
+  ver.onclick = () => {
     fechar();
-    const pill = document.querySelector('[data-filter="arquivados"]');
+    const pill = document.querySelector(`[data-filter="${alvoAba}"]`);
     if(pill) pill.click();
   };
   modal.onclick = e => { if(e.target === modal) fechar(); };
@@ -11093,14 +11377,18 @@ async function dtSalvar(){
        aria-labelledby="desmConcluidoTitulo">
     <div class="rounded-3xl shadow-2xl w-full max-w-[560px] overflow-hidden"
          style="background:var(--card,#fff);max-height:88vh;display:flex;flex-direction:column">
-      <div style="display:flex;gap:12px;align-items:flex-start;padding:18px 20px 16px;
+      <!-- cores viram âmbar quando sobrou destino sem explicação -->
+      <div id="desmConcluidoHead"
+           style="display:flex;gap:12px;align-items:flex-start;padding:18px 20px 16px;
                   background:#ECFDF5;border-bottom:1px solid #A7F3D0">
-        <div style="width:40px;height:40px;flex:none;border-radius:12px;display:flex;
+        <div id="desmConcluidoIcone"
+             style="width:40px;height:40px;flex:none;border-radius:12px;display:flex;
                     align-items:center;justify-content:center;background:#D1FAE5;color:#047857">
           <i class="fa-solid fa-circle-check"></i>
         </div>
         <div style="min-width:0">
-          <p style="margin:0;font-size:11.5px;font-weight:800;letter-spacing:.06em;
+          <p id="desmConcluidoEyebrow"
+             style="margin:0;font-size:11.5px;font-weight:800;letter-spacing:.06em;
                     text-transform:uppercase;color:#047857">Desmembramento</p>
           <h2 id="desmConcluidoTitulo" style="margin:2px 0 0;font-size:18px;font-weight:800;
               line-height:1.25;color:#065F46">—</h2>
