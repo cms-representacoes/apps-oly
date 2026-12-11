@@ -179,6 +179,14 @@ header .robo{ transform-origin:50% 100%; animation:roboPulinho 12s 4s infinite; 
 .sug.forte{ background:var(--lima); color:var(--sobre-lima); border-color:var(--oliva); font-weight:800; font-size:14.5px; padding:11px 18px; box-shadow:0 1px 3px rgba(46,74,0,.25); }
 .sug.forte:hover{ background:var(--lima-forte); }
 .cartao-dae{ border:1px solid var(--lima-forte); background:var(--lima-fundo); border-radius:12px; padding:12px 14px; margin-top:6px; }
+/* Resumo do pedido novo (fazer_pedido, 10/12/2026) */
+.cartao-pedido .pd-cab{ font-weight:700; font-size:15px; margin-bottom:6px; }
+.cartao-pedido .pd-cli, .cartao-pedido .pd-cond, .cartao-pedido .pd-tot{ font-size:13.5px; margin:6px 0; overflow-wrap:anywhere; }
+.cartao-pedido .pd-fora{ color:#b91c1c; font-size:12.5px; margin-top:3px; }
+.cartao-pedido .pd-it{ font-size:13.5px; margin:5px 0; }
+.cartao-pedido .pd-tab{ font-size:12px; color:var(--tinta-2); margin-left:12px; }
+.cartao-pedido .pd-aviso{ font-size:12.5px; background:#fef3c7; color:#92400e; border-radius:6px; padding:3px 7px; margin:3px 0 0 12px; display:inline-block; }
+.cartao-pedido .pd-tot{ font-weight:700; }
 .cd-tit{ font-weight:800; font-size:15.5px; color:var(--oliva-escuro); }
 .cd-l{ font-size:13px; color:var(--tinta-2); margin-top:3px; }
 .cd-p{ font-weight:700; margin-top:9px; }
@@ -590,6 +598,7 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
 </style>
 <script src="../js/campanhas.js"></script>
 <script src="../js/disponivel.js"></script>
+<script src="../js/pedido-novo.js"></script>
 <script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
 <script>try { var hoje = new Date().toDateString();
   if (/agente/.test(location.search) && (/[?&]app=nexo\b/.test(location.search) || localStorage.getItem('nexo_abertura') !== hoje) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1971,8 +1980,9 @@ function agSistema(ctx) {
   const per = ctx.periodo || {};
   const cobre = [per.faturado && `faturado de ${per.faturado.de} a ${per.faturado.ate}`, per.carteira && `carteira com previsão de ${per.carteira.de} a ${per.carteira.ate}`].filter(Boolean);
   return [
-    'Você é o Nexo, o assistente da CMS Representações (calçados, roupas e acessórios Olympikus e Under Armour). Enxerga a Detalhada (a carteira de pedidos) e busca boletos no EBM da Vulcabras. Conversa com vendedores pelo celular, em português do Brasil, como um colega experiente e direto, do jeito que se fala no WhatsApp: frases curtas, naturais, sem formalidade e sem jargão de sistema (nada de "não existe na base", "registro", "consulta retornou"). Se perguntarem quem você é, diga que é o Nexo, assistente da CMS.',
+    'Você é o Nexo, o assistente da CMS Representações (calçados, roupas e acessórios Olympikus e Under Armour). Enxerga a Detalhada (a carteira de pedidos), busca boletos no EBM da Vulcabras e MONTA PEDIDO NOVO de calçado (ferramenta fazer_pedido: gera a planilha de importação do EBM e o PDF). Quando o vendedor pedir para fazer, montar, digitar ou lançar um pedido, NUNCA diga que não consegue: chame fazer_pedido. Conversa com vendedores pelo celular, em português do Brasil, como um colega experiente e direto, do jeito que se fala no WhatsApp: frases curtas, naturais, sem formalidade e sem jargão de sistema (nada de "não existe na base", "registro", "consulta retornou"). Se perguntarem quem você é, diga que é o Nexo, assistente da CMS.',
     `Hoje é ${hojeIso()}.`,
+    AG.pedidoAberto ? 'HÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta.' : '',
     ctx.vendedor ? `Quem fala com você: ${ctx.vendedor}. Ele só enxerga os próprios clientes; as ferramentas já aplicam essa trava sozinhas.` : 'Quem fala com você vê a base inteira (todos os vendedores).',
     ctx.vendedores && ctx.vendedores.length ? `Vendedores na base: ${lista(ctx.vendedores, 30)}.` : '',
     ctx.linhas && ctx.linhas.length ? `Linhas (categorias): ${lista(ctx.linhas, 30)}.` : '',
@@ -2032,6 +2042,7 @@ function agSistema(ctx) {
     '- reativar: clientes PARADOS para reativar (compraram até junho e, de julho em diante, não têm nota, carteira nem repasse; rede conta como um cliente só), com o que oferecer do Showroom do que eles compravam (repasse primeiro). Use para "quem eu preciso reativar", "clientes parados", "quem parou de comprar", "a Luar parou de comprar?", "o que oferecer pra Luar voltar". args: {"cliente" (opcional, para um só), "vendedor", "dias" (parado há pelo menos N dias), "so_repasse":true}.',
     '- meta_showroom: o que o Showroom tem (repasse, estoque, produção) de uma faixa ou família da META, para ajudar a fechar. Use para "o que tem no Showroom para fechar a meta de Conf. feminino", "o que vender para bater corrida e treino". args: {"faixa": o nome da faixa como na meta, "marca":"OLY|UA"}.',
     '- foto_produto: a FOTO de um produto do catálogo, com o botão de enviar no WhatsApp. Use para "manda a foto do marte infantil militar", "foto do 43649393", "tem foto da mochila X?". args: {"busca": a frase dele inteira}.',
+    '- fazer_pedido: MONTA UM PEDIDO NOVO para digitar no EBM (planilha de importação + PDF), a partir do que o vendedor escreveu ("faz um pedido de Marte preto pro 18529, 37-42 123321, 1cx, 56/3 +56, imediato"; ou uma lista de códigos de cliente seguida do produto). Também para EMENDAR o pedido aberto ("adiciona 1cx de cosmo pto", "tira o 13186", "muda o prazo para 28/56/84", "cancela o pedido"). Use SÓ para criar ou mudar pedido novo; "o pedido da Degraus", "carteira", "faturado" são a ferramenta pedido. args: {"acao":"novo|adiciona|tira|muda|cancela","clientes":["15392","108766"],"itens":[{"produto":"marte","cor":"preto","faixa":"37-42","comp":"123321","caixas":"1cx de 6","imediato":true,"data":"20/01","tabela_promocional":true}],"prazo":"56/3","campanha":"+56","comissionista":"jorge"}. Copie o TEXTO como o vendedor escreveu: NUNCA invente código de produto, cor, grade, data, prazo ou tabela, e deixe de fora o que ele não disse (a ferramenta pergunta o que falta). "1cx"/"01 caixa" vai em caixas como está; "imediato"/"pronta entrega" = imediato:true; "tabela promocional" = tabela_promocional:true. Em "tira"/"muda", mande só o que muda. A ferramenta já mostra as perguntas e o resumo: não repita nem resuma o pedido.',
     '- baixar: baixa em Excel ou PDF a última tabela de consultar, clientes_sem_pedido ou movimento. args: {"formato":"xlsx|pdf"}.',
     '- boleto: 2ª via dos boletos de um cliente, buscada no EBM da Vulcabras: parcelas em dia, vencidas e as que o sistema não emite (com o motivo), e o PDF para baixar. args: {"cliente","de":"AAAA-MM-DD","ate":"AAAA-MM-DD","todas":true|false}. Primeiro aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa boleto. Se o nome tiver várias lojas, a ferramenta mostra a lista para o vendedor escolher; "todas":true só quando ele pedir todas. O período é o do VENCIMENTO e pode ter vários meses ("de outubro a dezembro" = de 01/10 a 31/12); sem período citado, deixe de fora (vale o mês atual). Quando o resultado chegar, diga SEMPRE o período de vencimento que olhou e ofereça outro (os vencidos de meses anteriores ou os próximos meses). Demora até 1 minuto por cliente.',
     '',
@@ -2420,6 +2431,7 @@ const FERRAMENTAS = {
   resumo_repasses: a => agResumoRepasses(a),
   pedido: async a => { await olharRobo(); try { await detalhesBase(); } catch (e) {} if (a.resumido) { try { await catCarregar(); } catch (e) {} } return comNumeroCerto(a, agPedido); },
   dae: a => agDae(a),
+  fazer_pedido: a => agFazerPedido(a),
   metas: a => agMetas(a),
   meta_showroom: a => agMetaShowroom(a),
   carta: a => agCarta(a),
@@ -2447,7 +2459,7 @@ const FERRAMENTAS = {
     return { cartaoArq: cartao, texto: `O ${formato === 'pdf' ? 'PDF' : 'Excel'} da última tabela apareceu no chat, com os botões para ver, mandar no WhatsApp e baixar.` };
   },
 };
-const ROTULO_FERRAMENTA = { consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
+const ROTULO_FERRAMENTA = { fazer_pedido: 'Montando o pedido', consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
   ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
@@ -4790,12 +4802,12 @@ function alertaDaFrase(texto) {
   if (/\b(meus|quais|ver|lista|listar|mostra)\s+(os\s+|meus\s+)?alertas\b|\balertas?\s+(ativos|criados)\b/i.test(t)) return { acao: 'listar' };
   if (ALERTA_FRASE.test(t)) {
     let resto = norm(t).replace(/[^A-Z0-9/\s]/g, ' ').split(/\s+/).filter(w => w && !ALERTA_VAZIAS.has(w)).join(' '), cor;
-    const mc = /\s*COR\s+(\S+)$/.exec(resto); if (mc) { cor = mc[1]; resto = resto.slice(0, mc.index).trim(); }
+    const mc = /\s*\bCOR\s+(\S+)$/.exec(resto); if (mc) { cor = mc[1]; resto = resto.slice(0, mc.index).trim(); }
     return { acao: 'criar', produto: resto, cor };
   }
   // Respondeu "sim" à oferta de alerta (a dispo não tinha o produto).
   const oferta = ALERTA.oferta; ALERTA.oferta = null;
-  if (oferta && /^(sim|s|quero|pode|cria|crie|criar|bora|ok|claro|beleza|por favor|isso)/i.test(t)) return alertaDaFrase(oferta);
+  if (oferta && /^(sim|s|quero|pode|cria|crie|criar|bora|ok|claro|beleza|por favor|isso)\b/i.test(t)) return alertaDaFrase(oferta);
   if (ALERTA.espera) {
     ALERTA.espera = false;
     if (/^(deixa|esquece|cancela|nada|n[aã]o|depois)\b/i.test(t)) return null;
@@ -6139,7 +6151,21 @@ function desmDatasDaFrase(texto) {
   if (/\bpor\s+dia\b|\bdia\s+a\s+dia\b|\bcada\s+dia\b|\bpor\s+data\b/i.test(texto)) return { de: iso(hd - 6), ate: h };
   return null;
 }
+// "faz um pedido de marte", "pedido novo"; "faz um resumo dos pedidos" e "pdf do pedido" não.
+function fraseDeCriarPedido(texto) {
+  return /\b(faz|faca|fazer|monta|montar|digita|digitar|gera|gerar|lanca|lancar)\s+(um\s+|uma\s+|novo\s+)?pedido(\s+novo)?\b(?!s)|\bpedido\s+novo\b|\bnovo\s+pedido\b/i.test(norm(texto).toLowerCase())
+    && !/\bpdf\b|\bboletos?\b|\bc[oó]pia\b|\bxml\b|\bcarteira\b|\bfatura/i.test(texto);
+}
 function corrigeFerramenta(texto, r, passo) {
+  // Fazer pedido (10/12/2026): frase de CRIAR pedido, ou emenda com um pedido aberto, é fazer_pedido. Se a IA
+  // foi para outra ferramenta, ela é mandada de volta (só ela copia os campos do texto); "o pedido da X" não muda.
+  if (passo === 1 && r.nome !== 'fazer_pedido') {
+    // Criar: o verbo colado em "um pedido"/"pedido novo" ("faz um pedido de marte"); "faz um resumo dos pedidos" não.
+    const criar = fraseDeCriarPedido(texto);
+    // Emenda: só a frase que COMEÇA mandando mudar o pedido aberto.
+    const emenda = AG.pedidoAberto && /^\s*(adiciona|acrescenta|inclui|tira|remove|muda|troca|altera)\w*\b/i.test(texto);
+    if (criar || emenda) return { ok: true, acao: 'ferramenta', nome: 'fazer_pedido', args: { _refazer: true } };
+  }
   // Alertas de produto (08/12/2026). Depois do "criar um alerta", a próxima mensagem é o produto.
   if (passo === 1) {
     const al = alertaDaFrase(texto);
@@ -6310,6 +6336,488 @@ function corrigeFerramenta(texto, r, passo) {
   return a.agrupar && a.agrupar.length ? { ...r, junto: args } : { ...r, nome: 'pedido', args };
 }
 
+/* ── Fazer pedido (10/12/2026) ───────────────────────────────────────────────
+   O vendedor escreve o pedido como o cliente falou; a IA só copia o texto para
+   os campos (fazer_pedido) e TODO o resto é conta: js/pedido-novo.js casa
+   produto/cor, lê grade/caixas/prazo, calcula as datas e monta as linhas do
+   EBM. O pedido fica aberto em AG.pedidoAberto até "Confirmar e gerar" (só aí
+   saem planilha e PDFs) ou "cancela". O que faltar é perguntado um por vez, e a
+   resposta curta é lida aqui mesmo, sem passar pela IA.
+   Desenho: docs/superpowers/specs/2026-12-10-nexo-pedido-ebm-design.md */
+const COMISSIONISTAS = [['114611', 'JORGE'], ['109839', 'MARIANA'], ['1333497', 'RAFAEL'], ['25471', 'WILLAME'], ['25745', 'LEANDRO'], ['4322318', 'CHRISTIAN LUCAS'], ['25846', 'CMS']];
+let _pedBase = null;
+async function basePedido() {
+  if (_pedBase && Date.now() - _pedBase.em < 300000) return _pedBase;
+  const arq = n => fetch('../data/' + n, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [produtos, disp, tabEsp] = await Promise.all([arq('produtos.json'), arq('disponibilidades.json'), arq('tabela_especial.json')]);
+  let show = [];
+  try { show = await baseDisponivel(); } catch (_) {}
+  const K = PEDIDO_NOVO.chave, prod = new Map(), estoque = new Map(), tabs = new Map();
+  for (const i of disp || []) {
+    const k = String(i.artigo) + '|' + K(i.cor);
+    if (i._meta) { const q = prod.get(k) || {}; for (const [qk, v] of Object.entries(i.quinzenas || {})) q[qk] = (q[qk] || 0) + (Number(v) || 0); prod.set(k, q); }
+    for (const t of i.tabelasEspeciais || []) if (t && t.codigoTabela) { const s = tabs.get(String(i.artigo)) || new Set(); s.add(t.codigoTabela); tabs.set(String(i.artigo), s); }
+  }
+  for (const [art, l] of Object.entries(tabEsp || {})) for (const t of l || []) if (t && t.codigoTabela) { const s = tabs.get(art) || new Set(); s.add(t.codigoTabela); tabs.set(art, s); }
+  // Estoque como o Showroom conta (bloqueios e reservas já descontados).
+  for (const o of show || []) if (o.pronta) estoque.set(String(o.artigo) + '|' + K(o.cor), o.pronta.total || 0);
+  // Prazo do último pedido de cada cliente: a mesma grade que a Detalhada mostra.
+  const blocos = [];
+  for (const fam of ['corre', 'geral']) {
+    let g = null;
+    try { g = await chamarWorker('getGrade', { familia: fam }, 60000); } catch (_) {}
+    if (!detBlocos(g).length) g = await arq(`grade-${fam}.json`);
+    const aba = g && !Array.isArray(g.blocos) ? g.aba : '';
+    for (const b of detBlocos(g)) blocos.push(b.aba ? b : { ...b, aba });
+  }
+  _pedBase = { em: Date.now(), catalogo: PEDIDO_NOVO.montarCatalogo(produtos || [], disp || []), prod, estoque, tabs, prazos: PEDIDO_NOVO.indicePrazos(blocos) };
+  return _pedBase;
+}
+const dispDoItem = (B, it) => { const k = it.artigo + '|' + PEDIDO_NOVO.chave(it.cor); return { pronta: { total: B.estoque.get(k) || 0 }, quinzenas: B.prod.get(k) || {} }; };
+
+// Os códigos de cliente da carteira de um comissionista; null = qualquer cliente (CMS).
+function carteiraDe(cod) {
+  const D = APP.dic, out = new Set();
+  if (!APP.veTudo) {
+    for (const r of APP.L) if (r[C.PREP] === APP.prep) out.add(String(D.cli[r[C.CLI]][0]).trim());
+    for (const k of (APP.cad || new Map()).keys()) out.add(String(k));
+    return out;
+  }
+  const nome = VENDEDOR_DA_BASE[cod];
+  if (!nome) return null;
+  const p1 = norm(nome).split(/\s+/)[0];
+  const p = D.prep.findIndex(n => norm(n).split(/\s+/)[0] === p1);
+  if (p >= 0) for (const r of APP.L) if (r[C.PREP] === p) out.add(String(D.cli[r[C.CLI]][0]).trim());
+  for (const [k, c] of APP.cad || new Map()) if (c.vendedor === nome) out.add(String(k));
+  return out;
+}
+const nomeCliente = cod => { const i = APP.dic.cli.findIndex(c => String(c[0]).trim() === String(cod)); return i >= 0 ? rotuloLoja(i).split(' · ')[0] : ''; };
+
+function comissionistaDe(txt) {
+  const s = norm(String(txt || ''));
+  return COMISSIONISTAS.find(([c, n]) => s.includes(c) || s.split(/\s+/).includes(norm(n).split(/\s+/)[0])) || null;
+}
+
+// "20/01", "20/01/2027", "janeiro", "imediato" → { imediato } | { data: 'AAAA-MM-DD' } | null.
+// estrito: a mensagem inteira tem de ser só a data (resposta à pergunta); sem ele, procura no texto (campo da IA).
+// Nunca devolve data antes do próximo dia útil.
+const MESES_POR_EXTENSO = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function dataDoTexto(txt, estrito) {
+  const s = norm(String(txt || '')).toLowerCase().replace(/[.!]+$/, '').trim();   // norm deixa em MAIÚSCULAS
+  const IMED = /^(imediato|imediata|pronta\s*entrega|pra\s+ja|para\s+ja|ja)$/, DATA = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/;
+  if (estrito ? IMED.test(s) : /\bimediat|\bpronta\s*entrega/.test(s)) return { imediato: true };
+  const hoje = new Date(), zero = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const minimo = PEDIDO_NOVO.proximoDiaUtil(hoje), firme = d => PEDIDO_NOVO.fmtIso(d < minimo ? minimo : (PEDIDO_NOVO.ehDiaUtil(d) ? d : PEDIDO_NOVO.proximoDiaUtil(d)));
+  const m = estrito ? s.match(DATA) : s.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  if (m) {
+    const dia = Number(m[1]), mes = Number(m[2]);
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
+    let ano = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : hoje.getFullYear();
+    let d = new Date(ano, mes - 1, dia, 12);
+    if (d.getMonth() !== mes - 1) return null;                      // 31/02 não vira março
+    if (!m[3] && d < zero) d = new Date(ano + 1, mes - 1, dia, 12);
+    return { data: firme(d) };
+  }
+  // "fevereiro de 2027", "fev/27", "02/2027", "15 de fevereiro", "2a quinzena de março"…
+  const dm = PEDIDO_NOVO.mesDoTexto(s, estrito, hoje);
+  if (dm) return { data: firme(dm) };
+  return null;
+}
+
+function itemNovo(x) {
+  const it = { texto: [x.produto, x.cor].filter(Boolean).join(' '), nomeDito: String(x.produto || '').trim(), corDita: String(x.cor || '').trim(),
+    artigo: '', produto: '', cor: '', marca: '', faixa: '', comp: '', caixas: 0, porCaixa: 0, data: '', imediato: false, tabela: '', querPromo: false, aviso: '', candidatos: null, parecidos: null };
+  mudaItem(it, x);
+  return it;
+}
+function mudaItem(it, x) {
+  if (x.produto && norm(x.produto) !== norm(it.nomeDito)) { it.nomeDito = String(x.produto).trim(); it.artigo = ''; it.cor = ''; it.candidatos = null; }
+  if (x.cor && norm(x.cor) !== norm(it.corDita)) { it.corDita = String(x.cor).trim(); it.artigo = ''; it.cor = ''; }
+  const fx = PEDIDO_NOVO.faixaDe(x.faixa || '');
+  if (fx) it.faixa = `${fx[0]}-${fx[1]}`;
+  if (x.comp) it.comp = String(x.comp).replace(/\D/g, '');
+  if (x.caixas != null && x.caixas !== '') {
+    const c = PEDIDO_NOVO.lerCaixas(String(x.caixas)) || (/^\d+$/.test(String(x.caixas).trim()) ? { caixas: Number(x.caixas), porCaixa: it.porCaixa || 12 } : null);
+    if (c) { it.caixas = c.caixas; it.porCaixa = c.porCaixa; }
+  }
+  if (x.imediato) { it.imediato = true; it.data = ''; }
+  else if (x.data) { const d = dataDoTexto(x.data); if (d) { it.imediato = !!d.imediato; it.data = d.data || ''; } }
+  if (x.tabela_promocional) { it.querPromo = true; it.tabela = ''; }
+}
+function casaItem(B, it) {
+  if (it.artigo) return;
+  const r = PEDIDO_NOVO.casarProduto(it.nomeDito, it.corDita, B.catalogo);
+  it.candidatos = null; it.parecidos = null;
+  if (r.ok) Object.assign(it, { artigo: r.ok.artigo, produto: r.ok.produto, cor: r.ok.cor, marca: r.ok.marca });
+  else if (r.opcoes) { it.candidatos = r.opcoes; it.produto = r.opcoes[0].produto; }
+  else it.parecidos = r.parecidos || [];
+}
+
+async function resolverClientes(P, lista) {
+  const D = APP.dic, X = indices(), avisos = [];
+  for (const t of lista || []) {
+    const s = String(t || '').trim(); if (!s) continue;
+    let cods = [];
+    if (/^\d{3,}$/.test(s)) cods = [s];
+    else {
+      const r = agFiltro(X.cli, s, 'cliente', i => D.cli[i][1]);
+      if (r.erro || !r.set) { avisos.push(`não achei o cliente "${s}"`); continue; }
+      const is = [...r.set];
+      if (is.length > 1) { P.escolhaCliente = is.slice(0, 8).map(i => ({ rotulo: rotuloLoja(i), valor: `cliente ${D.cli[i][0]}` })); avisos.push(`"${s}" tem ${is.length} lojas`); continue; }
+      cods = [String(D.cli[is[0]][0]).trim()];
+    }
+    for (const c of cods) if (!P.clientes.some(x => x.codigo === c) && !P.fora.some(x => x.codigo === c)) P.clientes.push({ codigo: c, nome: nomeCliente(c) });
+  }
+  return avisos;
+}
+
+function pedidoVazio() {
+  const eu = String(APP.sessao.codigo || '').trim();
+  return { comissionista: APP.veTudo ? '' : eu, clientes: [], fora: [], prazo: null, campanha: '', itens: [], espera: null, escolhaCliente: null };
+}
+
+// Funde o que a IA leu no pedido aberto.
+async function aplicarArgs(a) {
+  console.info('[fazer_pedido] args da IA', JSON.stringify(a));
+  // Pedido aninhado ({pedido:{…}}) ou campos soltos: tudo no mesmo nível.
+  if (a.pedido && typeof a.pedido === 'object' && !Array.isArray(a.pedido)) a = { ...a.pedido, ...a };
+  let acao = String(a.acao || '').toLowerCase();
+  // Com pedido aberto, só a frase de CRIAR recomeça; o resto que a IA chamar de "novo" é emenda.
+  if (acao === 'novo' && AG.pedidoAberto && AG.pedidoAberto.clientes.length && !fraseDeCriarPedido(AG.fraseAtual || '')) acao = 'muda';
+  // "muda a campanha da Talentus": cliente já no pedido + prazo/campanha = ajuste só dele.
+  if (acao === 'muda' && AG.pedidoAberto && (a.prazo || a.campanha != null) && !a.itens && !a.produto) {
+    const P0 = AG.pedidoAberto, cl = [a.clientes, a.cliente].flat().filter(Boolean).map(String);
+    const alvo = cl.length ? P0.clientes.filter(c => cl.some(x => x === c.codigo || norm(c.nome || '').includes(norm(x)))).map(c => c.codigo) : [];
+    const aj = { clientes: alvo.length ? alvo : null };
+    if (a.campanha != null) { const m = String(a.campanha).match(/\+\s*(28|56)/); aj.campanha = m ? '+' + m[1] : ''; }
+    if (a.prazo) { const pz = PEDIDO_NOVO.lerPrazo(a.prazo); if (pz) aj.prazo = pz; const m = String(a.prazo).match(/\+\s*(28|56)/); if (m) aj.campanha = '+' + m[1]; }
+    aplicaAjuste(P0, aj); return { avisos: [] };
+  }
+  if (acao === 'cancela') { AG.pedidoAberto = null; return { cancelado: true }; }
+  // "comissionista 114611" que caiu na IA não é pedido novo: só escolhe o comissionista do aberto.
+  const soComiss = a.comissionista && !a.itens && !a.produto && !a.produtos && !a.clientes && !a.cliente;
+  if (!AG.pedidoAberto || (acao === 'novo' && !soComiss)) AG.pedidoAberto = pedidoVazio();
+  const P = AG.pedidoAberto, avisos = [];
+  if (a.comissionista) { const c = comissionistaDe(a.comissionista); if (c && APP.veTudo) P.comissionista = c[0]; }
+  if (acao === 'tira') {
+    const sai = (Array.isArray(a.clientes) ? a.clientes : []).map(String);
+    P.clientes = P.clientes.filter(c => !sai.includes(c.codigo));
+    const nomes = (Array.isArray(a.itens) ? a.itens : []).map(x => norm(x.produto || ''));
+    if (nomes.length) P.itens = P.itens.filter(it => !nomes.some(n => n && (norm(it.produto).includes(n) || norm(it.nomeDito).includes(n))));
+  } else {
+    // Clientes: "clientes" ou "cliente", lista ou texto; sem nada da IA num pedido novo, os códigos soltos do texto
+    // (3 a 7 dígitos, fora a composição da caixa e o que está em data/prazo).
+    let cls = [a.clientes, a.cliente].flat().filter(Boolean).flatMap(c => typeof c === 'string' ? c.split(/[\s,;]+(?:e\s+)?/) : [c]).filter(Boolean);
+    if (!cls.length && (acao === 'novo' || !P.clientes.length)) {
+      const t = PEDIDO_NOVO.lerDoTexto(AG.fraseAtual || '');
+      cls = (String(AG.fraseAtual || '').replace(/\d+(\s*\/\s*\d+)+/g, ' ').match(/\b\d{3,7}\b/g) || []).filter(c => c !== t.comp && !COMISSIONISTAS.some(([k]) => k === c));
+    }
+    avisos.push(...await resolverClientes(P, cls));
+    // A IA às vezes muda o nome dos campos ou põe o item solto nos args: aceita os dois.
+    let itens = Array.isArray(a.itens) ? a.itens : a.itens && typeof a.itens === 'object' ? [a.itens] : [];
+    if (!itens.length && (a.produto || a.nome)) itens = [{ produto: a.produto || a.nome, cor: a.cor, faixa: a.faixa, comp: a.comp, caixas: a.caixas, imediato: a.imediato, data: a.data }];
+    if (!itens.length && Array.isArray(a.produtos)) itens = a.produtos.map(x => typeof x === 'string' ? { produto: x } : x);
+    // Nem assim veio produto: o da frase do vendedor ("pedido de Marte preto pro…", "01 cx de cosmo pto").
+    if (!itens.length && acao !== 'tira' && acao !== 'muda') { const tp = PEDIDO_NOVO.lerDoTexto(AG.fraseAtual || '').produto; if (tp) itens = [{ produto: tp }]; }
+    itens = itens.map(x => ({ ...x, produto: x.produto || x.nome || x.modelo || x.descricao, comp: x.comp || (/^\d{3,}$/.test(String(x.grade || '')) ? x.grade : x.comp) }));
+    // Um produto só nesta mensagem: o que a IA não copiou, o texto completa (faixa, composição, caixas, imediato, data, prazo).
+    if (itens.length === 1 && acao !== 'muda') {
+      const t = PEDIDO_NOVO.lerDoTexto(AG.fraseAtual || ''), x = itens[0];
+      if (!x.faixa && t.faixa) x.faixa = t.faixa;
+      if (!x.comp && t.comp) x.comp = t.comp;
+      if ((x.caixas == null || x.caixas === '') && t.caixas) x.caixas = `${t.caixas.caixas}cx de ${t.caixas.porCaixa}`;
+      if (!x.imediato && !x.data) { if (t.imediato) x.imediato = true; else if (t.data) x.data = t.data; }
+      if (!a.prazo && t.prazo) a.prazo = `${t.prazo.prazoMedio}/${t.prazo.parcelas}`;
+      if (!a.campanha && t.campanha) a.campanha = t.campanha;
+    }
+    for (const x of itens) {
+      const alvo = acao === 'muda' ? (P.itens.find(it => x.produto && (norm(it.produto).includes(norm(x.produto)) || norm(it.nomeDito) === norm(x.produto))) || (P.itens.length === 1 ? P.itens[0] : null)) : null;
+      if (alvo) mudaItem(alvo, x); else if (x.produto) P.itens.push(itemNovo(x));
+      else if (P.itens.length) mudaItem(P.itens[P.itens.length - 1], x);
+    }
+  }
+  if (a.prazo) { const pz = PEDIDO_NOVO.lerPrazo(a.prazo); if (pz) P.prazo = pz; }
+  if (a.campanha != null && a.campanha !== '') { const m = String(a.campanha).match(/\+\s*(28|56)/); P.campanha = m ? '+' + m[1] : ''; }
+  else if (a.prazo && /\+\s*(28|56)/.test(a.prazo)) P.campanha = '+' + a.prazo.match(/\+\s*(28|56)/)[1];
+  return { avisos };
+}
+
+// Campanha/prazo de um ou mais clientes; sem cliente, vale para o pedido inteiro.
+function aplicaAjuste(P, aj) {
+  const alvo = aj.clientes ? P.clientes.filter(c => aj.clientes.includes(c.codigo)) : null;
+  if ('campanha' in aj) { if (alvo) alvo.forEach(c => { c.campanha = aj.campanha; }); else { P.campanha = aj.campanha; P.clientes.forEach(c => { delete c.campanha; }); } }
+  if (aj.prazo) {
+    if (alvo) alvo.forEach(c => { c.prazo = { ...aj.prazo, origem: 'cliente' }; });
+    else { P.prazo = aj.prazo; P.clientes.forEach(c => { if (c.prazo && c.prazo.origem === 'cliente') c.prazo = null; }); }
+  }
+}
+
+// Lê a resposta curta à pergunta pendente, sem IA. true = entendeu.
+// Só aceita a mensagem INTEIRA no formato da resposta ("2cx", "37-42 123321", "56/3 +56", "imediato",
+// o botão): qualquer outra coisa ("boletos do 18529", "quero mais 1cx") vai para a IA, com o pedido aberto.
+function respostaDoPedido(texto) {
+  const P = AG.pedidoAberto, e = P && P.espera; if (!e) return false;
+  const s = String(texto || '').trim().replace(/[.!]+$/, ''), it = e.item != null ? P.itens[e.item] : null;
+  if (/^cancela(r)?(\s+o)?(\s+pedido)?$/i.test(s)) { AG.pedidoAberto = null; return 'cancelado'; }
+  if (e.campo === 'comissionista') {
+    if (!/^(comissionista\s+)?[\p{L}\d]+(\s+[\p{L}]+)?$/iu.test(s)) return false;
+    const c = comissionistaDe(s); if (!c) return false; P.comissionista = c[0]; return true;
+  }
+  if (e.campo === 'clientes') {
+    if (!/^(clientes?\s+)?\d{3,}([\s,;e]+\d{3,})*$/i.test(s)) return false;
+    for (const c of s.match(/\d{3,}/g)) if (!P.clientes.some(x => x.codigo === c)) P.clientes.push({ codigo: c, nome: nomeCliente(c) });
+    P.escolhaCliente = null; return true;
+  }
+  if (e.campo === 'prazo') {
+    if (!/^(prazo\s+)?\d{1,3}(\s*\/\s*\d{1,3})+(\s*\+\s*(28|56))?$/i.test(s)) return false;
+    const pz = PEDIDO_NOVO.lerPrazo(s); if (!pz) return false;
+    const so = e.clientes && e.clientes.length < P.clientes.length ? e.clientes : null;
+    if (so) for (const c of P.clientes) { if (so.includes(c.codigo)) c.prazo = { ...pz, origem: 'resposta' }; }
+    else P.prazo = pz;
+    const m = s.match(/\+\s*(28|56)/); if (m) P.campanha = '+' + m[1]; return true;
+  }
+  // Ajuste no meio do pedido: "talentus tem campanha +56", "o 70408 é prazo 28/56/84", "sem campanha".
+  const aj = PEDIDO_NOVO.ajusteDoTexto(s, P.clientes);
+  if (aj) { aplicaAjuste(P, aj); return true; }
+  if (e.campo === 'confirmar') return /^(sim|ok|isso|pode|pode gerar|gera|gerar|confirm[ao]|confirmar( e gerar)?|manda( ver)?|t[aá] certo|certo)$/i.test(s) ? 'confirmar' : false;
+  if (!it) return false;
+  if (e.campo === 'produto') { const m = s.match(/^produto\s+(.+)$/i); if (!m) return false; mudaItem(it, { produto: m[1] }); return true; }
+  if (e.campo === 'cor') {
+    const v = s.replace(/^cor\s+/i, ''), cand = it.candidatos || [];
+    // O botão manda "cor <artigo> <cor>": duas cores de mesmo nome em artigos diferentes não se confundem.
+    const c = cand.find(x => v === `${x.artigo} ${x.cor}`) || (cand.filter(x => PEDIDO_NOVO.chave(x.cor) === PEDIDO_NOVO.chave(v)).length === 1 ? cand.find(x => PEDIDO_NOVO.chave(x.cor) === PEDIDO_NOVO.chave(v)) : null);
+    if (!c) return false;
+    Object.assign(it, { artigo: c.artigo, produto: c.produto, cor: c.cor, marca: c.marca, candidatos: null }); return true;
+  }
+  if (e.campo === 'caixas') {
+    if (!/^\d+\s*(cx|cxs|caixas?)?(\s*(de|c\/|com)\s*\d+)?$/i.test(s)) return false;
+    const c = PEDIDO_NOVO.lerCaixas(s) || { caixas: Number(s.match(/\d+/)[0]), porCaixa: it.porCaixa || 12 };
+    it.caixas = c.caixas; it.porCaixa = c.porCaixa; return true;
+  }
+  if (e.campo === 'grade') {
+    // "37-42 123321", "37-42, 123321", "do 37 ao 42 grade 123321", "123321" (a faixa vem depois) ou só "37-42".
+    const fx = s.match(/(\d{2})\s*(?:-|a|ao|até|ate|à)\s*(\d{2})/i), resto = fx ? s.replace(fx[0], ' ') : s;
+    const cp = resto.match(/\b\d{3,}\b/);
+    if (!fx && !cp) return false;
+    if (resto.replace(cp ? cp[0] : '', ' ').replace(/\b(grade|do|da|de|numera\w*|tamanhos?|composi\w*)\b|[,;:\s]/gi, '')) return false;
+    if (fx) it.faixa = `${fx[1]}-${fx[2]}`; if (cp) it.comp = cp[0]; return true;
+  }
+  if (e.campo === 'data') { const d = dataDoTexto(s, true); if (!d) return false; it.imediato = !!d.imediato; it.data = d.data || ''; return true; }
+  if (e.campo === 'tabela') {
+    if (/^(sem\s+(tabela\s+)?promocional|padr[aã]o|n[aã]o)$/i.test(s)) { it.querPromo = false; it.tabela = ''; return true; }
+    const m = s.toUpperCase().match(/^(?:TABELA\s+)?([A-Z]{1,2}\d{3,4})$/); if (!m) return false; it.tabela = m[1]; it.querPromo = false; return true;
+  }
+  return false;
+}
+
+// O próximo passo: a pergunta do que falta (com botões) ou o resumo.
+async function proximoPassoPedido(avisos = []) {
+  const P = AG.pedidoAberto, B = await basePedido(), av = [...avisos];
+  P.espera = null;
+  // DEV/CMS: o comissionista vem antes de tudo, porque é dele a carteira que vale.
+  if (!P.comissionista) { P.espera = { campo: 'comissionista' };
+    return { respostaPronta: 'Para qual comissionista é o pedido?', opcoes: COMISSIONISTAS.map(([c, n]) => ({ rotulo: `${c} – ${n}`, valor: `comissionista ${c}` })) }; }
+  // Carteira: quem não é do comissionista sai e é avisado.
+  if (P.comissionista) {
+    const cart = carteiraDe(P.comissionista);
+    if (cart) for (const c of [...P.clientes]) if (!cart.has(c.codigo)) { P.clientes = P.clientes.filter(x => x !== c); P.fora.push(c); av.push(`o ${c.codigo}${c.nome ? ' ' + c.nome : ''} não é da carteira${APP.veTudo ? ' desse comissionista' : ' sua'}, deixei de fora`); }
+  }
+  for (const it of P.itens) casaItem(B, it);
+  // Calçado só: o que casou fora do catálogo de calçados nem entra.
+  const btn = (rotulo, valor) => ({ rotulo, valor: valor || rotulo });
+  const responde = (pergunta, opcoes = []) => { const t = (av.length ? av.map(x => '• ' + x[0].toUpperCase() + x.slice(1) + '.').join('\n') + '\n\n' : '') + pergunta;
+    return { respostaPronta: t, opcoes }; };
+  if (P.escolhaCliente) { P.espera = { campo: 'clientes' }; const o = P.escolhaCliente; return responde('Qual destas lojas?', o); }
+  // Produto que não achei ou cor ambígua vêm antes do resto.
+  for (let i = 0; i < P.itens.length; i++) {
+    const it = P.itens[i];
+    if (it.parecidos) { P.espera = { campo: 'produto', item: i };
+      return responde(it.parecidos.length ? `Não achei o calçado "${it.nomeDito}". É um destes?` : `Não achei o calçado "${it.nomeDito}". Pode escrever o nome de outro jeito? (Por enquanto eu só monto pedido de calçado.)`,
+        it.parecidos.map(n => btn(n, 'produto ' + n))); }
+    if (it.candidatos) { P.espera = { campo: 'cor', item: i };
+      const rot = x => `${x.cor}${it.candidatos.some(y => y !== x && y.cor === x.cor) ? ' · ' + x.artigo : ''}`;
+      return responde(`${it.corDita ? `Qual cor de "${it.corDita}"` : 'Qual cor'} do ${it.produto}?`, it.candidatos.slice(0, 12).map(x => btn(rot(x), `cor ${x.artigo} ${x.cor}`))); }
+  }
+  // Datas: imediato calcula; data dita confere (avisa e segue).
+  const nCli = Math.max(1, P.clientes.length);
+  for (const it of P.itens) {
+    if (!it.artigo) continue;
+    const pares = PEDIDO_NOVO.paresDoItem(it) * nCli;
+    if (it.imediato && pares) { const r = PEDIDO_NOVO.dataImediata(dispDoItem(B, it), pares, new Date()); it.data = r.data; it.aviso = r.aviso; }
+    else if (it.data && pares) it.aviso = PEDIDO_NOVO.confereData(dispDoItem(B, it), pares, it.data, new Date());
+  }
+  // Prazo de cada cliente: o do último pedido dele (mesma marca primeiro). O que o
+  // vendedor disser no texto vale para todos e passa por cima.
+  const marcas = [...new Set(P.itens.map(i => i.marca).filter(Boolean))];
+  for (const c of P.clientes) if (!c.prazo || c.prazo.origem === 'historico') {
+    const h = PEDIDO_NOVO.prazoDoCliente(B.prazos, c.codigo, marcas);
+    c.prazo = h ? { ...h, origem: 'historico' } : null;
+  }
+  const f = PEDIDO_NOVO.faltando(P);
+  if (f) {
+    P.espera = { campo: f.campo, item: f.item, clientes: f.clientes };
+    const it = f.item != null ? P.itens[f.item] : null;
+    if (f.campo === 'comissionista') return responde(f.pergunta, COMISSIONISTAS.map(([c, n]) => btn(`${c} – ${n}`, `comissionista ${c}`)));
+    if (f.campo === 'caixas') return responde(f.pergunta, [btn('1 cx de 12', '1cx'), btn('2 cx de 12', '2cx'), btn('1 cx de 6', '1cx de 6')]);
+    if (f.campo === 'grade') {
+      const de = it && it.faixa ? it.faixa : '';
+      const sug = it.porCaixa === 6 ? [['', '1221'], ['', '2211']] : [['', '123321'], ['', '122331'], ['', '1223211']];
+      return responde(f.pergunta + (de ? '' : ' Ex.: 37-42 123321.'), de ? sug.filter(([, c]) => c.length === PEDIDO_NOVO.faixaDe(de)[1] - PEDIDO_NOVO.faixaDe(de)[0] + 1).map(([, c]) => btn(`${de} ${c}`, `grade ${de} ${c}`)) : []);
+    }
+    if (f.campo === 'data') return responde(f.pergunta, [btn('Imediato', 'imediato')]);
+    if (f.campo === 'prazo') {
+      // O prazo que já veio do histórico de outro cliente vira o 1º botão.
+      const ja = [...new Set(P.clientes.filter(c => c.prazo).map(c => c.prazo.cond || `${c.prazo.prazoMedio}/${c.prazo.parcelas}`))];
+      const pad = ['28/56/84', '28/56/84 +56', '35/63/91'].filter(x => !ja.includes(x));
+      return responde(f.pergunta + ' (ex.: 56/3, 28/56/84; com campanha: 56/3 +56)', [...ja.slice(0, 2), ...pad].map(x => btn(x, 'prazo ' + x)));
+    }
+    return responde(f.pergunta);
+  }
+  // Tabela promocional pedida: as do produto viram botões.
+  for (let i = 0; i < P.itens.length; i++) {
+    const it = P.itens[i]; if (!it.querPromo) continue;
+    const ts = [...(B.tabs.get(it.artigo) || [])].sort();
+    if (!ts.length) { it.querPromo = false; av.push(`o ${it.produto} ${it.cor} não está em nenhuma tabela promocional; fica na ${PEDIDO_NOVO.TABELA_PADRAO[it.marca]}`); continue; }
+    P.espera = { campo: 'tabela', item: i };
+    return responde(`Em qual tabela promocional vai o ${it.produto} ${it.cor}?`, [...ts.map(t => btn(t, 'tabela ' + t)), btn('Sem promocional', 'sem promocional')]);
+  }
+  P.espera = { campo: 'confirmar' }; P.ver = (P.ver || 0) + 1;
+  return { respostaPronta: (av.length ? av.map(x => '• ' + x[0].toUpperCase() + x.slice(1) + '.').join('\n') + '\n\n' : '') + 'Confere o pedido antes de eu gerar a planilha:', cartao: cartaoResumoPedido(P) };
+}
+
+// "Prazo médio 56 dias em 3x" quando é um só; por cliente quando muda; marca o que veio do último pedido.
+function prazoResumo(P) {
+  const txt = z => `${z.prazoMedio} dias em ${z.parcelas}x`;
+  const de = P.clientes.map(c => ({ c, z: PEDIDO_NOVO.prazoDe(P, c) }));
+  const hist = z => z && z.origem === 'historico' && !P.prazo ? ' (último pedido)' : '';
+  if (new Set(de.map(x => txt(x.z))).size === 1) return `Prazo médio ${txt(de[0].z)}${de.every(x => hist(x.z)) ? ' (último pedido)' : ''}`;
+  return 'Prazo médio: ' + de.map(x => `${esc(x.c.codigo)} ${txt(x.z)}${hist(x.z)}`).join(' · ');
+}
+const comissNome = cod => (COMISSIONISTAS.find(([c]) => c === String(cod)) || [, String(cod)])[1];
+function cartaoResumoPedido(P) {
+  const nCli = P.clientes.length, B = PEDIDO_NOVO;
+  const marcas = [...new Set(P.itens.map(i => i.marca))];
+  const nDig = P.clientes.length * marcas.length;
+  let pares = 0;
+  const itens = P.itens.map(it => {
+    const pp = B.paresDoItem(it); pares += pp * nCli;
+    return `<div class="pd-it">• <b>${esc(it.produto)} ${esc(it.cor)}</b> · ${esc(it.faixa.replace('-', '–'))} ${esc(it.comp)} · ${it.caixas} cx de ${it.porCaixa} (${pp} pares) · ${esc(B.fmtBr(new Date(it.data + 'T12:00:00')))}${it.imediato ? ' (imediato)' : ''}` +
+      `<div class="pd-tab">Tabela ${esc(it.tabela || B.TABELA_PADRAO[it.marca])}</div>${it.aviso ? `<div class="pd-aviso">⚠️ ${esc(it.aviso)}</div>` : ''}</div>`;
+  }).join('');
+  const campCli = c => marcas.map(m => B.campanhaDe(m, B.campanhaDoCliente(P, c))).filter(Boolean).join(' / ') || 'nenhuma';
+  const cs = P.clientes.map(campCli), camp = new Set(cs).size <= 1 ? (cs[0] || 'nenhuma') : P.clientes.map((c, i) => `${c.codigo} ${cs[i]}`).join(' · ');
+  return `<div class="cartao-dae cartao-pedido"><div class="pd-cab">Pedido · ${esc(comissNome(P.comissionista))}</div>` +
+    `<div class="pd-cli"><b>${nCli} cliente${nCli > 1 ? 's' : ''}:</b> ${P.clientes.map(c => `${esc(c.codigo)}${c.nome ? ' ' + esc(c.nome) : ''}`).join(' · ')}` +
+    `${P.fora.length ? `<div class="pd-fora">Fora da carteira (não entram): ${P.fora.map(c => `<s>${esc(c.codigo)}</s>`).join(' · ')}</div>` : ''}</div>` +
+    `<div class="pd-itens">${itens}</div>` +
+    `<div class="pd-cond">${prazoResumo(P)} · Campanha${new Set(cs).size > 1 ? ':' : ''} ${esc(camp)}</div>` +
+    `<div class="pd-tot">${nDig} digitaç${nDig > 1 ? 'ões' : 'ão'} · ${pares} pares</div>` +
+    `<div class="acoes"><button class="sug forte" data-pedido-ok="${P.ver}">Confirmar e gerar</button><button class="btn-sec" data-pedido-corrigir="1">Corrigir</button></div>` +
+    `<div class="dots-rot" data-pedido-st></div></div>`;
+}
+
+async function xlsxPedidoEbm(P) {
+  if (typeof XLSX === 'undefined') await carregarScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  const ws = XLSX.utils.aoa_to_sheet(PEDIDO_NOVO.linhasEbm(P).aoa), wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Pedido');
+  const agora = new Date(), d2 = n => String(n).padStart(2, '0');
+  const nome = `pedido_nexo_${P.comissionista}_${agora.getFullYear()}${d2(agora.getMonth() + 1)}${d2(agora.getDate())}-${d2(agora.getHours())}${d2(agora.getMinutes())}.xlsx`;
+  return { blob: new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nome };
+}
+
+// O PDF do pedido ainda não digitado: o desenho do pdfCopiaPedido, só com o que o pedido tem.
+async function pdfPedidoNovo(P, cli) {
+  if (!(window.jspdf && window.jspdf.jsPDF)) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), B = PEDIDO_NOVO;
+  const W = 297, ML = 5.5, MR = 291.5, agora = new Date();
+  const T = (txt, x, y, o = {}) => { doc.setFont('helvetica', o.b ? 'bold' : 'normal'); doc.setFontSize(o.s || 7.5); doc.text(String(txt ?? ''), x, y, o.r ? { align: 'right' } : o.c ? { align: 'center' } : undefined); };
+  const L = (x1, y1, x2, y2, w = 0.2) => { doc.setLineWidth(w); doc.line(x1, y1, x2, y2); };
+  const cad = (APP.cad && APP.cad.get(String(cli.codigo))) || {};
+  T('VULCANOR', ML, 7); T(`${agora.toLocaleDateString('pt-BR')} ${agora.toLocaleTimeString('pt-BR')}`, MR, 7, { r: true });
+  T('Pedido', W / 2, 14, { b: true, s: 15, c: true });
+  doc.setTextColor(185, 28, 28); T('PEDIDO NÃO DIGITADO — conferir antes de subir no EBM', W / 2, 19.5, { b: true, s: 9, c: true }); doc.setTextColor(0, 0, 0);
+  L(ML, 21.5, MR, 21.5, 0.5);
+  const faixas = [22.6, 30.9, 39.8];
+  doc.setLineWidth(0.2); doc.rect(ML, faixas[0], MR - ML, faixas[2] - faixas[0]); L(ML, faixas[1], MR, faixas[1]);
+  const camp = [...new Set(P.itens.map(i => B.campanhaDe(i.marca, B.campanhaDoCliente(P, cli))))].filter(Boolean).join(' / ');
+  const tabs = [...new Set(P.itens.map(i => i.tabela || B.TABELA_PADRAO[i.marca]))].join(' / ');
+  [[[5.5, 'Cliente (Código - Razão Social)', `${cli.codigo} - ${cad.razao || cli.nome || ''}`.slice(0, 48)], [90, 'CNPJ', cad.doc || ''], [125, 'Cidade', `${cad.cidade || ''}${cad.uf ? '/' + cad.uf : ''}`],
+    [175, 'Campanha Comercial', camp], [215, 'Antecipação', 'N'], [240, 'Dt Firme', 'N'], [262, 'Embal.', [...new Set(P.itens.map(i => Object.keys(B.lerGrade(i.faixa, i.comp).tam).length > 1 ? 'M' : 'S'))].join('/')]],
+   [[5.5, 'PREPOSTO', `${P.comissionista} - ${comissNome(P.comissionista)}`], [90, 'Tabela Preço', tabs], [125, 'Prazo Médio', `${B.prazoDe(P, cli).prazoMedio} dias`], [150, 'Qtd Parc.', String(B.prazoDe(P, cli).parcelas)],
+    [175, 'Tp. Entrega', '3 - Total Artigo/Cor'], [215, 'Pedido Mãe', 'N']]].forEach((fx, i) => fx.forEach(([x, rot, val], j) => {
+    if (j > 0) L(x - 1, faixas[i], x - 1, faixas[i + 1]);
+    T(rot, x, faixas[i] + 2.8, { b: true }); T(val, x, faixas[i] + 6.8);
+  }));
+  L(ML, 41, MR, 41, 0.5);
+  T('Itens do Pedido', ML, 45, { b: true, s: 10.5 });
+  const yh = 47.3;
+  [['Item', ML], ['Família', 12], ['Subfamília', 30], ['Artigo', 44], ['Cor', 84], ['Grade', 104], ['Faixa', 121], ['Caixas', 134], ['Dt Desejada', 146]].forEach(([t, x]) => T(t, x, yh, { b: true, s: 5.6 }));
+  T('Total', MR, yh, { b: true, s: 5.6, r: true }); L(ML, 48.3, MR, 48.3);
+  let y = 52, n = 0, tot = 0;
+  for (const it of P.itens) {
+    if (y > 185) { doc.addPage(); T('Itens do Pedido (continuação)', ML, 12, { b: true, s: 10.5 }); y = 18; }
+    n++;
+    const g = B.lerGrade(it.faixa, it.comp), pares = g.soma * it.caixas, foto = await detFoto(it.artigo, it.cor).catch(() => ({}));
+    T(String(n), ML, y, { s: 6 }); T(it.marca === 'UA' ? 'UNDER ARMOUR' : 'OLYMPIKUS', 12, y, { s: 6 }); T(String(foto.seg || '').toUpperCase().slice(0, 8), 30, y, { s: 6 });
+    T(`${it.artigo} / ${it.produto}`.slice(0, 30), 44, y, { s: 6 }); T(it.cor, 84, y, { s: 6 }); T(`${it.comp} = ${g.soma}`, 104, y, { s: 6 }); T(`${it.caixas} de ${it.porCaixa}`, 134, y, { s: 6 });
+    T(it.faixa.replace('-', ' - '), 121, y, { s: 6 }); T(B.fmtBr(new Date(it.data + 'T12:00:00')), 146, y, { s: 6 });
+    const tams = Object.keys(g.tam).map(Number).sort((a, b) => a - b), x0 = 190, dx = 7.8;
+    tams.forEach((t, i) => T(String(t), x0 + i * dx, y, { s: 6, r: true }));
+    T('Encomendada', 166, y + 3.4, { s: 6 });
+    tams.forEach((t, i) => T(String(g.tam[t] * it.caixas), x0 + i * dx, y + 3.4, { s: 6, r: true }));
+    T(String(pares), MR, y + 3.4, { s: 6, r: true });
+    if (it.aviso) { doc.setTextColor(180, 83, 9); T('Atenção: ' + it.aviso, 44, y + 7, { s: 6 }); doc.setTextColor(0, 0, 0); }
+    if (foto.url) { const k = Math.min(16 / foto.w, 8 / foto.h); doc.addImage(foto.url, 'JPEG', 86 + (16 - foto.w * k) / 2 - 2, y + 1.5, foto.w * k, foto.h * k); }
+    tot += pares; y += 12.5; L(ML, y - 2.6, MR, y - 2.6);
+  }
+  T('Total Encomendada', 247.5, y + 1, { s: 6 }); T(String(tot), MR, y + 1, { s: 6, r: true });
+  const pgs = doc.getNumberOfPages();
+  for (let i = 1; i <= pgs; i++) { doc.setPage(i); L(ML, 202, MR, 202); T('Gerado pelo Nexo · não é pedido digitado no EBM', ML, 205, { s: 6.5 }); T(`Página ${i} de ${pgs}`, MR, 205, { s: 6.5, r: true }); }
+  const limpo = `Pedido ${cli.codigo} ${cli.nome || ''}`.replace(/[\\/:*?"<>|]/g, '').trim();
+  return { blob: doc.output('blob'), nome: `${limpo}.pdf` };
+}
+
+// O toque no resumo: só aqui saem a planilha e os PDFs.
+document.addEventListener('click', async ev => {
+  const cor = ev.target.closest('[data-pedido-corrigir]');
+  if (cor) {
+    const c = cor.closest('.cartao-pedido'); c.querySelector('.acoes').remove();
+    if (AG.pedidoAberto) AG.pedidoAberto.espera = null;
+    c.querySelector('[data-pedido-st]').textContent = 'O que eu mudo? Escreva aqui embaixo (ex.: "muda o prazo para 35/63/91", "tira o 13186", "adiciona 1cx de Marte preto").';
+    rolar(); return;
+  }
+  const ok = ev.target.closest('[data-pedido-ok]');
+  if (!ok) return;
+  const c = ok.closest('.cartao-pedido'), st = c.querySelector('[data-pedido-st]'), P = AG.pedidoAberto;
+  if (!P || !P.espera || P.espera.campo !== 'confirmar') { c.querySelector('.acoes').remove(); st.textContent = 'Esse pedido não está mais aberto. Mande o pedido de novo para eu montar.'; return; }
+  // Resumo antigo (o pedido mudou depois dele): gerar daqui sairia o pedido novo, que este cartão não mostra.
+  if (String(P.ver) !== ok.dataset.pedidoOk) { c.querySelector('.acoes').remove(); st.textContent = 'Esse resumo é antigo: o pedido mudou depois dele. Use o botão do resumo mais recente.'; return; }
+  c.querySelectorAll('button').forEach(x => { x.disabled = true; });
+  st.innerHTML = ampulheta('Gerando a planilha e os PDFs…'); rolar();
+  try {
+    const arqs = [await xlsxPedidoEbm(P)];
+    for (const cli of P.clientes) arqs.push(await pdfPedidoNovo(P, cli));
+    AG.pedidoAberto = null;
+    c.querySelector('.acoes').remove();
+    st.innerHTML = `<b>Pronto: a planilha do EBM e ${arqs.length - 1} PDF${arqs.length > 2 ? 's' : ''}.</b>`;
+    const box = document.createElement('div');
+    box.innerHTML = arqs.map((a, i) => cartaoArquivo({ blob: a.blob, nome: a.nome, rotulo: i === 0 ? 'Planilha para importar no EBM' : '' })).join('');
+    c.after(box);
+    AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: 'Pedido confirmado: a planilha do EBM e os PDFs foram gerados e aparecem no chat. O pedido foi fechado.' }) });
+  } catch (e) {
+    st.innerHTML = `<span class="aviso">Não consegui gerar: ${esc(e.message || String(e))}</span>`;
+    c.querySelectorAll('button').forEach(x => { x.disabled = false; });
+  }
+  rolar();
+});
+
+async function agFazerPedido(a) {
+  if (a && a._refazer) return { erro: 'ERRADO: esta mensagem é um PEDIDO NOVO e você TEM a ferramenta para isso. Agora devolva exatamente {"ferramenta":"fazer_pedido","args":{...}} com acao, clientes, itens (produto, cor, faixa, comp, caixas, imediato, data, tabela_promocional), prazo e campanha copiados do texto do vendedor. Não responda ao vendedor e não diga que não consegue.' };
+  const r = await aplicarArgs(a || {});
+  if (r.cancelado) return { respostaPronta: 'Pedido cancelado. Nada foi gerado.' };
+  return proximoPassoPedido(r.avisos);
+}
+
 // Uma pergunta inteira: pede à IA, roda as ferramentas que ela pedir e
 // devolve a resposta. Não mexe na tela (a bateria de testes usa o mesmo).
 async function agRodar(texto, aoPasso) {
@@ -6328,6 +6836,25 @@ async function agRodar(texto, aoPasso) {
     AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: resp }) });
     return { texto: resp, tabelas: [], extras, usadas: [{ nome: 'link_cliente', args: {} }] };
   }
+  // Pedido aberto esperando uma resposta ("2cx", "37-42 123321", "imediato", o botão da cor...): lida aqui, sem IA.
+  if (AG.pedidoAberto && AG.pedidoAberto.espera) {
+    const lida = respostaDoPedido(texto);
+    if (lida) {
+      AG.msgs.push({ role: 'user', content: texto });
+      aoPasso && aoPasso('fazer_pedido', 1);
+      let out;
+      if (lida === 'confirmar') {
+        // "pode gerar" = o botão do resumo mais recente.
+        const b = document.querySelector(`[data-pedido-ok="${AG.pedidoAberto.ver}"]`);
+        out = b ? (b.click(), { respostaPronta: 'Gerando a planilha e os PDFs: aparecem logo abaixo do resumo.' }) : await proximoPassoPedido();
+      } else out = lida === 'cancelado' ? { respostaPronta: 'Pedido cancelado. Nada foi gerado.' } : await proximoPassoPedido();
+      const extras = [];
+      if (out.cartao) extras.push(out.cartao);
+      if (out.opcoes && out.opcoes.length) extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);
+      AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: out.respostaPronta }) });
+      return { texto: out.respostaPronta, tabelas: [], extras, usadas: [{ nome: 'fazer_pedido', args: {} }] };
+    }
+  }
   if (pend) AG.linkPend = null;
   const cf = corrigirFrase(texto);
   // Uma palavra que pode ser duas coisas: pergunta antes de gastar consulta. Cada botão é a frase já certa.
@@ -6339,6 +6866,7 @@ async function agRodar(texto, aoPasso) {
       `<button class="sug" data-opcao="${esc(cf.texto.replace(d.palavra, o))}">${esc(o)}</button>`).join('')}</div>`] };
   }
   texto = cf.texto;
+  AG.fraseAtual = texto;   // fazer_pedido completa pelo texto o que a IA esquecer
   const entendi = cf.trocas.length ? texto : '';
   AG.msgs.push({ role: 'user', content: texto });
   const tabelas = [], extras = [], usadas = [];
@@ -6799,7 +7327,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('nxMe
 async function limparConversa() {
   if (!(await perguntaModal('Limpar a conversa?', 'Some tudo o que está aqui, neste e nos outros aparelhos em que você usa o Nexo. Não dá para desfazer.', 'Limpar', 'Cancelar'))) return;
   try { if (HIST.codigo) await chamarWorker('limparConversaNexo', { codigo: HIST.codigo }, 15000); } catch (e) { console.warn(e); }
-  HIST.fila = []; AG.msgs = []; AG.ultimaTabela = null; buscaFechar(); $('conversa').innerHTML = '';
+  HIST.fila = []; AG.msgs = []; AG.ultimaTabela = null; AG.pedidoAberto = null; buscaFechar(); $('conversa').innerHTML = '';
   const nome = String(APP.sessao.nome || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
   addMsg('ia', `<div class="ag-texto">Pronto, conversa limpa. O que você precisa${nome ? ', ' + esc(nome[0].toUpperCase() + nome.slice(1).toLowerCase()) : ''}?</div>`);
 }
@@ -7028,7 +7556,7 @@ async function iniciar() {
     $('verComo').innerHTML = '<option value="">Todos os vendedores</option>' +
       APP.dic.prep.map((p, i) => `<option value="${i}">${esc(p)}</option>`).join('');
     $('verComoWrap').hidden = false;
-    $('verComo').addEventListener('change', () => { APP.anteriores = []; APP.atual = null; APP.tela = ''; AG.msgs = []; AG.ultimaTabela = null; });
+    $('verComo').addEventListener('change', () => { APP.anteriores = []; APP.atual = null; APP.tela = ''; AG.msgs = []; AG.ultimaTabela = null; AG.pedidoAberto = null; });
   } else {
     APP.prep = acharPreposto(APP.sessao.nome);
     if (APP.prep < 0) { addMsg('ia', `<span class="aviso">Não achei nenhuma linha de ${esc(APP.sessao.nome)} na base.</span>`); return; }
