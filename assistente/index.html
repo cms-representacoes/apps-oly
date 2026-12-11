@@ -2042,7 +2042,7 @@ function agSistema(ctx) {
     '- reativar: clientes PARADOS para reativar (compraram até junho e, de julho em diante, não têm nota, carteira nem repasse; rede conta como um cliente só), com o que oferecer do Showroom do que eles compravam (repasse primeiro). Use para "quem eu preciso reativar", "clientes parados", "quem parou de comprar", "a Luar parou de comprar?", "o que oferecer pra Luar voltar". args: {"cliente" (opcional, para um só), "vendedor", "dias" (parado há pelo menos N dias), "so_repasse":true}.',
     '- meta_showroom: o que o Showroom tem (repasse, estoque, produção) de uma faixa ou família da META, para ajudar a fechar. Use para "o que tem no Showroom para fechar a meta de Conf. feminino", "o que vender para bater corrida e treino". args: {"faixa": o nome da faixa como na meta, "marca":"OLY|UA"}.',
     '- foto_produto: a FOTO de um produto do catálogo, com o botão de enviar no WhatsApp. Use para "manda a foto do marte infantil militar", "foto do 43649393", "tem foto da mochila X?". args: {"busca": a frase dele inteira}.',
-    '- fazer_pedido: MONTA UM PEDIDO NOVO para digitar no EBM (planilha de importação + PDF), a partir do que o vendedor escreveu ("faz um pedido de Marte preto pro 18529, 37-42 123321, 1cx, 56/3 +56, imediato"; ou uma lista de códigos de cliente seguida do produto). Também para EMENDAR o pedido aberto ("adiciona 1cx de cosmo pto", "tira o 13186", "muda o prazo para 28/56/84", "cancela o pedido"). Use SÓ para criar ou mudar pedido novo; "o pedido da Degraus", "carteira", "faturado" são a ferramenta pedido. args: {"acao":"novo|adiciona|tira|muda|cancela","clientes":["15392","108766"],"itens":[{"produto":"marte","cor":"preto","faixa":"37-42","comp":"123321","caixas":"1cx de 6","imediato":true,"data":"20/01","tabela_promocional":true}],"prazo":"56/3","campanha":"+56","comissionista":"jorge"}. Copie o TEXTO como o vendedor escreveu: NUNCA invente código de produto, cor, grade, data, prazo ou tabela, e deixe de fora o que ele não disse (a ferramenta pergunta o que falta). "1cx"/"01 caixa" vai em caixas como está; "imediato"/"pronta entrega" = imediato:true; "tabela promocional" = tabela_promocional:true. Em "tira"/"muda", mande só o que muda. A ferramenta já mostra as perguntas e o resumo: não repita nem resuma o pedido.',
+    '- fazer_pedido: MONTA UM PEDIDO NOVO para digitar no EBM (planilha de importação + PDF), a partir do que o vendedor escreveu ("faz um pedido de Marte preto pro 18529, 37-42 123321, 1cx, 56/3 +56, imediato"; ou uma lista de códigos de cliente seguida do produto). Também para EMENDAR o pedido aberto ("adiciona 1cx de cosmo pto", "tira o 13186", "muda o prazo para 28/56/84", "cancela o pedido"). Use SÓ para criar ou mudar pedido novo; "o pedido da Degraus", "carteira", "faturado" são a ferramenta pedido. args: {"acao":"novo|adiciona|tira|muda|cancela","clientes":["15392","108766"],"itens":[{"produto":"marte","cor":"preto","faixa":"37-42","comp":"123321","caixas":"1cx de 6","imediato":true,"data":"20/01","tabela_promocional":true}],"prazo":"56/3","campanha":"+56","comissionista":"jorge","colunas":{"Aceita Antecipação?":"S"}}. "colunas" muda QUALQUER coluna da planilha do EBM (Data Firme, Pedido Mãe, Aceita Antecipação?, Observação do Pedido, Observação da NF, Pedido do Cliente, Desconto Global, Forma de Embalar, Data Desejada…): no pedido vale para todos; dentro de um item, só para ele. Copie o TEXTO como o vendedor escreveu: NUNCA invente código de produto, cor, grade, data, prazo ou tabela, e deixe de fora o que ele não disse (a ferramenta pergunta o que falta). "1cx"/"01 caixa" vai em caixas como está; "imediato"/"pronta entrega" = imediato:true; "tabela promocional" = tabela_promocional:true. Em "tira"/"muda", mande só o que muda. A ferramenta já mostra as perguntas e o resumo: não repita nem resuma o pedido.',
     '- baixar: baixa em Excel ou PDF a última tabela de consultar, clientes_sem_pedido ou movimento. args: {"formato":"xlsx|pdf"}.',
     '- boleto: 2ª via dos boletos de um cliente, buscada no EBM da Vulcabras: parcelas em dia, vencidas e as que o sistema não emite (com o motivo), e o PDF para baixar. args: {"cliente","de":"AAAA-MM-DD","ate":"AAAA-MM-DD","todas":true|false}. Primeiro aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa boleto. Se o nome tiver várias lojas, a ferramenta mostra a lista para o vendedor escolher; "todas":true só quando ele pedir todas. O período é o do VENCIMENTO e pode ter vários meses ("de outubro a dezembro" = de 01/10 a 31/12); sem período citado, deixe de fora (vale o mês atual). Quando o resultado chegar, diga SEMPRE o período de vencimento que olhou e ofereça outro (os vencidos de meses anteriores ou os próximos meses). Demora até 1 minuto por cliente.',
     '',
@@ -6443,6 +6443,7 @@ function mudaItem(it, x) {
   if (x.imediato) { it.imediato = true; it.data = ''; }
   else if (x.data) { const d = dataDoTexto(x.data); if (d) { it.imediato = !!d.imediato; it.data = d.data || ''; } }
   if (x.tabela_promocional) { it.querPromo = true; it.tabela = ''; }
+  if (x.colunas && typeof x.colunas === 'object') { const av = []; aplicaColunas(it, x.colunas, av, [it]); if (av.length) (AG.pedidoAberto.avisosPend = AG.pedidoAberto.avisosPend || []).push(...av); }
   if (x.tabela != null && x.tabela !== '') { const t = String(x.tabela).toUpperCase().trim(); it.tabela = /^(NORMAL|PADR[AÃ]O|TRADICIONAL)$/.test(t) ? '' : t; it.querPromo = false; it.tabelaVista = true; }
 }
 function casaItem(B, it) {
@@ -6477,6 +6478,28 @@ function pedidoVazio() {
   return { comissionista: APP.veTudo ? '' : eu, clientes: [], fora: [], prazo: null, campanha: '', itens: [], espera: null, escolhaCliente: null };
 }
 
+// Colunas do EBM mudadas pelo vendedor ("colunas": {"Aceita Antecipação?": "S"}), no pedido (dono = P) ou num item.
+// Tabela de preço vai pelo caminho da tabela (o resumo mostra); datas passam pelo leitor de datas.
+function aplicaColunas(dono, colunas, avisos, itens) {
+  dono.colunas = dono.colunas || {};
+  for (const [nome, v] of Object.entries(colunas || {})) {
+    const col = PEDIDO_NOVO.colunaEbm(nome);
+    if (!col) { avisos.push(`não sei qual coluna da planilha é "${nome}" (ou ela é calculada pelo pedido); não mudei`); continue; }
+    if (col === 'Tabela de Preço') { const t = String(v || '').toUpperCase().trim(); for (const it of itens) { it.tabela = /^(NORMAL|PADR[AÃ]O)?$/.test(t) ? '' : t; it.tabelaVista = true; it.querPromo = false; } continue; }
+    let val = v;
+    if (/^Data/.test(col) && !['Data Firme'].includes(col)) { const d = dataDoTexto(String(v)); if (d && d.data) val = d.data; }
+    if (v === null || v === '' || /^(padr[aã]o|volta(r)?|limpa(r)?)$/i.test(String(v))) delete dono.colunas[col];
+    else dono.colunas[col] = PEDIDO_NOVO.valorColuna(col, val);
+  }
+  if (!Object.keys(dono.colunas).length) delete dono.colunas;
+}
+const colunasTexto = cs => Object.entries(cs || {}).map(([k, v]) => `${k.replace(/\?$/, '')}: ${v}`).join(' · ');
+// O valor de uma coluna no pedido para o PDF: o do pedido; se os itens mudam, junta.
+function valorDoPedido(P, col, padrao) {
+  const vs = [...new Set(P.itens.map(it => (it.colunas && it.colunas[col]) || (P.colunas && P.colunas[col]) || padrao))];
+  return vs.join('/');
+}
+
 // O pedido aberto como a IA precisa enxergar para entender "os da E4880", "exceto os da 2ª quinzena":
 // itens numerados com tabela atual, promocionais possíveis, data e aviso da fábrica.
 function pedidoParaIA(P) {
@@ -6484,9 +6507,10 @@ function pedidoParaIA(P) {
   const linhas = P.itens.map((it, i) => {
     const ts = B ? [...(B.tabs.get(it.artigo) || [])].sort().map(t => t + (B.vig.get(t) ? ` (vigência ${B.vig.get(t)})` : '')) : [];
     return `${i + 1}. ${it.produto || it.nomeDito} ${it.cor || it.corDita} · ${it.faixa} ${it.comp} · ${it.caixas} cx de ${it.porCaixa} · tabela ${it.tabela || 'normal'}` +
-      (ts.length ? ` · promocionais possíveis: ${ts.join(', ')}` : '') + ` · data ${it.imediato && !it.data ? 'imediato' : br(it.data) || '?'}` + (it.aviso ? ` · fábrica: ${it.aviso}` : '');
+      (ts.length ? ` · promocionais possíveis: ${ts.join(', ')}` : '') + ` · data ${it.imediato && !it.data ? 'imediato' : br(it.data) || '?'}` + (it.aviso ? ` · fábrica: ${it.aviso}` : '') + (it.colunas ? ` · colunas: ${colunasTexto(it.colunas)}` : '');
   });
-  return `PEDIDO ABERTO AGORA (clientes ${P.clientes.map(c => c.codigo).join(', ')}):\n${linhas.join('\n')}`;
+  return `PEDIDO ABERTO AGORA (clientes ${P.clientes.map(c => c.codigo).join(', ')}${P.colunas ? '; colunas do pedido: ' + colunasTexto(P.colunas) : ''}):\n${linhas.join('\n')}\n` +
+    `QUALQUER coluna da planilha do EBM pode ser mudada: mande "colunas": {"<nome da coluna>": valor} no pedido (vale para todos os itens) ou dentro do item {"n":…, "colunas":{…}} (só ele); valor "padrão" desfaz. Colunas: ${PEDIDO_NOVO.COLUNAS_LIVRES.join(', ')}. Padrões: Data Firme N, Pedido Mãe N, Aceita Antecipação? N, Tipo de Entrega 3, Forma de Embalar M (S se a grade é de um tamanho só). Sim/não = S/N.`;
 }
 
 // Funde o que a IA leu no pedido aberto.
@@ -6564,6 +6588,7 @@ async function aplicarArgs(a) {
       else if (P.itens.length) mudaItem(P.itens[P.itens.length - 1], x);
     }
   }
+  if (a.colunas && typeof a.colunas === 'object') aplicaColunas(P, a.colunas, avisos, P.itens);
   if (a.prazo) { const pz = PEDIDO_NOVO.lerPrazo(a.prazo); if (pz) P.prazo = pz; }
   if (a.campanha != null && a.campanha !== '') { const m = String(a.campanha).match(/\+\s*(28|56)/); P.campanha = m ? '+' + m[1] : ''; }
   else if (a.prazo && /\+\s*(28|56)/.test(a.prazo)) P.campanha = '+' + a.prazo.match(/\+\s*(28|56)/)[1];
@@ -6785,7 +6810,7 @@ function cartaoResumoPedido(P) {
   const itens = P.itens.map(it => {
     const pp = B.paresDoItem(it); pares += pp * nCli;
     return `<div class="pd-it">• <b>${esc(it.produto)} ${esc(it.cor)}</b> · ${esc(it.faixa.replace('-', '–'))} ${esc(it.comp)} · ${it.caixas} cx de ${it.porCaixa} (${pp} pares) · ${esc(B.fmtBr(new Date(it.data + 'T12:00:00')))}${it.imediato ? ' (imediato)' : ''}` +
-      `<div class="pd-tab">Tabela ${esc(it.tabela || B.TABELA_PADRAO[it.marca])}${it.tabela && it.tabela !== B.TABELA_PADRAO[it.marca] ? ' (promocional)' : ''}</div>${it.aviso ? `<div class="pd-aviso">⚠️ ${esc(it.aviso)}</div>` : ''}</div>`;
+      `<div class="pd-tab">Tabela ${esc(it.tabela || B.TABELA_PADRAO[it.marca])}${it.tabela && it.tabela !== B.TABELA_PADRAO[it.marca] ? ' (promocional)' : ''}${colunasTexto(it.colunas) ? ' · ' + esc(colunasTexto(it.colunas)) : ''}</div>${it.aviso ? `<div class="pd-aviso">⚠️ ${esc(it.aviso)}</div>` : ''}</div>`;
   }).join('');
   const campCli = c => marcas.map(m => B.campanhaDe(m, B.campanhaDoCliente(P, c))).filter(Boolean).join(' / ') || 'nenhuma';
   const cs = P.clientes.map(campCli), camp = new Set(cs).size <= 1 ? (cs[0] || 'nenhuma') : P.clientes.map((c, i) => `${c.codigo} ${cs[i]}`).join(' · ');
@@ -6794,6 +6819,7 @@ function cartaoResumoPedido(P) {
     `${P.fora.length ? `<div class="pd-fora">Fora da carteira (não entram): ${P.fora.map(c => `<s>${esc(c.codigo)}</s>`).join(' · ')}</div>` : ''}</div>` +
     `<div class="pd-itens">${itens}</div>` +
     `<div class="pd-cond">${prazoResumo(P)} · Campanha${new Set(cs).size > 1 ? ':' : ''} ${esc(camp)}</div>` +
+    (colunasTexto(P.colunas) ? `<div class="pd-cond"><b>Ajustes:</b> ${esc(colunasTexto(P.colunas))}</div>` : '') +
     `<div class="pd-tot">${nDig} digitaç${nDig > 1 ? 'ões' : 'ão'} · ${pares} pares</div>` +
     `<div class="acoes"><button class="sug forte" data-pedido-ok="${P.ver}">Confirmar e gerar</button><button class="btn-sec" data-pedido-corrigir="1">Corrigir</button></div>` +
     `<div class="dots-rot" data-pedido-st></div></div>`;
@@ -6825,9 +6851,9 @@ async function pdfPedidoNovo(P, cli) {
   const camp = [...new Set(P.itens.map(i => B.campanhaDe(i.marca, B.campanhaDoCliente(P, cli))))].filter(Boolean).join(' / ');
   const tabs = [...new Set(P.itens.map(i => i.tabela || B.TABELA_PADRAO[i.marca]))].join(' / ');
   [[[5.5, 'Cliente (Código - Razão Social)', `${cli.codigo} - ${cad.razao || cli.nome || ''}`.slice(0, 48)], [90, 'CNPJ', cad.doc || ''], [125, 'Cidade', `${cad.cidade || ''}${cad.uf ? '/' + cad.uf : ''}`],
-    [175, 'Campanha Comercial', camp], [215, 'Antecipação', 'N'], [240, 'Dt Firme', 'N'], [262, 'Embal.', [...new Set(P.itens.map(i => Object.keys(B.lerGrade(i.faixa, i.comp).tam).length > 1 ? 'M' : 'S'))].join('/')]],
+    [175, 'Campanha Comercial', camp], [215, 'Antecipação', valorDoPedido(P, 'Aceita Antecipação?', 'N')], [240, 'Dt Firme', valorDoPedido(P, 'Data Firme', 'N')], [262, 'Embal.', [...new Set(P.itens.map(i => Object.keys(B.lerGrade(i.faixa, i.comp).tam).length > 1 ? 'M' : 'S'))].join('/')]],
    [[5.5, 'PREPOSTO', `${P.comissionista} - ${comissNome(P.comissionista)}`], [90, 'Tabela Preço', tabs], [125, 'Prazo Médio', `${B.prazoDe(P, cli).prazoMedio} dias`], [150, 'Qtd Parc.', String(B.prazoDe(P, cli).parcelas)],
-    [175, 'Tp. Entrega', '3 - Total Artigo/Cor'], [215, 'Pedido Mãe', 'N']]].forEach((fx, i) => fx.forEach(([x, rot, val], j) => {
+    [175, 'Tp. Entrega', '3 - Total Artigo/Cor'], [215, 'Pedido Mãe', valorDoPedido(P, 'Pedido Mãe', 'N')]]].forEach((fx, i) => fx.forEach(([x, rot, val], j) => {
     if (j > 0) L(x - 1, faixas[i], x - 1, faixas[i + 1]);
     T(rot, x, faixas[i] + 2.8, { b: true }); T(val, x, faixas[i] + 6.8);
   }));

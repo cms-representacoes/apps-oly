@@ -467,6 +467,36 @@
   const TABELA_PADRAO = { OLY: 'OL032', UA: 'UA040' };
   const isoBr = iso => { const [a, m, d] = String(iso || '').split('-'); return a && m && d ? `${d}/${m}/${a}` : ''; };
 
+  // Qualquer coluna pode ser mudada pelo vendedor, menos as que o pedido calcula (número, cliente, produto,
+  // caixas, tamanhos, total): essas têm caminho próprio. Nome dito → coluna exata.
+  const CALCULADAS = new Set(['Nº', 'Comissionista', 'Cliente', 'Artigo', 'Descrição', 'Cor', 'Quantidade de Caixas', 'Total']);
+  const ehTamanho = h => /^\d{2}(\/\d{2})?$|^(PP|P|M|G|GG|U)$/.test(h);
+  const COLUNAS_LIVRES = CABECALHO_EBM.filter(h => !CALCULADAS.has(h) && !ehTamanho(h));
+  const APELIDOS = [[/antecipa/, 'Aceita Antecipação?'], [/firme/, 'Data Firme'], [/pedido\s*mae|\bmae\b/, 'Pedido Mãe'],
+    [/obs\w*\s*(da\s*)?(nf|nota)/, 'Observação da NF'], [/^obs\w*(\s*do\s*pedido)?$/, 'Observação do Pedido'],
+    [/ordem\s*de\s*compra|^oc$|pedido\s*do\s*cliente/, 'Pedido do Cliente'], [/embal/, 'Forma de Embalar'], [/desconto/, 'Desconto Global'],
+    [/tipo\s*de\s*entrega/, 'Tipo de Entrega'], [/libera/, 'Data da Liberação do Faturamento'], [/condi\w*\s*(de\s*)?pag/, 'Condição de Pagamento'],
+    [/data\s*(de\s*)?fatur|faturamento/, 'Data de Faturamento'], [/data\s*desejada|desejada/, 'Data Desejada'], [/tabela/, 'Tabela de Preço'],
+    [/parcela/, 'Número de Parcelas'], [/prazo/, 'Prazo Médio'], [/campanha/, 'Campanha'],
+    [/inicio\s*da\s*agenda|data\s*(da\s*)?agenda/, 'Data Início da Agenda'], [/horario\s*(de\s*)?inicio/, 'Horário Início da Agenda'], [/horario\s*(de\s*)?fim/, 'Horário Fim da Agenda']];
+  function colunaEbm(nome) {
+    const k = chave(nome); if (!k) return null;
+    const exata = CABECALHO_EBM.find(h => chave(h) === k);
+    if (exata) return COLUNAS_LIVRES.includes(exata) ? exata : null;
+    const t = semAcento(String(nome)).toLowerCase().trim();
+    const a = APELIDOS.find(([re]) => re.test(t));
+    return a ? a[1] : null;
+  }
+  const SN = new Set(['Data Firme', 'Pedido Mãe', 'Aceita Antecipação?']);
+  function valorColuna(col, v) {
+    if (SN.has(col)) { const t = semAcento(String(v)).toLowerCase().trim(); return v === true || /^(s|sim|true|aceita|pode|yes)$/.test(t) ? 'S' : 'N'; }
+    if (/^Data/.test(col)) {
+      const iso = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+      return String(v || '').trim();
+    }
+    return typeof v === 'number' ? v : String(v ?? '').trim();
+  }
+
   function linhasEbm(p) {
     const c = Object.fromEntries(CABECALHO_EBM.map((h, i) => [h, i]));
     const aoa = [CABECALHO_EBM.slice()], numeros = [], nDe = new Map();
@@ -485,6 +515,8 @@
         [c['Data Desejada']]: dt, [c['Data de Faturamento']]: dt,
         [c['Artigo']]: String(it.artigo), [c['Descrição']]: it.produto, [c['Cor']]: it.cor, [c['Quantidade de Caixas']]: Number(it.caixas),
       });
+      // O que o vendedor mandou mudar: o do pedido vale para todos, o do item passa por cima.
+      for (const [col, v] of Object.entries({ ...(p.colunas || {}), ...(it.colunas || {}) })) if (col in c && COLUNAS_LIVRES.includes(col)) r[c[col]] = v;
       let total = 0;
       for (const [t, q] of Object.entries(g.tam)) { const n = q * Number(it.caixas); r[c[String(t)]] = n; total += n; }
       r[c['Total']] = total;
@@ -493,6 +525,6 @@
     return { aoa, numeros };
   }
 
-  raiz.PEDIDO_NOVO = { lerDoTexto, completarItens, itensDoTexto, tabelaDoTexto, vigenciaCobre, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
+  raiz.PEDIDO_NOVO = { colunaEbm, valorColuna, COLUNAS_LIVRES, lerDoTexto, completarItens, itensDoTexto, tabelaDoTexto, vigenciaCobre, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.PEDIDO_NOVO;
 })(typeof window !== 'undefined' ? window : globalThis);

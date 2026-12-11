@@ -275,3 +275,36 @@ test('vigência da tabela x data do item', () => {
   assert.equal(P.vigenciaCobre('', '20/01/2027'), null);
   assert.equal(P.vigenciaCobre('campanha especial', '20/01/2027'), null);
 });
+
+// ---- Qualquer coluna do EBM (11/12): o vendedor pode mudar o que quiser, no pedido ou num item.
+test('coluna pelo nome do jeito que se fala', () => {
+  assert.equal(P.colunaEbm('aceita antecipação'), 'Aceita Antecipação?');
+  assert.equal(P.colunaEbm('antecipar'), 'Aceita Antecipação?');
+  assert.equal(P.colunaEbm('data firme'), 'Data Firme');
+  assert.equal(P.colunaEbm('Pedido Mae'), 'Pedido Mãe');
+  assert.equal(P.colunaEbm('observacao da nf'), 'Observação da NF');
+  assert.equal(P.colunaEbm('ordem de compra'), 'Pedido do Cliente');
+  assert.equal(P.colunaEbm('embalagem'), 'Forma de Embalar');
+  assert.equal(P.colunaEbm('desconto'), 'Desconto Global');
+  assert.equal(P.colunaEbm('Total'), null);            // calculada: não se muda à mão
+  assert.equal(P.colunaEbm('38'), null);
+  assert.equal(P.colunaEbm('cor do cadarço'), null);
+});
+test('valor da coluna: sim/não vira S/N, data vira dd/mm/aaaa', () => {
+  assert.equal(P.valorColuna('Aceita Antecipação?', 'sim'), 'S');
+  assert.equal(P.valorColuna('Data Firme', false), 'N');
+  assert.equal(P.valorColuna('Data Firme', 'não'), 'N');
+  assert.equal(P.valorColuna('Data Desejada', '2027-01-08'), '08/01/2027');
+  assert.equal(P.valorColuna('Data Desejada', '08/01/2027'), '08/01/2027');
+  assert.equal(P.valorColuna('Observação do Pedido', '  entregar de manhã '), 'entregar de manhã');
+});
+test('linhasEbm: coluna do pedido vale para todos, a do item passa por cima', () => {
+  const p = { comissionista: '114611', clientes: [{ codigo: '18529' }], prazo: { prazoMedio: 56, parcelas: 3 }, campanha: '',
+    colunas: { 'Aceita Antecipação?': 'S', 'Observação do Pedido': 'urgente' },
+    itens: [{ artigo: '1', produto: 'A', cor: 'PT', marca: 'OLY', faixa: '37-42', comp: '123321', caixas: 1, porCaixa: 12, data: '2027-01-08' },
+            { artigo: '2', produto: 'B', cor: 'PT', marca: 'OLY', faixa: '37-42', comp: '123321', caixas: 1, porCaixa: 12, data: '2027-01-08', colunas: { 'Aceita Antecipação?': 'N', 'Data Firme': 'S' } }] };
+  const { aoa } = P.linhasEbm(p), h = aoa[0], col = n => h.indexOf(n);
+  assert.deepEqual(aoa.slice(1).map(r => r[col('Aceita Antecipação?')]), ['S', 'N']);
+  assert.deepEqual(aoa.slice(1).map(r => r[col('Data Firme')]), ['N', 'S']);
+  assert.deepEqual(aoa.slice(1).map(r => r[col('Observação do Pedido')]), ['urgente', 'urgente']);
+});
