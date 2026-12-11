@@ -6448,8 +6448,8 @@ function casaItem(B, it) {
   if (it.artigo) return;
   const r = PEDIDO_NOVO.casarProduto(it.nomeDito, it.corDita, B.catalogo);
   it.candidatos = null; it.parecidos = null;
-  if (r.ok) Object.assign(it, { artigo: r.ok.artigo, produto: r.ok.produto, cor: r.ok.cor, marca: r.ok.marca });
-  else if (r.opcoes) { it.candidatos = r.opcoes; it.produto = r.opcoes[0].produto; }
+  if (r.ok) { Object.assign(it, { artigo: r.ok.artigo, produto: r.ok.produto, cor: r.ok.cor, marca: r.ok.marca }); it.corCorrigida = r.corrigida || ''; }
+  else if (r.opcoes) { it.candidatos = r.opcoes; it.sugerida = r.sugerida || null; it.corPedida = r.dita || ''; it.produto = r.opcoes[0].produto; }
   else it.parecidos = r.parecidos || [];
 }
 
@@ -6498,7 +6498,12 @@ async function aplicarArgs(a) {
   const soComiss = a.comissionista && !a.itens && !a.produto && !a.produtos && !a.clientes && !a.cliente;
   if (!AG.pedidoAberto || (acao === 'novo' && !soComiss)) AG.pedidoAberto = pedidoVazio();
   const P = AG.pedidoAberto, avisos = [];
-  if (a.comissionista) { const c = comissionistaDe(a.comissionista); if (c && APP.veTudo) P.comissionista = c[0]; }
+  // Comissionista: a IA manda em "comissionista" (às vezes true) ou "vendedor"; o texto ("comissionista Jorge") manda junto.
+  if (APP.veTudo) {
+    const mt = String(AG.fraseAtual || '').match(/\bcomissionista\s+([\p{L}\d]+)/iu);
+    const c = [a.comissionista, a.vendedor, mt && mt[1]].filter(v => typeof v === 'string' || typeof v === 'number').map(comissionistaDe).find(Boolean);
+    if (c) P.comissionista = c[0];
+  }
   if (acao === 'tira') {
     const sai = (Array.isArray(a.clientes) ? a.clientes : []).map(String);
     P.clientes = P.clientes.filter(c => !sai.includes(c.codigo));
@@ -6517,9 +6522,14 @@ async function aplicarArgs(a) {
     let itens = Array.isArray(a.itens) ? a.itens : a.itens && typeof a.itens === 'object' ? [a.itens] : [];
     if (!itens.length && (a.produto || a.nome)) itens = [{ produto: a.produto || a.nome, cor: a.cor, faixa: a.faixa, comp: a.comp, caixas: a.caixas, imediato: a.imediato, data: a.data }];
     if (!itens.length && Array.isArray(a.produtos)) itens = a.produtos.map(x => typeof x === 'string' ? { produto: x } : x);
+    // Itens em fila na frase ("VOA 3 GFT/PT 1CX … SOMA 2 … 1CX …"): vale a separação da frase,
+    // que é sempre igual (a IA às vezes junta itens, devolve só o texto ou parte "SOMA 2 GFT/GRE" errado).
+    if (acao !== 'tira' && acao !== 'muda') { const ft = PEDIDO_NOVO.itensDoTexto(AG.fraseAtual || ''); if (ft.length >= 2 && ft.length >= itens.length) itens = ft; }
     // Nem assim veio produto: o da frase do vendedor ("pedido de Marte preto pro…", "01 cx de cosmo pto").
     if (!itens.length && acao !== 'tira' && acao !== 'muda') { const tp = PEDIDO_NOVO.lerDoTexto(AG.fraseAtual || '').produto; if (tp) itens = [{ produto: tp }]; }
     itens = itens.map(x => ({ ...x, produto: x.produto || x.nome || x.modelo || x.descricao, comp: x.comp || (/^\d{3,}$/.test(String(x.grade || '')) ? x.grade : x.comp) }));
+    // Vários produtos: grade/data que a IA pôs no pedido (grade, previsao…) ou esqueceu valem para cada item.
+    if (acao !== 'muda') itens = PEDIDO_NOVO.completarItens(itens, AG.fraseAtual || '', a);
     // Um produto só nesta mensagem: o que a IA não copiou, o texto completa (faixa, composição, caixas, imediato, data, prazo).
     if (itens.length === 1 && acao !== 'muda') {
       const t = PEDIDO_NOVO.lerDoTexto(AG.fraseAtual || ''), x = itens[0];
@@ -6623,6 +6633,8 @@ async function proximoPassoPedido(avisos = []) {
     if (cart) for (const c of [...P.clientes]) if (!cart.has(c.codigo)) { P.clientes = P.clientes.filter(x => x !== c); P.fora.push(c); av.push(`o ${c.codigo}${c.nome ? ' ' + c.nome : ''} não é da carteira${APP.veTudo ? ' desse comissionista' : ' sua'}, deixei de fora`); }
   }
   for (const it of P.itens) casaItem(B, it);
+  // Cor com errinho que o Nexo acertou sozinho: avisa uma vez, para o vendedor conferir.
+  for (const it of P.itens) if (it.corCorrigida && !it.corAvisada) { it.corAvisada = true; av.push(`o ${it.produto} não tem a cor ${it.corCorrigida}; usei ${it.cor}`); }
   // Calçado só: o que casou fora do catálogo de calçados nem entra.
   const btn = (rotulo, valor) => ({ rotulo, valor: valor || rotulo });
   const responde = (pergunta, opcoes = []) => { const t = (av.length ? av.map(x => '• ' + x[0].toUpperCase() + x.slice(1) + '.').join('\n') + '\n\n' : '') + pergunta;
@@ -6636,7 +6648,10 @@ async function proximoPassoPedido(avisos = []) {
         it.parecidos.map(n => btn(n, 'produto ' + n))); }
     if (it.candidatos) { P.espera = { campo: 'cor', item: i };
       const rot = x => `${x.cor}${it.candidatos.some(y => y !== x && y.cor === x.cor) ? ' · ' + x.artigo : ''}`;
-      return responde(`${it.corDita ? `Qual cor de "${it.corDita}"` : 'Qual cor'} do ${it.produto}?`, it.candidatos.slice(0, 12).map(x => btn(rot(x), `cor ${x.artigo} ${x.cor}`))); }
+      // Cor escrita com erro: as mais parecidas vêm primeiro; se uma está sozinha mais perto, é a recomendada.
+      const sg = it.sugerida, dito = it.corDita || it.corPedida || '';
+      const perg = sg ? `Não achei a cor "${dito}" no ${it.produto}. É a ${sg.cor}?` : `${dito ? `Qual cor de "${dito}"` : 'Qual cor'} do ${it.produto}?`;
+      return responde(perg, it.candidatos.slice(0, 12).map(x => btn(rot(x) + (x === sg ? ' (Recomendada)' : ''), `cor ${x.artigo} ${x.cor}`))); }
   }
   // Datas: imediato calcula; data dita confere (avisa e segue).
   const nCli = Math.max(1, P.clientes.length);

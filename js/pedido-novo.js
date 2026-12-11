@@ -87,6 +87,76 @@
     return { faixa, comp, caixas, imediato, data, prazo, campanha: cm ? '+' + cm[1] : '', produto: pm ? pm[1].trim() : '' };
   }
 
+  // Vários produtos escritos em fila ("VOA 3 GFT/PT 1CX DE 12 PARES 37-42 GRADE 123321 SOMA 2 …"): cada item é
+  // nome (com a cor) + caixas + faixa + composição. Para quando a IA devolve só o texto. Com menos de dois itens,
+  // ou no formato "1 cx de cosmo", devolve [] e fica com o caminho de sempre.
+  function itensDoTexto(txt) {
+    const s = String(txt || '');
+    const ms = [...s.matchAll(/(?<![\w/])(\d{1,3})\s*(?:cxs?|caixas?)\b(?:\s*(?:de|c\/|com)\s*(\d{1,2})(?:\s*(?:pares|prs?)\b)?)?/gi)];
+    if (ms.length < 2) return [];
+    const cauda = /^\s*,?\s*(?:(?:do\s+)?(\d{2})\s*(?:-|a|ao|até|ate|à)\s*(\d{2})(?!\d))?(?:\s*,?\s*(?:grade\s*|composi\w*\s*)?(\d{3,13})\b)?/i;
+    const itens = []; let ini = 0;
+    for (const [n, m] of ms.entries()) {
+      let nome = s.slice(ini, m.index);
+      // O começo da frase ("faz um pedido pro cliente 17381", "clientes 18529 e 70408:") não é produto.
+      if (n === 0) nome = nome.replace(/^[\s\S]*(?:\b\d{3,7}\b|:)/, '').replace(/^[\s\S]*\bpedido\s+(?:de|do|da)?\s*/i, '');
+      nome = nome.replace(/^(?:\s|[,;:]|\be\b)+/i, '').replace(/(?:\s|[,;]|\be\b)+$/i, '').trim();
+      if (!nome || !/\p{L}/u.test(nome)) return [];
+      const t = s.slice(m.index + m[0].length).match(cauda);
+      ini = m.index + m[0].length + t[0].length;
+      const it = { produto: nome, caixas: `${Number(m[1])}cx de ${m[2] ? Number(m[2]) : 12}` };
+      if (t[1]) it.faixa = `${t[1]}-${t[2]}`;
+      if (t[3]) it.comp = t[3];
+      itens.push(it);
+    }
+    return itens;
+  }
+
+  // Vários produtos numa mensagem: o que a IA pôs no nível do pedido (grade, previsao…) ou deixou de copiar,
+  // cada item completa. Do texto só entra o que não deixa dúvida: a composição escrita logo depois da MESMA
+  // faixa (uma só por faixa) e a data quando o texto tem uma só (ou "imediato" sem data nenhuma).
+  const isoOuBr = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : v; };
+  function completarItens(itens, txt, g = {}) {
+    const s = String(txt || '');
+    const digitos = v => /^\d{3,}$/.test(String(v || '').trim()) ? String(v).trim() : '';
+    const gComp = digitos(g.comp) || digitos(g.grade), gFaixa = (faixaDe(g.faixa || '') || []).join('-');
+    const gData = isoOuBr(g.data || g.previsao || g.entrega || g.data_entrega || '');
+    // faixa → composições escritas logo depois dela no texto.
+    const porFaixa = new Map();
+    for (const m of s.matchAll(/(\d{2})\s*(?:-|a|ao|até|ate|à)\s*(\d{2})(?!\d)/gi)) {
+      const n = Number(m[2]) - Number(m[1]) + 1; if (n < 2 || n > 13) continue;
+      const depois = s.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      const c = (depois.match(/^\s*[,;]?\s*(?:grade\s*|composi\w*\s*)?(\d+)\b/i) || [])[1];
+      if (c && c.length === n) { const k = `${m[1]}-${m[2]}`; porFaixa.set(k, (porFaixa.get(k) || new Set()).add(c)); }
+    }
+    const datas = new Set();
+    for (const m of s.matchAll(/(?<![\d/])(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{4}))?(?![\d/])/g))
+      if (m[1] >= 1 && m[1] <= 31 && m[2] >= 1 && m[2] <= 12) datas.add(`${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}${m[3] ? '/' + m[3] : ''}`);
+    if (!datas.size) { const dm = mesDoTexto(s, false); if (dm) datas.add(fmtBr(dm)); }
+    const imediato = /\bimediat|\bpronta\s*entrega/i.test(s);
+    const tData = datas.size === 1 && !imediato ? [...datas][0] : '';
+    const tImediato = imediato && !datas.size;
+    return (itens || []).map(x0 => {
+      const x = { ...x0 };
+      if (!x.faixa) x.faixa = x.tamanhos || x.numeracao || x.tamanho || '';
+      if (!x.comp && digitos(x.grade)) x.comp = digitos(x.grade);
+      if (!x.faixa && gFaixa) x.faixa = gFaixa;
+      const f = faixaDe(x.faixa || ''), n = f ? f[1] - f[0] + 1 : 0;
+      if (!x.comp && gComp && (!n || gComp.length === n)) x.comp = gComp;
+      if (!x.comp && f) { const cs = porFaixa.get(`${f[0]}-${f[1]}`); if (cs && cs.size === 1) x.comp = [...cs][0]; }
+      if (x.pares_por_caixa && /^\d+$/.test(String(x.caixas ?? '').trim())) x.caixas = `${x.caixas}cx de ${x.pares_por_caixa}`;
+      const dItem = x.data || x.previsao || x.entrega;
+      if (dItem) x.data = isoOuBr(dItem);
+      else if (!x.imediato) {
+        if (g.imediato) x.imediato = true;
+        else if (gData) x.data = gData;
+        else if (tImediato) x.imediato = true;
+        else if (tData) x.data = tData;
+      }
+      return x;
+    });
+  }
+
   // ---------------------------------------------------------------- datas
   // Dia útil: nem fim de semana nem feriado nacional fixo.
   const FERIADOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
@@ -118,17 +188,19 @@
 
   // Só calçado: no cadastro categoria FTW, na disponibilidade TENIS. A 1S27 está
   // quase toda só na disponibilidade; quando as duas têm o artigo+cor, ela ganha.
+  // O EBM escreve a cor com "/" (PTO/PT); a planilha de disponibilidade troca por "_" (PTO_PT).
+  const corEbm = c => String(c || '').trim().replace(/_/g, '/');
   function montarCatalogo(produtos, disponibilidades) {
     const mapa = new Map();
     for (const p of produtos || []) {
       if (String(p.categoria || '').toUpperCase() !== 'FTW') continue;
-      const art = String(p.codigo || '').trim(), cor = String(p.cor || p.corCodigo || '').trim();
+      const art = String(p.codigo || '').trim(), cor = corEbm(p.cor || p.corCodigo);
       if (!art || !cor) continue;
       mapa.set(art + '|' + chave(cor), { artigo: art, produto: String(p.produto || '').trim().toUpperCase(), cor, marca: marcaDe(p.marca), genero: p.genero || '' });
     }
     for (const i of disponibilidades || []) {
       if (String(i.categoriaProduto || '').toUpperCase() !== 'TENIS') continue;
-      const art = String(i.artigo || '').trim(), cor = String(i.cor || '').trim();
+      const art = String(i.artigo || '').trim(), cor = corEbm(i.cor);
       if (!art || !cor) continue;
       const k = art + '|' + chave(cor), antes = mapa.get(k);
       mapa.set(k, { artigo: art, produto: String(i.descricao || '').trim().toUpperCase(), cor: antes ? antes.cor : cor,
@@ -180,7 +252,21 @@
       const pelo = doNome.filter(i => grupo.some(s => s.length <= 3 && chave(i.cor).startsWith(s)));
       if (pelo.length) return um(pelo);
     }
-    return { opcoes: doNome, semCor: true };
+    // Por partes, com a cor por extenso: "preto/preto" = PTO/PT, "branco azul" = BCO/AZ.
+    const partes = String(cor).toUpperCase().split(/[\s/_\-]+/).map(chave).filter(Boolean);
+    if (partes.length > 1) {
+      const formas = p => (SINONIMOS.find(g => g.includes(p)) || [p]).filter(f => f.length >= 2);
+      const pelaParte = doNome.filter(i => { const pc = corEbm(i.cor).split('/').map(chave);
+        return pc.length === partes.length && partes.every((p, j) => formas(p).some(f => pc[j].startsWith(f))); });
+      if (pelaParte.length) return um(pelaParte);
+    }
+    // Errinho de digitação (GRT/PT por GFT/PT): uma letra só de diferença e uma cor só nessa distância.
+    // "corrigida" leva a cor como o vendedor escreveu, para o aviso.
+    const dist = doNome.map(i => [i, distancia(kc, chave(i.cor))]).sort((a, b) => a[1] - b[1]);
+    if (kc.length >= 4 && dist[0][1] === 1 && !(dist[1] && dist[1][1] === 1)) return { ok: dist[0][0], corrigida: String(cor).trim() };
+    // Sem certeza: pergunta, com as mais parecidas primeiro; "sugerida" só quando uma está sozinha mais perto.
+    const sugerida = dist[0][1] <= 2 && !(dist[1] && dist[1][1] === dist[0][1]) ? dist[0][0] : null;
+    return { opcoes: dist.map(x => x[0]), semCor: true, sugerida, dita: String(cor).trim() };
   }
 
   // ---------------------------------------------------------------- disponibilidade
@@ -374,6 +460,6 @@
     return { aoa, numeros };
   }
 
-  raiz.PEDIDO_NOVO = { lerDoTexto, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
+  raiz.PEDIDO_NOVO = { lerDoTexto, completarItens, itensDoTexto, mesDoTexto, ajusteDoTexto, campanhaDoCliente, indicePrazos, prazoDoCliente, prazoDe, CABECALHO_EBM, TABELA_PADRAO, linhasEbm, faltando, paresDoItem, dataImediata, confereData, montarCatalogo, casarProduto, chave, lerGrade, lerCaixas, lerPrazo, campanhaDe, ehDiaUtil, proximoDiaUtil, dataDaQuinzena, fmtBr, fmtIso, faixaDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.PEDIDO_NOVO;
 })(typeof window !== 'undefined' ? window : globalThis);

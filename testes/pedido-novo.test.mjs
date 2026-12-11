@@ -159,3 +159,96 @@ for (const [frase, esp] of [
 ]) test(`mês na frase: "${frase.slice(-30)}"`, () => assert.equal(iso(P.mesDoTexto(frase, false, H)), esp));
 for (const frase of ['pedido de marte preto pro 18529', 'quero dez caixas', 'set de meias', 'o cliente marcos de jan']) test(`não é mês: "${frase}"`, () => assert.equal(P.mesDoTexto(frase, false, H), null));
 test('lerDoTexto pega o mês da frase', () => assert.equal(P.lerDoTexto('faz um pedido de fluir para os clientes 21511, 11948 do 37-43 grade 1232211 pra fevereiro').data, '01/02/2027'.replace('2027', String(new Date().getMonth() >= 1 ? 2027 : 2026))));
+
+// ---- Vários produtos numa mensagem (11/12): o que a IA pôs no geral ou esqueceu, cada item completa.
+const FRASE9 = 'faz um pedido pro cliente 17381 ATALHO PTO/PT 2CX DE 12 PARES 37-42 GRADE 123321 AMBAR PRETO 1CX DE 12 PARES 34-39 GRADE 123321 VOA 3 GRT/PT 1CX DE 12 PARES 37-42 GRADE 123321 TUDO PRA 12/12/2026 COMISSIONISTA JORGE';
+test('vários itens: composição e data gerais da IA vão para cada item', () => {
+  const r = P.completarItens([{ produto: 'ATALHO PTO/PT', caixas: 2, pares_por_caixa: 12, faixa: '37-42' }, { produto: 'AMBAR PRETO', caixas: 1, faixa: '34-39' }],
+    '', { grade: '123321', previsao: '2026-12-12' });
+  assert.equal(r[0].comp, '123321'); assert.equal(r[1].comp, '123321');
+  assert.equal(r[0].data, '12/12/2026'); assert.equal(r[1].data, '12/12/2026');
+  assert.equal(r[0].caixas, '2cx de 12');
+});
+test('vários itens: sem nada geral, o texto completa composição pela faixa e a data única', () => {
+  const r = P.completarItens([{ produto: 'ATALHO PTO/PT', caixas: 2, faixa: '37-42' }, { produto: 'AMBAR PRETO', caixas: 1, faixa: '34-39' }], FRASE9, {});
+  assert.equal(r[0].comp, '123321'); assert.equal(r[1].comp, '123321');
+  assert.equal(r[0].data, '12/12/2026'); assert.equal(r[1].data, '12/12/2026');
+});
+test('vários itens: composição diferente por faixa não se mistura', () => {
+  const r = P.completarItens([{ produto: 'A', faixa: '37-42' }, { produto: 'B', faixa: '34-39' }], 'A 37-42 grade 123321 e B 34-39 grade 122211', {});
+  assert.equal(r[0].comp, '123321'); assert.equal(r[1].comp, '122211');
+});
+test('vários itens: mesma faixa com duas composições fica para perguntar', () => {
+  const r = P.completarItens([{ produto: 'A', faixa: '37-42' }, { produto: 'B', faixa: '37-42' }], 'A 37-42 123321 e B 37-42 122211', {});
+  assert.equal(r[0].comp, undefined); assert.equal(r[1].comp, undefined);
+});
+test('vários itens: duas datas no texto não viram de ninguém', () => {
+  const r = P.completarItens([{ produto: 'A' }, { produto: 'B' }], 'A pra 12/12/2026 e B pra 20/01/2027', {});
+  assert.equal(r[0].data, undefined); assert.equal(r[1].data, undefined);
+});
+test('vários itens: "tudo imediato" vale para todos; o que o item já tem fica', () => {
+  const r = P.completarItens([{ produto: 'A' }, { produto: 'B', data: '20/01/2027' }], 'A e B, tudo imediato', {});
+  assert.equal(r[0].imediato, true); assert.equal(r[1].data, '20/01/2027'); assert.ok(!r[1].imediato);
+});
+test('vários itens: faixa em "tamanhos" e composição em "grade" do item', () => {
+  const r = P.completarItens([{ produto: 'A', caixas: 2, pares_por_caixa: 12, tamanhos: '37-42', grade: '123321' }], '', { previsao: '2026-12-12' });
+  assert.equal(r[0].faixa, '37-42'); assert.equal(r[0].comp, '123321'); assert.equal(r[0].data, '12/12/2026');
+});
+
+// ---- Cor (11/12): o EBM escreve com "/"; a disponibilidade traz "_". Errinho de uma letra se corrige sozinho.
+const CAT_VOA = P.montarCatalogo(
+  [{ codigo: '43263432', produto: 'VOA 3', cor: 'PTO/PT', categoria: 'FTW', marca: 'Olympikus' }, { codigo: '43263432', produto: 'VOA 3', cor: 'CHB/PT', categoria: 'FTW', marca: 'Olympikus' }],
+  [{ artigo: '43263432', descricao: 'VOA 3', cor: 'GFT_PT', categoriaProduto: 'TENIS', marca: 'OLY' }, { artigo: '43263432', descricao: 'VOA 3', cor: 'PTO_PT', categoriaProduto: 'TENIS', marca: 'OLY' },
+   { artigo: '43263432', descricao: 'VOA 3', cor: 'PTO_CH', categoriaProduto: 'TENIS', marca: 'OLY' }]);
+test('cor da disponibilidade sai com "/" e não duplica', () => {
+  assert.deepEqual(CAT_VOA.map(i => i.cor).sort(), ['CHB/PT', 'GFT/PT', 'PTO/CH', 'PTO/PT']);
+});
+test('cor escrita com "_" ou "/" casa igual', () => {
+  assert.equal(P.casarProduto('VOA 3', 'GFT_PT', CAT_VOA).ok.cor, 'GFT/PT');
+  assert.equal(P.casarProduto('VOA 3', 'GFT/PT', CAT_VOA).ok.cor, 'GFT/PT');
+});
+test('cor com uma letra errada vira a certa, marcada como corrigida', () => {
+  const r = P.casarProduto('VOA 3', 'GRT/PT', CAT_VOA);
+  assert.equal(r.ok.cor, 'GFT/PT'); assert.equal(r.corrigida, 'GRT/PT');
+});
+test('errinho que bate com duas cores continua perguntando', () => {
+  const r = P.casarProduto('VOA 3', 'PTO/CT', CAT_VOA);   // PTO/CH e PTO/PT estão a uma letra
+  assert.ok(r.opcoes && !r.ok);
+});
+const CAT_CORES = P.montarCatalogo([], ['GFTGRE', 'STLART', 'PTO_PT', 'PTO_CH', 'BCO_AZ', 'ARENIT'].map(c => ({ artigo: '1', descricao: 'SOMA 2', cor: c, categoriaProduto: 'TENIS', marca: 'OLY' })));
+test('barra a mais ou a menos não importa', () => {
+  assert.equal(P.casarProduto('SOMA 2', 'GFT/GRE', CAT_CORES).ok.cor, 'GFTGRE');
+  assert.equal(P.casarProduto('SOMA 2', 'STL ART', CAT_CORES).ok.cor, 'STLART');
+  assert.equal(P.casarProduto('SOMA 2', 'PTOPT', CAT_CORES).ok.cor, 'PTO/PT');
+});
+test('cor por extenso em partes: preto/preto, branco com azul', () => {
+  assert.equal(P.casarProduto('SOMA 2', 'PRETO/PRETO', CAT_CORES).ok.cor, 'PTO/PT');
+  assert.equal(P.casarProduto('SOMA 2', 'branco azul', CAT_CORES).ok.cor, 'BCO/AZ');
+});
+test('cor com o nome colado ao produto também é corrigida e lembra o que foi escrito', () => {
+  const r = P.casarProduto('SOMA 2 GFT/GRF', '', CAT_CORES);
+  assert.equal(r.ok.cor, 'GFTGRE'); assert.equal(r.corrigida, 'GFT/GRF');
+});
+test('sem certeza: pergunta com as mais parecidas primeiro', () => {
+  const r = P.casarProduto('SOMA 2', 'PTO/XX', CAT_CORES);
+  assert.ok(!r.ok); assert.deepEqual(r.opcoes.slice(0, 2).map(i => i.cor).sort(), ['PTO/CH', 'PTO/PT']);
+  assert.equal(r.sugerida, null);   // empate: não recomenda nenhuma
+  assert.equal(P.casarProduto('SOMA 2', 'GFX/GRX', CAT_CORES).sugerida.cor, 'GFTGRE');
+});
+
+// ---- Itens direto da frase (11/12): quando a IA devolve só o texto, o Nexo separa sozinho.
+test('separa vários itens da frase', () => {
+  const r = P.itensDoTexto('faz um pedido pro cliente 17381 VOA 3 GRT/PT 1CX DE 12 PARES 37-42 GRADE 123321 SOMA 2 GFT/GRE 1CX DE 12 PARES 37-42 GRADE 123321 AGORA STL/ART 2CX DE 12 PARES 37-42 GRADE 123321 ATALHO PTO/XX 1CX DE 12 PARES 34-39 GRADE 123321 TUDO PRA 12/12/2026 COMISSIONISTA JORGE');
+  assert.deepEqual(r.map(x => x.produto), ['VOA 3 GRT/PT', 'SOMA 2 GFT/GRE', 'AGORA STL/ART', 'ATALHO PTO/XX']);
+  assert.deepEqual(r.map(x => [x.caixas, x.faixa, x.comp]), [['1cx de 12', '37-42', '123321'], ['1cx de 12', '37-42', '123321'], ['2cx de 12', '37-42', '123321'], ['1cx de 12', '34-39', '123321']]);
+});
+test('separa itens com vírgula, "e" e sem "de 12 pares"', () => {
+  const r = P.itensDoTexto('pedido pros clientes 18529 e 70408: marte preto 2cx 37-42 123321, cosmo pto 1 cx 34-39 grade 122211 e ambar pewter 1cx de 6 34-39 111111 pra fevereiro');
+  assert.deepEqual(r.map(x => x.produto), ['marte preto', 'cosmo pto', 'ambar pewter']);
+  assert.deepEqual(r.map(x => x.caixas), ['2cx de 12', '1cx de 12', '1cx de 6']);
+  assert.deepEqual(r.map(x => x.comp), ['123321', '122211', '111111']);
+});
+test('um item só ou "cx de produto" não é com ele', () => {
+  assert.deepEqual(P.itensDoTexto('faz um pedido de 01 cx de cosmo pto 37 ao 42 pros clientes 18529, 70408'), []);
+  assert.deepEqual(P.itensDoTexto('marte preto 2cx 37-42 123321 pro 18529'), []);
+});
