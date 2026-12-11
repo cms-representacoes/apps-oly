@@ -2391,13 +2391,39 @@ const DESM_AVISADOS = 'dispo_desm_avisados';
    abertura depois da mudança despejaria todo lote parcial que já existia. */
 const DESM_AVISOS_VER = 'dispo_desm_avisos_ver';
 const VERSAO_AVISO = '2';   // 2 = passou a avisar também o parcial
+/* Segunda camada, 11/12/2026: o carimbo do arquivo das marcas. Carimbo
+   igual ao já avisado = nenhum modal, nem que a lista de anotados tenha
+   se perdido. Sem rodada nova não existe aviso - é a regra "o aviso é da
+   rodada" dita de um jeito que não depende de lista nenhuma. */
+const DESM_CARIMBO = 'dispo_desm_carimbo';
+
+/* O carimbo que o Worker põe no arquivo a cada gravação. Vazio em marca
+   antiga (anterior a 08/12/2026), e aí a trava não trava: quem decide
+   volta a ser só a lista de assinaturas. */
+function _carimboDesm(){
+  return String((STATE.desmembramentos || {}).atualizadoEm || '');
+}
+function _carimboVisto(){
+  try{ return localStorage.getItem(DESM_CARIMBO) || ''; }catch(e){ return ''; }
+}
+function _guardarCarimbo(){
+  const c = _carimboDesm();
+  if(!c) return;
+  try{ localStorage.setItem(DESM_CARIMBO, c); }catch(e){}
+}
 
 function _desmAvisados(){
   try{ return new Set(JSON.parse(localStorage.getItem(DESM_AVISADOS) || '[]')); }
   catch(e){ return new Set(); }
 }
+/* O teto era de 400 e estourou: em 11/12/2026 havia 409 lotes precisando
+   de anotação, e os 9 que não cabiam voltavam a parecer novos a cada
+   abertura - entravam no fim da lista, empurravam outros 9 para fora e o
+   rodízio não acabava nunca. Foi o que fez o modal dele mostrar 22 lotes
+   de 19/11. São ~10 bytes por lote e marcam ~40 por mês: 5.000 dá mais de
+   dez anos de folga, e a trava do carimbo cobre o dia em que estourar. */
 function _guardarAvisados(set){
-  try{ localStorage.setItem(DESM_AVISADOS, JSON.stringify([...set].slice(-400))); }
+  try{ localStorage.setItem(DESM_AVISADOS, JSON.stringify([...set].slice(-5000))); }
   catch(e){}
 }
 
@@ -2415,6 +2441,11 @@ function quandoDesmembrado(){
 function avisarDesmembramentosConcluidos(){
   const modal = $('desmConcluidoModal');
   if(!modal) return;
+  /* Trava do carimbo, antes de qualquer conta: se o arquivo das marcas é o
+     mesmo que esta máquina já avisou, não houve rodada nova e não há nada
+     a dizer. Sai daqui sem tocar na lista de anotados. */
+  const carimbo = _carimboDesm();
+  if(carimbo && carimbo === _carimboVisto()) return;
   const feitos = desmFeitosPorLote();
   const jaVistos = _desmAvisados();
   /* Primeira vez nesta máquina: 264 lotes já vinham concluídos da planilha
@@ -2435,6 +2466,7 @@ function avisarDesmembramentosConcluidos(){
   }
   if(!novos.length){
     if(migrou){ try{ localStorage.setItem(DESM_AVISOS_VER, VERSAO_AVISO); }catch(e){} }
+    _guardarCarimbo();
     return;
   }
   /* A linha vem de computeAllRows, não de STATE.rows: esta última é só o que
@@ -2451,6 +2483,7 @@ function avisarDesmembramentosConcluidos(){
     for(const x of novos) jaVistos.add(x.num + ':' + x.c.prontas);
     _guardarAvisados(jaVistos);
     try{ localStorage.setItem(DESM_AVISOS_VER, VERSAO_AVISO); }catch(e){}
+    _guardarCarimbo();
     return;
   }
 
@@ -2586,6 +2619,7 @@ function avisarDesmembramentosConcluidos(){
 
   for(const x of novos) jaVistos.add(x.num + ':' + x.c.prontas);
   _guardarAvisados(jaVistos);
+  _guardarCarimbo();
 
   /* O botão de cada cartão: tira da fila os destinos daquele lote. Depois
      de gravar, o cartão troca o alerta por uma linha de confirmação — o
