@@ -2443,20 +2443,15 @@ function avisarDesmembramentosConcluidos(){
   const todas = computeAllRows();
   for(const x of novos) x.row = todas.find(r => String(r.num || '') === String(x.num));
   if(primeiraVez){
-    /* Máquina nova: anota tudo e cala a boca — senão o modal viraria um
-       despejo do histórico.
-       Virada da regra (v2) numa máquina que já usava a tela: lote inteiro
-       já tinha sido avisado antes, então esse a gente só anota; o PARCIAL
-       nunca teve aviso nenhum — em 11/12/2026 eram 15 lotes e 288 pares
-       que ninguém via. Esses aparecem uma vez, e aí entram no histórico. */
-    const estreia = migrou && jaVistos.size > 0;
-    const engolir = estreia ? novos.filter(x => x.c.prontas >= x.c.total) : novos;
-    const mostrar = estreia ? novos.filter(x => x.c.prontas <  x.c.total) : [];
-    for(const x of engolir) jaVistos.add(x.num + ':' + x.c.prontas);
+    /* Anota tudo e cala a boca. Vale para máquina nova e para a virada da
+       regra (v2): o aviso é da RODADA, não do histórico. Na estreia da v2
+       chegamos a mostrar os lotes parciais que já existiam — 20 lotes e
+       2.784 pares de serviço antigo — e ele cortou: "tem que ser só as
+       novas". O passivo se olha na aba Desmembrar, que é o lugar dele. */
+    for(const x of novos) jaVistos.add(x.num + ':' + x.c.prontas);
     _guardarAvisados(jaVistos);
     try{ localStorage.setItem(DESM_AVISOS_VER, VERSAO_AVISO); }catch(e){}
-    if(!mostrar.length) return;
-    novos = mostrar;
+    return;
   }
 
   /* Quem ficou pelo caminho, lote a lote. O que está "em aberto" é o
