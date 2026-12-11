@@ -599,6 +599,7 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
 <script src="../js/campanhas.js"></script>
 <script src="../js/disponivel.js"></script>
 <script src="../js/pedido-novo.js"></script>
+<script src="../js/pedido-pdf.js"></script>
 <script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
 <script>try { var hoje = new Date().toDateString();
   if (/agente/.test(location.search) && (/[?&]app=nexo\b/.test(location.search) || localStorage.getItem('nexo_abertura') !== hoje) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -2013,6 +2014,7 @@ function agSistema(ctx) {
     '- repasses_cliente: o que foi REPASSADO para um cliente e está a caminho ou já entrou (prev. fat., pares, situação). Use para "o cliente X tem repasse?", "quais repasses da Degraus?", "tem algo de repasse pro 21511?": quando o nome é de CLIENTE. Se o nome for de PRODUTO ("tem repasse de index?"), a ferramenta é disponivel. Na dúvida entre os dois, pergunte. args: {"cliente","situacao":"a_chegar|todos"} (padrão: a_chegar).',
     '- resumo_repasses: totais e rankings do que foi repassado: "total repassado pelo Jorge nos últimos 7 dias", "quem mais repassou no mês", "produto mais repassado", "saldo de repasse", "lotes sem pedido", "o que foi cancelado", "como está a campanha de incentivo". "Carta campanha" ou "carta" NÃO é daqui: é a meta (use metas). args: {"familia":"repasse|gtm|ambos" (Repasses e GTM - 1S27 são abas diferentes; "quanto o Jorge pediu de GTM/do bolsão" = gtm),"periodo":"hoje|ontem|7d|15d|30d|tudo" (qualquer número de dias, como 10d), "de","ate":"AAAA-MM-DD","vendedor","produto","cliente","ver":"vendedores|produtos|clientes|saldo|prazo|saidas|campanha"}. Sem período citado, deixe de fora e diga que olhou desde o primeiro pedido. "ver" escolhe a tabela. Cite só o que ele perguntou, em poucas frases.',
     '- pedido: mostra os produtos com o botão de PDF do EBM. Use SEMPRE que a pergunta for sobre o pedido, a carteira ou o faturado de UM cliente, nota, GCI ou OC, mesmo com "quanto" ou "quantos": "me passa o pedido dessa nota", "PDF do GCI X", "a carteira da Fit Store", "os pedidos da Degraus", "quanto a Degraus tem de carteira?", "o que falta faturar pra X". args: {"nf"} ou {"gci"} ou {"ebm"} ou {"oc"} ou {"lista":"n1,n2,n3"} (vários GCI, EBM ou NF de uma vez, separados por vírgula: passe a lista inteira em "lista") ou {"cliente","produto","cor","marca":"OLY|UA","resumido":true,"todas":true,"situacao":"carteira|faturado|tudo","de":"AAAA-MM-DD","ate":"AAAA-MM-DD"}. Pedido é carteira + faturado (deixe "situacao" de fora); carteira ou "o que falta faturar" = "carteira"; faturado = "faturado". Na resposta, diga carteira e faturado separados, nunca somados, e a próxima previsão; não copie a lista. Use consultar para total de vendedor, marca ou linha, ranking ou mais de um cliente.',
+    '- pdf_pedido: o PDF do pedido que o vendedor FEZ no Showroom ou no Repasses (repasse, GTM, estoque/produção do Showroom), no mesmo papel do Showroom (com foto, preço de venda e custo). Use quando ele falar de repasse, GTM ou Showroom junto com pedido/PDF de um cliente: "pdf do repasse do 19618", "me manda o pedido do repasse da Degraus", "pdf do pedido do GTM do cliente X", "o pedido que fiz no Showroom pro 7776". Pedido do EBM (GCI, nota, carteira, faturado) continua sendo a ferramenta pedido. args: {"cliente":"código ou nome","tipo":"repasse|gtm|showroom|todos"} (repasse = tudo que saiu do Repasses, inclusive GTM; padrão: todos). A ferramenta mostra o nome do cliente e os pedidos com botões para ele confirmar; o PDF só sai depois do toque, então não diga que gerou.',
     '- dae: a guia (DAE ou DAR) da nota retida na fiscalização, só de clientes de Ceará e Piauí. Use para "preciso do DAE da nota X", "tem DAE do cliente Y?". args: {"nf"} ou {"cliente"}. Aparece um cartão com o cliente para ele confirmar, e só o toque dele faz a busca: você nunca diz que buscou nem inventa valor.',
     '- metas: a meta do vendedor ou da CMS, igual à tela de Metas (a "carta campanha" ou "carta" da Vulcabras é esta meta; quanto ela PAGA em R$ é a ferramenta carta): total de tênis, cada faixa e as famílias em R$, com meta, potencial, faturado e quanto falta, mais a trava dos 15%. Use para "como está minha meta?", "quanto falta pra bater?", "meta do Jorge em setembro", "como está a trava?", "quem está melhor na meta?". args: {"vendedor","mes":"AAAA-MM ou AAAA-T4 (trimestre)","marca":"OLY|UA","comparar":true|false}. Sem mês, vale o atual; sem vendedor, a ferramenta decide (o vendedor só vê a dele, e a CMS vê a soma do time). "comparar":true só para comparar o time. Potencial é o vendido mais o que ainda não faturou; não some com outros números nem use consultar para meta.',
     '- catalogo: SÓ com cliente na frase: mostra ao vendedor os botões para gerar o catálogo (pedidos do cliente com foto) em PDF ou Excel, igual ao da Detalhada. args: {"cliente","formato":"pdf|xlsx","imagens":true|false}.',
@@ -2428,6 +2430,7 @@ const FERRAMENTAS = {
   catalogo_produtos: a => agCatalogoProdutos(a),
   foto_produto: a => agFotoProduto(a),
   repasses_cliente: a => agRepassesCliente(a),
+  pdf_pedido: a => agPdfPedido(a),
   resumo_repasses: a => agResumoRepasses(a),
   pedido: async a => { await olharRobo(); try { await detalhesBase(); } catch (e) {} if (a.resumido) { try { await catCarregar(); } catch (e) {} } return comNumeroCerto(a, agPedido); },
   dae: a => agDae(a),
@@ -2460,7 +2463,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { fazer_pedido: 'Montando o pedido', consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', pdf_pedido: 'Procurando os pedidos do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -2763,6 +2766,121 @@ async function baseRepasses() {
   }
   _repBase = { em: Date.now(), itens };
   return itens;
+}
+/* pdf_pedido (11/12/2026): o PDF do pedido feito no Showroom ou no Repasses, no mesmo papel
+   do botão PDF de Meus pedidos do Showroom (js/pedido-pdf.js). Lê o que a tela lê: os repasses
+   do worker (pedidos.json) e o histórico do Showroom de cada comissionista. O vendedor só vê os
+   dele; CMS/DEV veem todos. Primeiro mostra o cliente e os pedidos para ele confirmar; o PDF
+   sai no toque (pré-gancho "pdf do pedido confirmo <cliente> <tipo> [id]"), sem IA. */
+let _pdfPedBase = null;
+async function pedidosShowroomTodos() {
+  if (_pdfPedBase && Date.now() - _pdfPedBase.em < 60000) return _pdfPedBase.lista;
+  const meu = String(APP.sessao.codigo || '').trim(), todos = !!APP.veTudo;
+  const lista = [], vistos = new Set();
+  let reps = null;
+  try { const r = await fetch(WORKER_URL, { cache: 'no-store' }); if (r.ok) reps = await r.json(); } catch (_) {}
+  if (!Array.isArray(reps)) { try { const r = await fetch('../data/pedidos.json', { cache: 'no-cache' }); if (r.ok) reps = await r.json(); } catch (_) {} }
+  for (const p of reps || []) {
+    if (!p || p.archived) continue;
+    if (!todos && String(p.preposto && p.preposto.codigo || '').trim() !== meu) continue;
+    const x = PEDIDO_PDF.deRepasse(p); if (!vistos.has(x.id)) { vistos.add(x.id); lista.push(x); }
+  }
+  const cods = todos ? [...new Set([meu, ...COMISSIONISTAS.map(([c]) => c), '3616654'])] : [meu];
+  await Promise.all(cods.map(async c => {
+    try {
+      const h = await chamarWorker('getPedidoHistorico', { comissionista: 'vitrine-' + c.replace(/[^a-zA-Z0-9_-]/g, '') }, 12000);
+      for (const p of Array.isArray(h) ? h : []) if (p && p.id && !vistos.has(p.id)) { vistos.add(p.id); lista.push(p); }
+    } catch (_) {}
+  }));
+  const fora = p => /cancel|recus|exclu/i.test(String(p.status || ''));
+  const ok = lista.filter(p => p.cliente && (p.itens || []).length && !fora(p));
+  _pdfPedBase = { em: Date.now(), lista: ok };
+  return ok;
+}
+const tipoPdfPed = p => (p.itens || []).some(i => i.colecao) ? 'GTM' : p.tipo === 'repasse' ? 'Repasse' : 'Showroom';
+function filtraTipoPdf(l, tipo) {
+  const t = norm(tipo || '');
+  if (/GTM/.test(t)) return l.filter(p => tipoPdfPed(p) === 'GTM');
+  if (/REPASSE/.test(t)) return l.filter(p => p.tipo === 'repasse');
+  if (/SHOW|ESTOQUE|PRODU/.test(t)) return l.filter(p => p.tipo !== 'repasse');
+  return l;
+}
+const dataPed = p => { const d = new Date(p.criadoEm || 0); return isNaN(d) || !p.criadoEm ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
+const nomeCliPdf = (cod, p) => { const c = APP.cad && APP.cad.get(String(cod)); return (c && (c.razao || c.fantasia || c.nome)) || (p && p.clienteNome) || ''; };
+async function agPdfPedido(a) {
+  const termo = String(a.cliente || '').trim();
+  if (!termo) return { erro: 'De qual cliente? Pergunte ao vendedor.' };
+  let lista;
+  try { lista = await pedidosShowroomTodos(); } catch (e) { return { erro: 'Não consegui ler os pedidos agora: ' + (e.message || e) }; }
+  const tipo = /gtm/i.test(a.tipo || '') ? 'gtm' : /repasse/i.test(a.tipo || '') ? 'repasse' : /show|estoque|produ/i.test(a.tipo || '') ? 'showroom' : 'todos';
+  const so = filtraTipoPdf(lista, tipo), nt = norm(termo), dig = termo.replace(/\D/g, '');
+  let achou = /^\d{3,8}$/.test(termo) ? so.filter(p => String(p.cliente).trim() === termo)
+    : so.filter(p => norm(p.clienteNome).includes(nt) || norm(nomeCliPdf(p.cliente, p)).includes(nt));
+  if (!achou.length && dig.length >= 11) achou = so.filter(p => { const c = APP.cad && APP.cad.get(String(p.cliente)); return c && String(c.doc || '').replace(/\D/g, '') === dig; });
+  const rotTipo = { repasse: ' de repasse', gtm: ' do GTM', showroom: ' do Showroom', todos: '' }[tipo];
+  if (!achou.length) {
+    const outros = tipo !== 'todos' && lista.some(p => String(p.cliente).trim() === termo || norm(p.clienteNome).includes(nt));
+    return { respostaPronta: `Não achei pedido${rotTipo} ${APP.veTudo ? '' : 'seu '}para o cliente ${termo} no Showroom nem no Repasses.` + (outros ? ' Mas esse cliente tem pedido de outro tipo: quer que eu procure todos?' : ''),
+      opcoes: outros ? [{ rotulo: 'Procurar todos (Recomendada)', valor: `pdf do repasse e do showroom do cliente ${termo}` }] : [] };
+  }
+  const porCli = new Map();
+  for (const p of achou) { const c = String(p.cliente).trim(); if (!porCli.has(c)) porCli.set(c, []); porCli.get(c).push(p); }
+  if (porCli.size > 1) {
+    const ops = [...porCli].slice(0, 8).map(([c, l]) => ({ rotulo: `${c} – ${nomeCliPdf(c, l[0])} (${l.length} pedido${l.length > 1 ? 's' : ''})`, valor: `pdf do pedido confirmo ${c} ${tipo}` }));
+    return { respostaPronta: `Achei mais de um cliente com "${termo}". Qual deles? Toque para gerar o PDF.`, opcoes: [...ops, { rotulo: 'Nenhum', valor: 'pdf do pedido cancelar' }] };
+  }
+  const [cod, l] = [...porCli][0];
+  l.sort((x, y) => String(y.criadoEm || '').localeCompare(String(x.criadoEm || '')));
+  const linha = p => `${tipoPdfPed(p)}${dataPed(p) ? ' de ' + dataPed(p) : ''}: ${(p.itens || []).length} produto${(p.itens || []).length > 1 ? 's' : ''}, ${fmt(p.totalPares || (p.itens || []).reduce((s, i) => s + (Number(i.total) || 0), 0))} pares${p.status ? ' (' + p.status + ')' : ''}`;
+  const ops = [{ rotulo: l.length > 1 ? `Sim, todos os ${l.length} (Recomendada)` : 'Sim, gerar o PDF (Recomendada)', valor: `pdf do pedido confirmo ${cod} ${tipo}` }];
+  if (l.length > 1) l.slice(0, 6).forEach(p => ops.push({ rotulo: 'Só o ' + linha(p).split(':')[0], valor: `pdf do pedido confirmo ${cod} ${tipo} ${p.id}` }));
+  ops.push({ rotulo: 'Não é esse cliente', valor: 'pdf do pedido cancelar' });
+  return { respostaPronta: `É o cliente **${cod} – ${nomeCliPdf(cod, l[0]) || 'sem nome no cadastro'}**? Achei ${l.length} pedido${l.length > 1 ? 's' : ''}${rotTipo}:\n` +
+    l.slice(0, 10).map(p => '• ' + linha(p)).join('\n') + (l.length > 10 ? `\n• e mais ${l.length - 10}` : '') + '\n\nConfirma para eu gerar o PDF?', opcoes: ops };
+}
+let _pdfProd = null;
+async function produtosPdfPedido() {
+  if (_pdfProd) return _pdfProd;
+  const arq = n => fetch('../data/' + n, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [disp, produtos] = await Promise.all([arq('disponibilidades.json'), arq('produtos.json')]);
+  const ck = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), m = new Map();
+  for (const i of disp || []) {
+    const k = String(i.artigo).trim() + '|' + ck(i.cor), o = m.get(k) || { pdv: 0, nome: '', campanhas: [] };
+    o.pdv = o.pdv || Number(i.pdv || 0); o.nome = o.nome || String(i.descricao || '').trim();
+    if (!o.campanhas.length) { const te = Array.isArray(i.tabelasEspeciais) ? i.tabelasEspeciais : []; o.campanhas = te.length ? te.slice() : (i.codigoTabela ? [{ codigoTabela: i.codigoTabela, mkp: i.mkp, custo: i.custo }] : []); }
+    m.set(k, o);
+  }
+  for (const p of Array.isArray(produtos) ? produtos : []) {
+    const art = String(p.codigo || p.artigo || p.referencia || '').trim(); if (!art) continue;
+    const k = art + '|' + ck(p.cor), o = m.get(k) || { pdv: 0, nome: '', campanhas: [] };
+    o.pdv = o.pdv || Number(p.preco || 0); o.nome = o.nome || String(p.produto || '').trim(); m.set(k, o);
+  }
+  return (_pdfProd = m);
+}
+async function gerarPdfPedidoCliente(cod, tipo, id) {
+  const lista = filtraTipoPdf(await pedidosShowroomTodos(), tipo);
+  let l = lista.filter(p => String(p.cliente).trim() === String(cod).trim());
+  if (id) l = l.filter(p => String(p.id) === id);
+  if (!l.length) return { texto: 'Não achei mais esse pedido. Peça de novo que eu procuro.' };
+  l.sort((x, y) => String(y.criadoEm || '').localeCompare(String(x.criadoEm || '')));
+  // A biblioteca vem da internet na hora: uma falha de rede passageira não pode derrubar o PDF (tenta 2 vezes).
+  const lib = async (ok, url) => { for (let i = 0; i < 2 && !ok(); i++) await carregarScript(url).catch(() => null); if (!ok()) throw new Error('a biblioteca do PDF não carregou; tente de novo'); };
+  await lib(() => window.jspdf && window.jspdf.jsPDF, 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  await lib(() => typeof XLSX !== 'undefined', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+  const prod = await produtosPdfPedido();
+  const doc = await PEDIDO_PDF.gerar(l, {
+    origem: 'Nexo',
+    cliente: c => { const x = APP.cad && APP.cad.get(String(c)); return x ? { nome: x.razao || x.fantasia || x.nome || '', cnpj: x.doc || '', cidade: x.cidade || '', estado: x.uf || '' } : null; },
+    produto: (art, cor) => prod.get(art + '|' + cor) || prod.get(art + '|') || null,
+    // A foto do Catálogo Digital (detFoto); sem ela, a mesma do Showroom (pasta Catalogo do repo).
+    foto: async o => { const f = await detFoto(o.artigo, String(o.cor || '').replace(/_/g, '/')).catch(() => null); if (f && f.url) return f;
+      const n = `${o.artigo}_${String(o.cor || '').trim().replace(/[\/\\\s-]+/g, '_').replace(/^_|_$/g, '')}.jpg`;
+      return PEDIDO_PDF.fotoSemBorda(['../Catalogo/mini/' + n, '../Catalogo/' + n, 'https://cms-representacoes.github.io/apps-oly-v2/imagens_olympikus/' + n]); },
+  });
+  const nomeCli = norm(nomeCliPdf(cod, l[0])).replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const nome = `pedido${l.length > 1 ? 's' : ''}_${cod}${nomeCli ? '_' + nomeCli : ''}_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.pdf`;
+  return { texto: `Pronto: ${l.length > 1 ? `os ${l.length} pedidos` : 'o pedido'} do ${cod} – ${nomeCliPdf(cod, l[0])} no PDF${l.length > 1 ? ', cada um numa página' : ''}.`, arq: { blob: doc.output('blob'), nome } };
 }
 async function agRepassesCliente(a) {
   if (!a.cliente) return { erro: 'De qual cliente? Pergunte ao vendedor.' };
@@ -6166,6 +6284,15 @@ function corrigeFerramenta(texto, r, passo) {
     const emenda = AG.pedidoAberto && /^\s*(adiciona|acrescenta|inclui|tira|remove|muda|troca|altera)\w*\b/i.test(texto);
     if (criar || emenda) return { ok: true, acao: 'ferramenta', nome: 'fazer_pedido', args: { _refazer: true } };
   }
+  // PDF do pedido feito no Showroom/Repasses (11/12/2026): "pdf do repasse do 19618", "o pedido do GTM da X".
+  // Sem isso a IA confundia com o pedido do EBM (ferramenta pedido) ou com a lista de repasses.
+  if (passo === 1 && r.nome !== 'pdf_pedido' && /\b(repasses?|gtm|showroom)\b/i.test(texto)
+      && (/\bpdf\b/i.test(texto) || /\bpedidos?\s+(d[oa]s?|de)\s+(repasses?|gtm|showroom)\b/i.test(texto))
+      && ['pedido', 'repasses_cliente', 'resumo_repasses', 'disponivel', 'detalhe_pedido', 'baixar'].includes(r.nome)) {
+    const a0 = r.args || {}, cod = (/\b(\d{3,8})\b/.exec(texto) || [])[1];
+    const tipo = /\bgtm\b/i.test(texto) ? 'gtm' : /\brepasses?\b/i.test(texto) ? 'repasse' : 'showroom';
+    return { ok: true, acao: 'ferramenta', nome: 'pdf_pedido', args: { cliente: a0.cliente || (a0.filtros && a0.filtros.cliente) || cod || '', tipo } };
+  }
   // Alertas de produto (08/12/2026). Depois do "criar um alerta", a próxima mensagem é o produto.
   if (passo === 1) {
     const al = alertaDaFrase(texto);
@@ -6944,6 +7071,22 @@ async function agRodar(texto, aoPasso) {
     const resp = out.erro ? out.erro.replace(/ Pergunte qual é\.?$/, '') : conf ? 'Pronto, o link está aí embaixo.' : (out.opcoes && out.opcoes.length > 1 ? 'Qual destes é o cliente? Toque para confirmar.' : 'É este o cliente? Toque para confirmar e gerar o link.');
     AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: resp }) });
     return { texto: resp, tabelas: [], extras, usadas: [{ nome: 'link_cliente', args: {} }] };
+  }
+  // PDF do pedido do Showroom/Repasses: o toque no botão confirma o cliente e gera, sem IA.
+  const pdfConf = texto.trim().match(/^pdf do pedido (confirmo|cancelar)(?: (\S+) (\S+)(?: (\S+))?)?$/i);
+  if (pdfConf) {
+    AG.msgs.push({ role: 'user', content: texto });
+    aoPasso && aoPasso('pdf_pedido', 1);
+    let resp, extras = [];
+    if (/cancelar/i.test(pdfConf[1])) resp = 'Tudo bem, não gerei o PDF.';
+    else {
+      try {
+        const r = await gerarPdfPedidoCliente(pdfConf[2], pdfConf[3], pdfConf[4]);
+        resp = r.texto; if (r.arq) extras.push(cartaoArquivo(r.arq));
+      } catch (e) { resp = 'Não consegui gerar o PDF agora: ' + ((e && e.message) || 'falha de rede, tente de novo') + '.'; }
+    }
+    AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: resp }) });
+    return { texto: resp, tabelas: [], extras, usadas: [{ nome: 'pdf_pedido', args: {} }] };
   }
   // Pedido aberto esperando uma resposta ("2cx", "37-42 123321", "imediato", o botão da cor...): lida aqui, sem IA.
   if (AG.pedidoAberto && AG.pedidoAberto.espera) {
