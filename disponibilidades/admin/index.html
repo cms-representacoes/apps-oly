@@ -4042,6 +4042,16 @@ function classificarCategoriaLinha(row){
   return 'ACESSORIO';
 }
 
+/* A meta produtiva do mesmo artigo+cor vinda de DOIS arquivos.
+   O relatório do EBM é acumulado: cada mês já contém o anterior. Medido em
+   14/12/2026 em 3.108 chaves de empresa+artigo+cor, o valor nunca cai de uma
+   janela para a seguinte — zero exceções. Somar multiplicaria a mesma meta
+   seis vezes, então vale o MAIOR. Arquivo sem a coluna (PRONTA ENTREGA e
+   JANEIRO não a trazem) chega como 0 e não apaga o que já havia. */
+function fundirMetaProdutiva(a, b){
+  return Math.max(Number(a || 0), Number(b || 0));
+}
+
 function rowToItem(row, quinzenaHint, arquivoEhMeta){
   const categoria = String(row['CATEGORIA']  || '').trim().toUpperCase();
 
@@ -4054,7 +4064,32 @@ function rowToItem(row, quinzenaHint, arquivoEhMeta){
     if(!isNaN(n) && n > 0) grade[col] = n;
   }
 
-  const totalGeral = Number(row['T. GER'] || 0);
+  // ── QUAL DOS QUATRO TOTAIS É O DO PRODUTO ────────────────────────────────
+  // O relatório empilha quatro totalizadores na mesma linha:
+  //   T. GRD = PRONTA ENTREGA da cor: o que a grade desta linha soma, e é
+  //            este o saldo do produto (soma dos tamanhos == T. GRD)
+  //   T. COR = META PRODUTIVA daquela cor: vai produzir, ainda sem grade
+  //   T. ART = meta produtiva do ARTIGO, sem cor definida
+  //   T. GER = a soma dos três
+  // Decodificado com ele em 14/12/2026; antes esta nota dizia "acumulado da
+  // cor / do artigo", o que não é. Vale T. GER = T. ART + T. COR + T. GRD,
+  // conferido nos 14 arquivos crus sem nenhuma divergência. O EBM só inclui
+  // a coluna quando ela tem valor, então o cabeçalho muda de arquivo para
+  // arquivo e nada aqui pode depender da posição.
+  // Usar o T. GER trazia o acumulado do artigo para dentro do produto: o
+  // BRUMA ARENITO foi para a vitrine com 52.632 pares quando tem 62
+  // (52.445 do artigo + 125 da cor + 62 reais). Conferido linha por linha
+  // em 11/12/2026: a soma bate em 100% das linhas de dezembro a abril.
+  // O T. GER só vale quando o arquivo não traz a coluna T. GRD.
+  const totalGeral = Object.prototype.hasOwnProperty.call(row, 'T. GRD')
+    ? Number(row['T. GRD'] || 0)
+    : Number(row['T. GER'] || 0);
+
+  // A meta produtiva da COR. Até 14/12/2026 ela era descartada junto com os
+  // outros totalizadores; agora vem no item, porque é ela que diz que o
+  // produto vale pedido mesmo sem grade montada — "se tem meta produtiva,
+  // fica aberto pro vendedor escolher a grade que quiser".
+  const metaProdutiva = Number(row['T. COR'] || 0);
 
   // ── META PRODUTIVA x PRONTA ENTREGA ──────────────────────────────────────
   // Quem decide, em primeiro lugar, é a ORIGEM DO ARQUIVO: um "2_QUINZ_*" é
@@ -4120,6 +4155,7 @@ function rowToItem(row, quinzenaHint, arquivoEhMeta){
     mkp:          String(row['MKP']        || '').trim(),
     custo:        Number(row['CUSTO']      || 0),
     imagem:       '',
+    metaProdutiva,
     grade
   };
 
@@ -4127,8 +4163,24 @@ function rowToItem(row, quinzenaHint, arquivoEhMeta){
     item._meta = true;
     // Quinzena atual = { '2Q_AGO': 1394 } só essa do arquivo. Será mesclada depois.
     item.quinzenas = quinzenaKey ? { [quinzenaKey]: totalGeral } : {};
-    // Limpa grade — meta produtiva não usa tamanhos
-    item.grade = {};
+    // A GRADE NÃO SE JOGA MAIS FORA (11/12/2026). Aqui havia um
+    // `item.grade = {}` com a justificativa "meta produtiva não usa
+    // tamanhos" — mas o relatório que o robô baixa é o ANALÍTICO por
+    // Art/Cor/Tam: as colunas de tamanho vêm preenchidas. Sem a grade, a
+    // régua de tamanhos nunca rodava e o item era julgado só pelo total de
+    // pares: o BRUMA ARENITO, 62 pares em DOIS tamanhos (40 e 41), passou
+    // como "completo" e foi oferecido ao cliente.
+    // A grade de cada janela fica em gradeQuinz; item.grade é a que vale
+    // para a tela e, nesta leitura, é a desta janela.
+    item.gradeQuinz = quinzenaKey ? { [quinzenaKey]: { ...grade } } : {};
+    // A META PRODUTIVA TAMBÉM TEM JANELA (14/12/2026). O T. COR não nasce em
+    // todos os arquivos: no PROOF 3 PTO/CH a coluna está vazia em fevereiro e
+    // aparece com 4.871 de março em diante, sempre o MESMO número — é um lote
+    // só, que começa naquela quinzena. Guardar a janela é o que deixa a
+    // vitrine escrever "a partir da 2ª quinz. MAR/27" em vez de um número
+    // solto. Zero não entra: janela sem meta não é janela.
+    item.metaQuinz = (quinzenaKey && metaProdutiva > 0)
+      ? { [quinzenaKey]: metaProdutiva } : {};
   }
 
   return item;
@@ -4548,6 +4600,9 @@ async function anlExecutarSalvar(itens){
 
       // META PRODUTIVA: se já existe no banco com _meta, MESCLA quinzenas
       let quinzenasFinal = it.quinzenas || undefined;
+      let gradeQuinzFinal = it.gradeQuinz || undefined;
+      let metaProdFinal = Number(it.metaProdutiva || 0);
+      let metaQuinzFinal = it.metaQuinz || undefined;
       if(it._meta){
         const noBanco = (_jsonAtual||[]).find(x =>
           String(x.artigo||'').toUpperCase() === it.artigo &&
@@ -4557,11 +4612,22 @@ async function anlExecutarSalvar(itens){
         if(noBanco && noBanco.quinzenas){
           quinzenasFinal = { ...noBanco.quinzenas, ...(it.quinzenas||{}) };
         }
+        if(noBanco && noBanco.gradeQuinz){
+          gradeQuinzFinal = { ...noBanco.gradeQuinz, ...(it.gradeQuinz||{}) };
+        }
+        if(noBanco) metaProdFinal = fundirMetaProdutiva(noBanco.metaProdutiva,
+                                                        it.metaProdutiva);
+        if(noBanco && noBanco.metaQuinz){
+          metaQuinzFinal = { ...noBanco.metaQuinz, ...(it.metaQuinz||{}) };
+        }
       }
 
       novosMap.set(k, {
         ...it,
-        ...(it._meta ? { quinzenas: quinzenasFinal || {} } : {}),
+        ...(it._meta ? { quinzenas: quinzenasFinal || {},
+                         gradeQuinz: gradeQuinzFinal || {},
+                         metaProdutiva: metaProdFinal,
+                         metaQuinz: metaQuinzFinal || {} } : {}),
         imagem,
         _aguardandoImagem: aguardandoImg ? true : undefined,  // só inclui se true
         _semEstoque: undefined  // limpa flag antiga (caso o produto já tivesse a flag)
@@ -4633,21 +4699,73 @@ const SALDO_MIN = 5;
 // Piso de unidades para acessórios/meias entrarem no import.
 // Abaixo disso o item cai em "crítico" e não vem marcado por padrão.
 const ACESSORIO_MIN = 12;
-// Mínimo de pares para um CALÇADO de meta produtiva entrar na vitrine. Só
-// calçado: é nele que a grade manda e que um punhado de pares não serve.
-const META_PISO_CALCADO = 24;
+// Mínimo de pares para um CALÇADO de quinzena entrar na vitrine. Só calçado:
+// é nele que a grade manda e que um punhado de pares não serve.
+// Era 24 (duas caixas) até 14/12/2026; ele baixou para 12, uma caixa, junto
+// com a régua de 5 seguidos: "5 seguidos e no mínimo 12 pares". Medido no
+// dia, é garantia e não filtro — nos 355 calçados que a régua julga, quem
+// monta 5 tamanhos seguidos sempre tem 12 pares ou mais.
+const META_PISO_CALCADO = 12;
 const META_PISO_CALCADO_TIPOS = new Set(['TENIS', 'CHINELO']);
+
+// ── GRADE ACEITÁVEL NA COLEÇÃO (decidido com ele em 11/12/2026) ────────────
+// Mínimo de tamanhos SEGUIDOS com saldo para um calçado de quinzena entrar na
+// vitrine. Abaixo disso o produto não monta grade e o vendedor leva bronca —
+// foi o caso do BRUMA ARENITO, 62 pares todos em 40 e 41.
+//
+// Por que sequência e não a faixa fixa (38-43 / 34-39) usada no pronta
+// entrega: a faixa fixa reprova grade boa. O ADRENA 2 PRETO tem 36 a 41,
+// seis tamanhos seguidos, e seria barrado por "faltar 42 e 43".
+//   6 ou mais seguidos → completo
+//   exatamente 5       → parcial (grade curta, mas monta)
+//   4 ou menos         → crítico, fora da vitrine
+//
+// Medido em 14/12/2026 nos 355 calçados que a régua julga, contra a grade
+// musical 1-2-3-3-2-1 que chegamos a considerar: a musical deixa passar 206
+// e corta 11.709 pares; a de 5 seguidos passa 214 e corta 8.465. A de 5
+// salva o LANCE PRETO — 2.144 pares em 34-38 —, que a musical matava por
+// faltar o 39. Ele escolheu a de 5 com piso de 12 pares.
+const GRADE_MIN_SEQUENCIA = 5;
+
+// A maior sequência de tamanhos consecutivos com saldo numa grade.
+// Devolve { n, tamanhos }. Só tamanhos numéricos entram: "U", "P/M" e as
+// faixas de chinelo ("35/36") não formam sequência de calçado.
+//
+// Conta tamanho com QUALQUER saldo (14/12/2026). Antes exigia SALDO_MIN (5
+// pares) em cada um, e isso derrubava 21 calçados bons: o DELTA PT/VMH tem
+// 605 pares de 34 a 39 e reprovava porque o 34 e o 35 têm 2 pares cada. Quem
+// cuida do volume agora é o piso de pares, não a contagem por tamanho.
+function sequenciaDeTamanhos(grade){
+  const nums = Object.entries(grade || {})
+    .filter(([k, v]) => /^\d+$/.test(String(k).trim()) && Number(v) > 0)
+    .map(([k]) => Number(k))
+    .sort((a, b) => a - b);
+  if(!nums.length) return { n: 0, tamanhos: [] };
+  let melhor = [nums[0]], atual = [nums[0]];
+  for(let i = 1; i < nums.length; i++){
+    atual = (nums[i] === nums[i-1] + 1) ? atual.concat(nums[i]) : [nums[i]];
+    if(atual.length > melhor.length) melhor = atual.slice();
+  }
+  return { n: melhor.length, tamanhos: melhor };
+}
+
+function maiorSequenciaTamanhos(grade){
+  return sequenciaDeTamanhos(grade).n;
+}
 
 // Detecta o "tipo" de produto pelo padrão da grade
 // Retorna: 'calcado_masc' | 'calcado_fem' | 'chinelo' | 'confeccao' | 'acessorio' | 'outro'
 function detectarTipoProduto(item){
-  // 0) META PRODUTIVA — mesma regra do rowToItem: meta é o que NÃO tem grade.
-  //    Um arquivo de quinzena traz os dois tipos misturados, e a categoria dele
-  //    ("2S26") é aplicada a todas as linhas na importação. Sem checar a grade,
-  //    acessórios com saldo real (ex.: mala com U-110) caíam aqui e viravam
-  //    "crítico · sem meta produtiva informada".
+  // 0) META PRODUTIVA — quem decide é a ORIGEM DO ARQUIVO, que o rowToItem já
+  //    resolveu em item._meta. Antes esta linha exigia "não ter grade", porque
+  //    a grade da quinzena era apagada e sua presença significava pronta
+  //    entrega. Desde 11/12/2026 a grade é preservada, então o sinal passou a
+  //    ser só o _meta. O ramo 'meta' da classificação trata os dois casos:
+  //    com grade aplica a régua de tamanhos, sem grade fica no total de pares
+  //    (é o que salva a mala com U-110 de virar "crítico sem meta").
+  if(item._meta) return 'meta';
   const temGradeReal = Object.keys(item.grade || {}).length > 0;
-  if(!temGradeReal && (item._meta || ehColecaoMeta(item.categoria))) return 'meta';
+  if(!temGradeReal && ehColecaoMeta(item.categoria)) return 'meta';
 
   // 1) Detecta primeiro por CATEGORIA do XLSX (mais confiável que grade)
   //    Remove acentos pra pegar "ACESSORIOS" e "ACESSÓRIOS" igualmente.
@@ -4707,19 +4825,96 @@ function classificarGrade(item){
   const tipo = detectarTipoProduto(item);
   const grade = item.grade || {};
 
-  // 0) META PRODUTIVA — não tem grade, classifica pelo T.GER
+  // 0) META PRODUTIVA (as janelas de quinzena)
   if(tipo === 'meta'){
     const qs = item.quinzenas || {};
     const totalQuinz = Object.values(qs).reduce((s,v) => s + (Number(v)||0), 0);
     const cont = Object.keys(qs).length;
+
+    // ── A GRADE MANDA (11/12/2026) ──────────────────────────────────────
+    // O relatório de quinzena é analítico por tamanho, e desde hoje a grade
+    // chega aqui em vez de ser apagada. Para CALÇADO ela decide: sem uma
+    // sequência de tamanhos que monte grade, o produto não vai para a
+    // vitrine — "tem q ter uma grade aceitável, se ñ tiver, nem vai pra
+    // vitrine". A régua corre em cada janela e vale a melhor delas: o saldo
+    // costuma se repetir igual nas seis quinzenas, mudando só a entrega, e
+    // basta uma janela vendável para o produto valer a visita.
+    const grades = (item.gradeQuinz && Object.keys(item.gradeQuinz).length)
+      ? Object.values(item.gradeQuinz)
+      : (Object.keys(grade).length ? [grade] : []);
+    const ehCalcado =
+      META_PISO_CALCADO_TIPOS.has(String(item.categoriaProduto||'').toUpperCase())
+      || grades.some(g => Object.keys(g || {}).some(k => /^\d+$/.test(String(k).trim())));
+
+    // FORA DE LINHA passa reto, como já acontece com o canal exclusivo: ali
+    // a grade quebrada É o produto. A aba de oportunidade existe para vender
+    // ponta de estoque de coleção encerrada, e medido nos arquivos de
+    // 11/12/2026 a régua barraria 668 dos 890 calçados fora de linha (75%) —
+    // esvaziaria a aba. O vendedor agora vê a grade no card, então sabe o que
+    // está oferecendo. A bronca foi com produto de coleção VIVA (o BRUMA
+    // ARENITO é 1S27 em linha) apresentado como se tivesse grade.
+    //
+    // Calçado em linha sem grade nenhuma também fica fora: o piso de pares,
+    // sozinho, era justamente o que deixava passar quem não monta grade.
+    // ── QUEM TEM META PRODUTIVA NÃO É JULGADO PELA GRADE (14/12/2026) ────
+    // A régua existe para o produto cuja grade JÁ ESTÁ FECHADA e saiu
+    // quebrada: ali o vendedor abre, promete e não monta caixa. Quando a
+    // cor tem meta produtiva (T. COR), a grade ainda nem existe — vem da
+    // fábrica depois do pedido —, e aí "fica aberto pro vendedor escolher a
+    // grade que quiser". Medido no dia: são 83 dos 232 calçados de grade
+    // quebrada, 36% deles, que a régua cortaria à toa.
+    //
+    // A meta do ARTIGO (T. ART) não serve aqui: ela é do artigo inteiro,
+    // sem cor definida, e não promete nada para esta cor.
+    const metaDaCor = Number(item.metaProdutiva || 0);
+    if(ehCalcado && !item.foraDeLinha && metaDaCor > 0){
+      const quanto = `${cont} quinzena(s) · ${totalQuinz.toLocaleString('pt-BR')} pares`;
+      return { bucket:'parcial', tipo, metaProdutiva: metaDaCor,
+               motivo:`Meta produtiva de ${metaDaCor.toLocaleString('pt-BR')} `
+                      + `pares — a grade vem da fábrica · ${quanto}` };
+    }
+
+    if(ehCalcado && !item.foraDeLinha){
+      let melhor = { n: 0, tamanhos: [] };
+      for(const g of grades){
+        const s = sequenciaDeTamanhos(g);
+        if(s.n > melhor.n) melhor = s;
+      }
+      if(melhor.n < GRADE_MIN_SEQUENCIA){
+        const vistos = melhor.n
+          ? ` (só ${melhor.tamanhos.join(', ')})`
+          : ' (nenhum tamanho com saldo)';
+        return { bucket:'critico', tipo, sequencia: melhor.n,
+                 motivo:`Grade não monta: ${melhor.n} tamanho(s) seguido(s)`
+                        + `${vistos} — mínimo ${GRADE_MIN_SEQUENCIA}` };
+      }
+      if(totalQuinz > 0 && totalQuinz < META_PISO_CALCADO){
+        return { bucket:'critico', tipo, sequencia: melhor.n,
+                 motivo:`Só ${totalQuinz} par(es) — abaixo do mínimo de ${META_PISO_CALCADO}` };
+      }
+      const faixa = `${melhor.tamanhos[0]}-${melhor.tamanhos[melhor.tamanhos.length-1]}`;
+      const quanto = `${cont} quinzena(s) · ${totalQuinz.toLocaleString('pt-BR')} pares`;
+      return melhor.n >= GRADE_MIN_SEQUENCIA + 1
+        ? { bucket:'completo', tipo, sequencia: melhor.n,
+            motivo:`Grade ${faixa} (${melhor.n} seguidos) · ${quanto}` }
+        : { bucket:'parcial', tipo, sequencia: melhor.n,
+            motivo:`Grade curta ${faixa} (${melhor.n} seguidos) · ${quanto}` };
+    }
+
+    // Vestuário, meia e acessório de coleção seguem como antes: quem decide é
+    // o total de unidades. Boné e meia não vêm em caixa de 12 e não têm
+    // sequência de tamanhos para medir.
     if(totalQuinz > 0){
-      // Piso só para calçado. Meta produtiva não tem grade, então a régua de
-      // tamanhos centrais não alcança estes itens — e sem piso entrava "MARTE
-      // INFANTIL, 1 par", que o vendedor abre e descobre que não monta caixa.
-      // Vestuário, meia e acessório ficam de fora da regra de propósito: boné
-      // e meia não vêm em caixa de 12, e 8 unidades ali é produto vendável.
-      if(META_PISO_CALCADO_TIPOS.has(String(item.categoriaProduto||'').toUpperCase())
-         && totalQuinz < META_PISO_CALCADO){
+      // Piso só para calçado — é o que pega a ponta de estoque com um punhado
+      // de pares ("MARTE INFANTIL, 1 par", que o vendedor abre e descobre que
+      // não monta caixa). Vestuário, meia e acessório ficam de fora de
+      // propósito: boné e meia não vêm em caixa de 12, e 8 unidades ali é
+      // produto vendável.
+      // Quem é calçado sai do ehCalcado, que olha a grade além da
+      // categoriaProduto: a categoria é preenchida depois, no laço que lê os
+      // arquivos, e sem a grade um item que chegasse aqui sem ela escapava do
+      // piso inteiro.
+      if(ehCalcado && totalQuinz < META_PISO_CALCADO){
         return { bucket:'critico', tipo,
                  motivo:`Só ${totalQuinz} par(es) — abaixo do mínimo de ${META_PISO_CALCADO}` };
       }
@@ -5384,8 +5579,17 @@ async function processarXlsxMulti(fileList){
           if(item._meta && ant && ant._meta){
             // Acumula quinzenas no anterior
             ant.quinzenas = { ...(ant.quinzenas||{}), ...(item.quinzenas||{}) };
+            // E a grade de cada janela junto, que é o que a régua de grade
+            // percorre depois (11/12/2026). Sem isto só a última janela lida
+            // teria grade, e a classificação julgaria o produto por ela.
+            ant.gradeQuinz = { ...(ant.gradeQuinz||{}), ...(item.gradeQuinz||{}) };
             // Mantém o totalGeral mais alto (pra exibição rápida do "principal")
-            if(item.totalGeral > ant.totalGeral) ant.totalGeral = item.totalGeral;
+            // e, com ele, a grade da janela mais cheia — é a que a vitrine
+            // desenha no card.
+            if(item.totalGeral > ant.totalGeral){
+              ant.totalGeral = item.totalGeral;
+              ant.grade = item.grade;
+            }
           } else if(ant && (!!ant.foraDeLinha) !== (!!item.foraDeLinha)){
             // EM LINHA x FORA DE LINHA, mesmo artigo e cor. Não é engano: o
             // EBM decide isso por FÁBRICA, e o mesmo tênis pode estar vivo

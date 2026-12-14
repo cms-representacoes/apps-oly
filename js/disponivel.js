@@ -156,6 +156,18 @@ window.DISPONIVEL = (() => {
         nome:'', marca:'', pdv:0, categoria:'', genero:'', imagem:'', fabrica:'',
         sub:'', faixa:'', camp:[], chega:[], campanhas:[],
         pronta:null, repasse:null, meta:null,
+        /* Os pares que a fábrica ainda vai produzir NESTA cor (a coluna
+           T. COR do relatório do EBM). É número à parte: `pronta` e as
+           janelas de `meta` têm grade fechada, isto não tem — quem monta a
+           grade é o vendedor, no pedido. Separado em 14/12/2026, depois que
+           o DAY 2 PRETO apareceu na vitrine com "2 pares" tendo 5.214 de
+           meta produtiva. Ver [[colunas-relatorio-dispo-ebm]]. */
+        metaProdutiva:0,
+        /* A janela em que essa meta começa, { rot, mes }, ou null. O T. COR
+           não nasce em todos os arquivos: no PROOF 3 PTO/CH ele está vazio em
+           fevereiro e aparece com 4.871 de março em diante, sempre o mesmo
+           número. Vale a janela MAIS PRÓXIMA — é dela em diante que existe. */
+        metaInicio:null,
         // null = ainda nao se sabe. So vira true se TODAS as linhas de
         // disponibilidade deste artigo+cor forem fora de linha: um produto
         // com qualquer parte viva nao e oportunidade, e a mesma regra do
@@ -196,10 +208,34 @@ window.DISPONIVEL = (() => {
           : (i.codigoTabela ? [{ codigoTabela:i.codigoTabela, mkp:i.mkp, custo:i.custo }] : []);
       }
       if(i._meta){
+        /* Entre duas linhas do mesmo artigo+cor vale a MAIOR meta, nunca a
+           soma: o relatório do EBM é acumulado e cada janela repete o que
+           veio antes. */
+        o.metaProdutiva = Math.max(o.metaProdutiva || 0,
+                                   Number(i.metaProdutiva || 0));
+        for(const [kq, vq] of Object.entries(i.metaQuinz || {})){
+          if(Number(vq) <= 0) continue;
+          const mq = SIGLA[String(kq).split('_')[1]] || '';
+          if(!mq) continue;
+          if(!o.metaInicio || distanciaMes(mq) < distanciaMes(o.metaInicio.mes))
+            o.metaInicio = { rot:rotuloQuinzena(kq), mes:mq };
+        }
         const q = Object.entries(i.quinzenas || {}).filter(([,v]) => Number(v) >= MIN_PARES);
+        // A grade de cada janela. Até 11/12/2026 a importação apagava a grade
+        // dos arquivos de quinzena e a produção chegava aqui só com o total —
+        // daí o "Produção ainda não traz grade" do Showroom, e daí o produto
+        // com 62 pares em dois tamanhos ter sido oferecido como se tivesse
+        // grade. Agora ela vem em i.gradeQuinz, uma por quinzena.
+        const gradeDa = k => {
+          const g = {};
+          for(const [t,v] of Object.entries((i.gradeQuinz || {})[k] || {}))
+            if(Number(v) > 0) g[t] = Number(v);
+          return g;
+        };
         if(q.length) o.meta = { quinzenas:q
           .map(([k,v]) => ({ rot:rotuloQuinzena(k),
-                             mes:SIGLA[String(k).split('_')[1]] || '', v:Number(v) }))
+                             mes:SIGLA[String(k).split('_')[1]] || '', v:Number(v),
+                             grade:gradeDa(k) }))
           .sort((a, b) => distanciaMes(a.mes) - distanciaMes(b.mes)) };
       }else{
         const g = {};

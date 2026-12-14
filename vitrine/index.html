@@ -1834,6 +1834,29 @@ body.trava{overflow:hidden}
 .mes{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
   padding:6px 0;border-bottom:1px solid var(--linha)}
 .mes:last-child{border-bottom:0}
+/* As janelas de entrega numa fileira só. Eram três linhas de 47px dizendo o
+   mesmo número (o saldo é o mesmo, muda a data), e empurravam a meta
+   produtiva para fora da tela. No celular a fileira rola para o lado. */
+.qchips{display:flex;align-items:center;gap:6px;margin:0 0 9px;overflow-x:auto;
+  padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.qchips::-webkit-scrollbar{display:none}
+.qlabel{flex:none;font-size:11px;color:var(--tenue)}
+.qchip{flex:none;font-size:12px;font-weight:600;white-space:nowrap;border-radius:999px;
+  padding:4px 11px;color:var(--pronta);font-variant-numeric:tabular-nums;
+  border:1px solid color-mix(in srgb,var(--pronta) 32%,transparent);
+  background:color-mix(in srgb,var(--pronta) 8%,var(--carta));
+  cursor:pointer;font-family:inherit;transition:background .12s,color .12s}
+.qchip:hover{background:color-mix(in srgb,var(--pronta) 16%,var(--carta))}
+/* A janela escolhida: o número do rótulo e a grade embaixo são dela. */
+.qchip.on{background:var(--pronta);border-color:var(--pronta);color:#fff}
+.qgrade[hidden]{display:none}
+.sub-mes{margin:8px 0 5px;font-size:11px;font-weight:600;color:var(--tenue)}
+/* O número da meta tem o mesmo peso do saldo com grade: é o par que a fábrica
+   ainda vai produzir, não uma nota de rodapé. */
+.meta-n{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 9px}
+.meta-n b{font-size:19px;font-weight:700;letter-spacing:-.02em;color:var(--plano);
+  font-variant-numeric:tabular-nums}
+.meta-n span{font-size:12.5px;font-weight:600;color:var(--plano);opacity:.82}
 .mes .m{font-size:12px;font-weight:600;color:var(--texto)}
 .mes .v{font-weight:700;color:var(--tinta);font-size:12.5px;font-variant-numeric:tabular-nums}
 .folha-pe{padding:13px 17px;border-top:1px solid var(--linha);display:flex;gap:8px}
@@ -2749,7 +2772,7 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
     <div class="vs-selos" aria-hidden="true">
       <span class="vs-selo est"><i></i>Estoque</span>
       <span class="vs-selo rep"><i></i>Repasse</span>
-      <span class="vs-selo pro"><i></i>Produção</span>
+      <span class="vs-selo pro"><i></i>Pronta entrega</span>
     </div>
     <div class="vs-frase">Tudo em um Só Lugar</div>
     <div class="vs-marcas" aria-hidden="true">
@@ -3119,7 +3142,7 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
            dia, como as duas familias da DISPO. -->
       <button data-tipo="gtm" class="t-gtm"
               title="Pedidos do bolsão da coleção (GTM - 1S27)">GTM</button>
-      <button data-tipo="producao" class="t-pro">Produção</button>
+      <button data-tipo="producao" class="t-pro">Pronta entrega</button>
       <button data-tipo="estoque" class="t-est">Estoque</button>
       <button data-tipo="alterados" class="t-alt"
               title="Pedidos de repasse que a CMS mexeu depois do envio">Alterados</button>
@@ -3380,7 +3403,7 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
       <label><input type="radio" name="escAlcance" value="filtro" checked>
         <span><b>Só o que o filtro mostra</b><small>As outras origens desses produtos ficam de fora</small></span></label>
       <label><input type="radio" name="escAlcance" value="tudo">
-        <span><b>Tudo dos produtos marcados</b><small>Estoque, repasse e produção de cada um</small></span></label>
+        <span><b>Tudo dos produtos marcados</b><small>Estoque, repasse e pronta entrega de cada um</small></span></label>
     </div>
     <button class="op" type="button" data-esc="com">
       <span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
@@ -4712,7 +4735,7 @@ function faixas(o){
   if(o.meta && o.meta.quinzenas.length && (tudo || aba === 'meta')){
     const q0 = o.meta.quinzenas[0];
     // O card mostra so a quinzena mais proxima; as outras estao no modal.
-    f.push({ cls:'c-plano', qual:'Produção', quando:q0.mes });
+    f.push({ cls:'c-pronta', qual:'Pronta entrega', quando:q0.mes });
   }
   return f;
 }
@@ -4893,7 +4916,7 @@ function pintarFiltros(){
        ele olhar o preço. O que o dado significa não mudou - só o nome que
        aparece. No admin, onde ninguém vende, continua "Fora de linha". */
     ['fora','Oportunidades', o => o.foraDeLinha],
-    ['meta','Produção', o => o.meta],
+    ['meta','Pronta entrega', o => o.meta],
     ['tudo','Tudo', () => true]
   ];
   const CLS = { tudo:'o-tudo', pronta:'o-est', repasse:'o-rep', meta:'o-pro',
@@ -7130,7 +7153,7 @@ function pedidoHtml(p){
             i.dataDesejada ? ' · fat. ' + dataBR(i.dataDesejada) : ''}</span>
           <span class="ped-selo ${i.origem === 'repasse' ? 'rep' : i.origem === 'producao' ? 'pro' : 'est'}">${
             i.origem === 'repasse' ? 'Repasse · Nº ' + esc(i.num || '—')
-            : i.origem === 'producao' ? 'Produção · ' + esc(i.mes || '') : 'Estoque'}</span>
+            : i.origem === 'producao' ? 'Pronta entrega · ' + esc(i.mes || '') : 'Estoque'}</span>
           ${celulas(i.gradeSaida || {}, i.origem === 'repasse' ? 'g-rep'
             : i.origem === 'producao' ? 'g-pro' : 'g-est')}
         </span></div>`).join('')}
@@ -7868,7 +7891,7 @@ async function pdfDosPedidos(pedidos){
 // Worker são as mesmas — mas aqui o link carrega as três origens, e é por isso
 // que ele abre a página do cliente desta vitrine, não a de lá.
 const LK = { origens:new Set(['estoque','repasse','producao']), horas:48, criado:null };
-const LK_ROTULO = { estoque:'Estoque', repasse:'Repasse', producao:'Produção' };
+const LK_ROTULO = { estoque:'Estoque', repasse:'Repasse', producao:'Pronta entrega' };
 
 // Um produto marcado pode ter as três origens. O link leva as que o vendedor
 // deixou ligadas — quem só tem origem desligada fica de fora.
@@ -8717,7 +8740,7 @@ async function gerarCatalogoPdf(){
       if(o.repasse && (!so || so === 'repasse')) for(const l of o.repasse.lotes) linhas.push({ c:C.rep, rot:'REPASSE',
         val:nf(l.saldo) + ' un', grade:l.grade,
         det:`Nº ${l.num}${l.gci ? ' · GCI ' + l.gci : ''} · fat. ${l.data || '—'}` });
-      if(o.meta && (!so || so === 'producao')) linhas.push({ c:C.pro, rot:'PRODUÇÃO',
+      if(o.meta && (!so || so === 'producao')) linhas.push({ c:C.est, rot:'PRONTA ENTREGA',
         val:nf(o.meta.quinzenas[0].v) + ' un',
         det:o.meta.quinzenas.map(q => q.rot + ' ' + nf(q.v)).join('  ·  ') });
 
@@ -8903,7 +8926,7 @@ async function gerarCatalogoPdf(){
    lote de repasse) e o "Chega em". Com algum deles ligado, a planilha segue
    o filtro linha a linha — senão, filtrar Forecast trazia junto o estoque e
    a produção do mesmo tênis. */
-const ROT_ORIGEM = { pronta:'Estoque', repasse:'Repasse', meta:'Produção',
+const ROT_ORIGEM = { pronta:'Estoque', repasse:'Repasse', meta:'Pronta entrega',
                      fora:'Oportunidades', [COLECAO_BOLSAO]:COLECAO_BOLSAO };
 function filtroDeLinha(){
   const partes = [];
@@ -9045,7 +9068,7 @@ async function gerarCatalogoXlsx(){
         linhas.push({ ...base, origem:'Repasse', quando:l.data || '', num:l.num || '', gci:l.gci || '',
                       qtd:l.saldo, grade:l.grade || {} });
       if(o.meta) for(const q of o.meta.quinzenas) if(passaLinha('meta', q))
-        linhas.push({ ...base, origem:'Produção', quando:q.rot, num:'', gci:'', qtd:q.v, grade:{} });
+        linhas.push({ ...base, origem:'Pronta entrega', quando:q.rot, num:'', gci:'', qtd:q.v, grade:{} });
     }
     if(!linhas.length){
       avisar('Nada para exportar', 'Com esse filtro, nenhuma linha dos produtos marcados sobrou.');
@@ -9080,7 +9103,7 @@ async function gerarCatalogoXlsx(){
     // topo: título, quando e quem, totais
     const est = linhas.filter(l => l.origem === 'Estoque').reduce((a, l) => a + (Number(l.qtd) || 0), 0);
     const rep = linhas.filter(l => l.origem === 'Repasse');
-    const pro = linhas.filter(l => l.origem === 'Produção').reduce((a, l) => a + (Number(l.qtd) || 0), 0);
+    const pro = linhas.filter(l => l.origem === 'Pronta entrega').reduce((a, l) => a + (Number(l.qtd) || 0), 0);
     const nProd = new Set(linhas.map(l => l.o.k)).size;
     const totais = [`${nf(nProd)} ${nProd === 1 ? 'produto' : 'produtos'}`];
     if(est) totais.push(`estoque ${nf(est)} un`);
@@ -9749,6 +9772,11 @@ function abrirModal(i, comFicha){
      A ressalva do "tem": o zoom abre uma cor que pode estar fora do filtro,
      e sem ela o detalhe abriria vazio — nesse caso volta a mostrar tudo. */
   const temEst = !!o.pronta, temRep = !!o.repasse, temPro = !!o.meta;
+  /* A meta produtiva (T. COR do relatório do EBM) é o que a fábrica ainda vai
+     produzir NESTA cor, sem grade montada. Anda junto da produção, mas é
+     número à parte: somar os dois era o que fazia o BRUMA aparecer com 52 mil
+     pares tendo 62. Ela aparece como leitura — quem pede escolhe a grade. */
+  const temMetaProd = Number(o.metaProdutiva || 0) > 0;
   const soUma = STATE.origem !== 'tudo' && (
     (STATE.origem === 'pronta'  && temEst) ||
     (STATE.origem === 'repasse' && temRep) ||
@@ -9756,6 +9784,7 @@ function abrirModal(i, comFicha){
   const verEst = temEst && (!soUma || STATE.origem === 'pronta');
   const verRep = temRep && (!soUma || STATE.origem === 'repasse');
   const verPro = temPro && (!soUma || STATE.origem === 'meta');
+  const verMetaProd = temMetaProd && (!soUma || STATE.origem === 'meta');
 
   let h = '';
   if(verEst){
@@ -9786,27 +9815,77 @@ function abrirModal(i, comFicha){
         </div>`).join('')}</div></div>`;
   }
   if(verPro){
-    // A grade da produção (11/12/2026). Na maior parte dos produtos é o MESMO
-    // saldo repetido em todas as janelas — muda só a data de entrega —, então
-    // ela aparece uma vez embaixo, como no estoque. Quando as janelas
-    // divergem, cada mês leva a sua, senão o vendedor promete para janeiro um
-    // tamanho que só existe em junho.
+    /* PRONTA ENTREGA, não "Produção" (14/12/2026). Estes pares JÁ TÊM GRADE
+       fechada — é o T. GRD do relatório do EBM, nas palavras dele "a qtde que
+       tem pronta entrega, tanto que tem qtdes nas colunas de grade". O rótulo
+       "Produção" fazia ler como meta produtiva, que é o oposto: a meta é o
+       bloco de baixo, sem grade. Por isso aqui vai o verde e a caixa do
+       estoque, e o roxo do calendário fica só com a meta.
+
+       A grade na maior parte dos produtos é a MESMA em todas as janelas —
+       muda só a data de entrega —, então ela aparece uma vez embaixo. Quando
+       as janelas divergem, cada mês leva a sua, senão o vendedor promete para
+       janeiro um tamanho que só existe em junho. */
     const qs = o.meta.quinzenas;
     const assina = g => Object.entries(g || {}).map(([t,v]) => t+':'+v).sort().join('|');
     const temGrade = qs.some(q => Object.keys(q.grade || {}).length);
     const iguais = temGrade && qs.every(q => assina(q.grade) === assina(qs[0].grade));
-    h += `<div class="bloco"><p class="rot r-plano">${svgIcone('c-plano')}Produção</p>
-      <div class="meses">${qs.map(q =>
-        `<div class="mes"><span class="m">${esc(q.rot)}</span>
-          <span class="v">${nf(q.v)} un</span></div>` +
-        (!iguais && Object.keys(q.grade || {}).length
-          ? celulas(q.grade, 'g-pro') : '')).join('')}</div>
-      ${iguais ? celulas(qs[0].grade, 'g-pro') : ''}</div>`;
+    // Mesmo saldo em todas as janelas: o número vai uma vez no rótulo e os
+    // meses viram pílulas numa fileira só. Em lista, três meses do PROOF 3
+    // diziam "211 un" três vezes e empurravam a meta para fora da tela.
+    const chips = qs.map((q, ix) =>
+      `<button type="button" class="qchip${ix ? '' : ' on'}" data-q="${ix}">${
+        esc(q.rot)}</button>`).join('');
+    // Todas as grades vão no HTML e só a da janela escolhida fica visível —
+    // trocar de mês não refaz o modal, e nenhuma grade some da página.
+    const grades = qs.map((q, ix) =>
+      `<div class="qgrade" data-q="${ix}"${ix ? ' hidden' : ''}>${
+        Object.keys(q.grade || {}).length ? celulas(q.grade, 'g-est') : ''}</div>`).join('');
+    h += `<div class="bloco"><p class="rot r-pronta">${svgIcone('c-pronta')}Pronta entrega · <span id="qVal">${
+        nf(qs[0].v)}</span> un</p>
+      <div class="qchips"><span class="qlabel">Disponível em</span>${chips}</div>
+      ${grades}</div>`;
+  }
+  if(verMetaProd){
+    // "A partir de": a meta existe daquela quinzena em diante, e sem isso o
+    // número ficava solto na tela.
+    const desde = o.metaInicio && o.metaInicio.rot
+      ? `a partir de ${esc(o.metaInicio.rot)}` : '';
+    h += `<div class="bloco"><p class="rot r-plano">${svgIcone('c-plano')}Meta produtiva</p>
+      <div class="meta-n"><b>${nf(o.metaProdutiva)} un</b>${
+        desde ? `<span>${desde}</span>` : ''}</div>
+      </div>`;
   }
   // A ficha entra por último: o vendedor vem pela grade e pelo preço, a
   // composição é consulta.
   h += blocoFicha(o, !!comFicha);
   $('mCorpo').innerHTML = h;
+
+  // Trocar a janela troca o número do rótulo e a grade de baixo. As janelas
+  // do relatório do EBM são acumuladas: fevereiro já contém janeiro, então
+  // cada mês tem a SUA grade e empilhar todas era o que enchia a tela.
+  let qSel = 0;
+  const chipsQ = [...$('mCorpo').querySelectorAll('.qchip')];
+  chipsQ.forEach(b => b.onclick = () => {
+    const ix = b.dataset.q;
+    qSel = Number(ix);
+    chipsQ.forEach(x => x.classList.toggle('on', x === b));
+    $('mCorpo').querySelectorAll('.qgrade').forEach(g =>
+      g.hidden = g.dataset.q !== ix);
+    const q = o.meta && o.meta.quinzenas[qSel];
+    if(!q) return;
+    const v = $('qVal');
+    if(v) v.textContent = nf(q.v);
+    // O botão do rodapé segue a janela escolhida: escolher Mar e levar Fev
+    // para a sacola seria uma entrega errada combinada com o cliente.
+    const bt = $('mAddPro');
+    if(bt){
+      const dentro = naSacola(`pro|${o.k}|${q.mes}`);
+      bt.disabled = dentro;
+      bt.textContent = dentro ? 'Na sacola · ' + q.rot
+                              : 'Adicionar pronta entrega · ' + q.rot;
+    }
+  });
 
   const maisFicha = $('fichaMais');
   if(maisFicha) maisFicha.onclick = () => {
@@ -9837,7 +9916,8 @@ function abrirModal(i, comFicha){
     const q0 = o.meta.quinzenas[0];
     const dentro = naSacola(`pro|${o.k}|${q0.mes}`);
     pe += `<button class="acao${verEst ? '' : ' forte'} na-sacola" id="mAddPro" ${dentro ? 'disabled' : ''}>` +
-      `${dentro ? 'Produção na sacola' : 'Adicionar produção · ' + esc(q0.rot)}</button>`;
+      `${dentro ? 'Na sacola · ' + esc(q0.rot)
+                : 'Adicionar pronta entrega · ' + esc(q0.rot)}</button>`;
   }
   $('mPe').innerHTML = pe;
   // Delegação: o produto aberto fica no closure, então nada precisa viajar
@@ -9848,7 +9928,7 @@ function abrirModal(i, comFicha){
   if(addEst) addEst.onclick = () => { porNaSacola(itemEstoque(o)); fecharModal(); };
   const addPro = $('mAddPro');
   if(addPro) addPro.onclick = () => {
-    porNaSacola(itemProducao(o, o.meta.quinzenas[0])); fecharModal();
+    porNaSacola(itemProducao(o, o.meta.quinzenas[qSel])); fecharModal();
   };
   $('mCorpo').querySelectorAll('.lote-add').forEach(b => {
     b.onclick = () => {
@@ -10233,7 +10313,7 @@ function montarGradeDe(item){
   const prod = item.origem === 'producao';
   $('mgRot').className = 'rot ' + (prod ? 'r-plano' : 'r-pronta');
   $('mgRot').innerHTML = prod
-    ? `${svgIcone('c-plano')}Produção · ${esc(item.mes)} · ${nf(item.teto)} un`
+    ? `${svgIcone('c-pronta')}Pronta entrega · ${esc(item.mes)} · ${nf(item.teto)} un`
     : `${svgIcone('c-pronta')}Estoque · ${nf(Object.values(item.gradeDisp)
         .reduce((a, b) => a + b, 0))} un`;
   $('mgTam').className = 'sc-tam' + (prod ? ' t-pro' : '');
@@ -10373,7 +10453,7 @@ function itemHtml(it){
         <span class="sb">` +
         (it.origem === 'repasse' ? `Nº ${esc(it.num)}${it.gci ? ' · GCI ' + esc(it.gci) : ''}` : '') +
         (it.origem === 'producao' ? `</span><span class="selo-pro">${svgIcone('c-plano', 10)}
-          Produção · ${esc(it.mes)}</span><span class="sb" hidden>` : '') +
+          Pronta entrega · ${esc(it.mes)}</span><span class="sb" hidden>` : '') +
       `</span></span>
       <button class="tirar" data-tirar="${esc(it.key)}" aria-label="Tirar da sacola">✕</button>
     </div>
@@ -11338,8 +11418,8 @@ function pintarSacola(){
     $('scGeral').hidden = true;
     $('scAbas').hidden = true;
     $('scCorpo').innerHTML = `<div class="sc-vazia"><h3>Sacola vazia</h3>
-      <p>Abra um produto e adicione o estoque ou uma entrega de repasse.
-      Produção não entra: ela é plano de fabricação, não pedido.</p></div>`;
+      <p>Abra um produto e adicione o estoque, uma entrega de repasse
+      ou a pronta entrega de uma quinzena.</p></div>`;
     $('scPe').innerHTML = '';
     return;
   }
@@ -11427,7 +11507,7 @@ function pintarZoom(){
   $('zcOrigens').innerHTML = [
     c.pronta ? `<span class="zc-chip o-est">${svgIcone('c-pronta', 11)}Estoque · ${nf(c.pronta.total)} un</span>` : '',
     c.repasse ? `<span class="zc-chip o-rep">${svgIcone('c-repasse', 11)}Repasse · ${nf(c.repasse.total)} un</span>` : '',
-    c.meta ? `<span class="zc-chip o-pro">${svgIcone('c-plano', 11)}Produção · ${esc(c.meta.quinzenas[0].mes)}</span>` : ''
+    c.meta ? `<span class="zc-chip o-pro">${svgIcone('c-pronta', 11)}Pronta entrega · ${esc(c.meta.quinzenas[0].mes)}</span>` : ''
   ].join('');
   const pos = `${ZC.i + 1}/${ZC.cores.length}`;
   $('zcPos').textContent = pos;
