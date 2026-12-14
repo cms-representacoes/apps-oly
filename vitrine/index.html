@@ -3893,6 +3893,27 @@ function itemProducao(o, q){
     gradeDisp:disp, gradePedido:{},
     num:'', gci:'', ebm:'', prevFaturamento:'' };
 }
+/* Meta produtiva: mesmo caminho da pronta entrega de quinzena (o pedido é
+   de produção, com teto e grade livre), mudando duas coisas — o teto é a
+   meta da cor e os tamanhos são os da CATEGORIA, não os de uma grade que
+   este produto não tem. A chave é própria para não colidir com a janela com
+   grade do mesmo mês. */
+function itemMetaProdutiva(o){
+  const teto = Number(o.metaProdutiva || 0);
+  const tam = (TAMANHOS_POR_CATEGORIA[o.categoria] || tamanhosDe(o));
+  const disp = {};
+  for(const t of tam) disp[t] = teto;
+  const mes = (o.metaInicio && o.metaInicio.mes) || '';
+  const rot = (o.metaInicio && o.metaInicio.rot) || mes;
+  return { key:`metapro|${o.k}|${mes}`, origem:'producao', metaProd:true,
+    dataDesejada:'', caixas:1,
+    artigo:o.artigo, cor:o.cor, corCodigo:o.cor, nome:o.nome, produto:o.nome,
+    codigo:o.artigo, pdv:o.pdv, imagem:o.imagem, categoria:o.categoria,
+    mes, quinzena:rot, teto,
+    fabrica:fabricaDoProduto(o),
+    gradeDisp:disp, gradePedido:{},
+    num:'', gci:'', ebm:'', prevFaturamento:'' };
+}
 function itemRepasse(o, lote){
   const packSize = Object.values(lote.grade).reduce((a, b) => a + b, 0);
   return { key:`rep|${o.k}|${lote.num}`, origem:'repasse', dataDesejada:'',
@@ -4473,9 +4494,13 @@ function montar(dispo, disponib, produtos, pedidos, oculto){
        depende da aba, e aqui a aba ainda não existe. */
   }
 
-  // Produto sem nenhuma origem com saldo não é vitrine.
+  // Produto sem nenhuma origem com saldo não é vitrine. A meta produtiva
+  // conta como origem desde 14/12/2026: 67 produtos tinham meta e grade
+  // quebrada — 81.622 pares, o OLYMPIKUS 921 PLUS PTO/CH com 10.880 — e
+  // nenhum deles chegava ao vendedor, porque o card só nascia de quem tinha
+  // grade. O piso de pares é o mesmo das outras origens.
   return [...mapa.values()]
-    .filter(o => o.pronta || o.repasse || o.meta)
+    .filter(o => o.pronta || o.repasse || o.meta || temMetaProd(o))
     .sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity:'base' }));
 }
 
@@ -4737,6 +4762,12 @@ function faixas(o){
     // O card mostra so a quinzena mais proxima; as outras estao no modal.
     f.push({ cls:'c-pronta', qual:'Pronta entrega', quando:q0.mes });
   }
+  // A meta tem chip próprio, no roxo do calendário: no DAY 2 PRETO o card
+  // diria "Pronta entrega · 2 un" tendo 5.214 pares de meta.
+  if(temMetaProd(o) && (tudo || aba === 'metaprod')){
+    f.push({ cls:'c-plano', qual:'Meta produtiva', quando:o.metaInicio.mes,
+             qtd:Number(o.metaProdutiva) });
+  }
   return f;
 }
 
@@ -4753,8 +4784,16 @@ const CATEGORIAS = [
 ];
 
 function daMarca(o){ return o.marca === MARCA; }
+/* Meta produtiva que vale oferta: precisa do piso de pares e da janela em
+   que ela começa, porque é a janela que vai no pedido. Sem mês não há o que
+   pedir, só o que informar. */
+function temMetaProd(o){
+  return Number(o.metaProdutiva || 0) >= DISPONIVEL.MIN_PARES
+      && !!(o.metaInicio && o.metaInicio.mes);
+}
 function temOrigem(o, q){
   if(q === 'pronta')  return !!o.pronta;
+  if(q === 'metaprod') return temMetaProd(o);
   /* "Repasse" é o repasse de todo dia. Produto cujos lotes são TODOS de uma
      coleção tem aba própria e não entra aqui — senão apareceria com o chip
      zerado, já que o número da aba Repasse não conta a cota. */
@@ -4917,9 +4956,13 @@ function pintarFiltros(){
        aparece. No admin, onde ninguém vende, continua "Fora de linha". */
     ['fora','Oportunidades', o => o.foraDeLinha],
     ['meta','Pronta entrega', o => o.meta],
+    /* A meta produtiva é aba própria, não um apêndice da pronta entrega:
+       ali os tamanhos estão fechados, aqui quem monta a grade é o vendedor. */
+    ['metaprod','Meta produtiva', o => temMetaProd(o)],
     ['tudo','Tudo', () => true]
   ];
-  const CLS = { tudo:'o-tudo', pronta:'o-est', repasse:'o-rep', meta:'o-pro',
+  const CLS = { tudo:'o-tudo', pronta:'o-est', repasse:'o-rep', meta:'o-est',
+                metaprod:'o-pro',
                 fora:'o-fora', [COLECAO_BOLSAO]:'o-colecao' };
   /* rede de seguranca da abertura: se o bolsão abriu sem nenhum produto,
      volta para Repasse antes de pintar. Acontece uma vez só. */
@@ -7153,7 +7196,7 @@ function pedidoHtml(p){
             i.dataDesejada ? ' · fat. ' + dataBR(i.dataDesejada) : ''}</span>
           <span class="ped-selo ${i.origem === 'repasse' ? 'rep' : i.origem === 'producao' ? 'pro' : 'est'}">${
             i.origem === 'repasse' ? 'Repasse · Nº ' + esc(i.num || '—')
-            : i.origem === 'producao' ? 'Pronta entrega · ' + esc(i.mes || '') : 'Estoque'}</span>
+            : i.origem === 'producao' ? (i.metaProd ? 'Meta produtiva · ' : 'Pronta entrega · ') + esc(i.mes || '') : 'Estoque'}</span>
           ${celulas(i.gradeSaida || {}, i.origem === 'repasse' ? 'g-rep'
             : i.origem === 'producao' ? 'g-pro' : 'g-est')}
         </span></div>`).join('')}
@@ -9776,15 +9819,16 @@ function abrirModal(i, comFicha){
      produzir NESTA cor, sem grade montada. Anda junto da produção, mas é
      número à parte: somar os dois era o que fazia o BRUMA aparecer com 52 mil
      pares tendo 62. Ela aparece como leitura — quem pede escolhe a grade. */
-  const temMetaProd = Number(o.metaProdutiva || 0) > 0;
+  const temMetaP = Number(o.metaProdutiva || 0) > 0;
   const soUma = STATE.origem !== 'tudo' && (
     (STATE.origem === 'pronta'  && temEst) ||
     (STATE.origem === 'repasse' && temRep) ||
-    (STATE.origem === 'meta'    && temPro));
+    (STATE.origem === 'meta'    && temPro) ||
+    (STATE.origem === 'metaprod' && temMetaP));
   const verEst = temEst && (!soUma || STATE.origem === 'pronta');
   const verRep = temRep && (!soUma || STATE.origem === 'repasse');
   const verPro = temPro && (!soUma || STATE.origem === 'meta');
-  const verMetaProd = temMetaProd && (!soUma || STATE.origem === 'meta');
+  const verMetaProd = temMetaP && (!soUma || STATE.origem === 'metaprod');
 
   let h = '';
   if(verEst){
@@ -9919,6 +9963,14 @@ function abrirModal(i, comFicha){
       `${dentro ? 'Na sacola · ' + esc(q0.rot)
                 : 'Adicionar pronta entrega · ' + esc(q0.rot)}</button>`;
   }
+  // Meta produtiva só vira botão quando dá para pedir: piso de pares e mês
+  // definido. Abaixo disso ela continua na tela como informação.
+  if(verMetaProd && temMetaProd(o)){
+    const dentro = naSacola(`metapro|${o.k}|${o.metaInicio.mes}`);
+    pe += `<button class="acao${verEst || verPro ? '' : ' forte'} na-sacola" id="mAddMeta" ${
+      dentro ? 'disabled' : ''}>${dentro ? 'Na sacola · ' + esc(o.metaInicio.rot)
+        : 'Adicionar meta produtiva · ' + esc(o.metaInicio.rot)}</button>`;
+  }
   $('mPe').innerHTML = pe;
   // Delegação: o produto aberto fica no closure, então nada precisa viajar
   // por atributo — nem aspas nem acento quebram.
@@ -9926,6 +9978,10 @@ function abrirModal(i, comFicha){
   // depois do clique era mais um toque para sair dele.
   const addEst = $('mAddEst');
   if(addEst) addEst.onclick = () => { porNaSacola(itemEstoque(o)); fecharModal(); };
+  const addMeta = $('mAddMeta');
+  if(addMeta) addMeta.onclick = () => {
+    porNaSacola(itemMetaProdutiva(o)); fecharModal();
+  };
   const addPro = $('mAddPro');
   if(addPro) addPro.onclick = () => {
     porNaSacola(itemProducao(o, o.meta.quinzenas[qSel])); fecharModal();
@@ -10313,7 +10369,9 @@ function montarGradeDe(item){
   const prod = item.origem === 'producao';
   $('mgRot').className = 'rot ' + (prod ? 'r-plano' : 'r-pronta');
   $('mgRot').innerHTML = prod
-    ? `${svgIcone('c-pronta')}Pronta entrega · ${esc(item.mes)} · ${nf(item.teto)} un`
+    ? (item.metaProd
+        ? `${svgIcone('c-plano')}Meta produtiva · ${esc(item.mes)} · ${nf(item.teto)} un`
+        : `${svgIcone('c-pronta')}Pronta entrega · ${esc(item.mes)} · ${nf(item.teto)} un`)
     : `${svgIcone('c-pronta')}Estoque · ${nf(Object.values(item.gradeDisp)
         .reduce((a, b) => a + b, 0))} un`;
   $('mgTam').className = 'sc-tam' + (prod ? ' t-pro' : '');
@@ -10452,8 +10510,8 @@ function itemHtml(it){
         <span class="sb sb-art">${esc(it.artigo)} · ${esc(corVer(it.cor))}</span></span>
         <span class="sb">` +
         (it.origem === 'repasse' ? `Nº ${esc(it.num)}${it.gci ? ' · GCI ' + esc(it.gci) : ''}` : '') +
-        (it.origem === 'producao' ? `</span><span class="selo-pro">${svgIcone('c-plano', 10)}
-          Pronta entrega · ${esc(it.mes)}</span><span class="sb" hidden>` : '') +
+        (it.origem === 'producao' ? `</span><span class="selo-pro">${svgIcone(it.metaProd ? 'c-plano' : 'c-pronta', 10)}
+          ${it.metaProd ? 'Meta produtiva' : 'Pronta entrega'} · ${esc(it.mes)}</span><span class="sb" hidden>` : '') +
       `</span></span>
       <button class="tirar" data-tirar="${esc(it.key)}" aria-label="Tirar da sacola">✕</button>
     </div>
