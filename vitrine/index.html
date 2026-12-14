@@ -9432,8 +9432,22 @@ function partesPrazo(p){
    é o pedido que se espalha, não o do dia a dia.
 
    Repasse fica de fora: é lote pronto da CMS, não encomenda nova na
-   fábrica. Olympikus não tem a regra. */
+   fábrica. Olympikus não tem a regra.
+
+   Ajuste dele em 14/12/2026, no mesmo dia: "o pedido mínimo é para produtos
+   com pdv até 399,99, acima disso, 6 pares dá pedido mínimo". Então a
+   fábrica tem DOIS tetos, e quem escolhe é a composição dela:
+
+     · todos os itens acima de 399,99  →  6 pares fecham
+     · algum item até 399,99           →  continua 12
+
+   O item barato puxa o teto para cima porque é ele que não fecharia o
+   pedido sozinho; quando o caro e o barato somam 12, os dois passam. Na
+   base de hoje, 408 dos 1.613 itens UA passam de 399,99 (164 artigos) e o
+   PDV não varia por cor, então a faixa é do artigo. */
 const MIN_UA_POR_FABRICA = 12;
+const MIN_UA_PDV_ALTO = 6;
+const PDV_UA_ALTO = 399.99;     // "acima disso": o corte é > 399,99
 
 /* A fábrica do item da sacola. Os itens passaram a gravá-la em 14/12/2026;
    sacola montada antes disso não tem o campo, e aí ela vem do produto. */
@@ -9446,7 +9460,27 @@ function fabricaDoItem(it){
   return fabricaDoProduto(o);
 }
 
-/* As fábricas que não fecham o mínimo, com os itens de cada uma.
+/* O PDV do item da sacola, pela mesma cadeia da fábrica: o campo que o item
+   grava, e para sacola montada antes dele, o produto da base. PDV que não
+   se acha vira 0, e 0 fica na faixa de 12 — não saber o preço não pode ser
+   o jeito de pedir 6. */
+function pdvDoItem(it){
+  const p = Number((it && it.pdv) || 0);
+  if(p > 0) return p;
+  const o = (STATE.produtos || []).find(x =>
+    String(x.artigo) === String(it && it.artigo) &&
+    String(x.cor) === String(it && it.cor));
+  return Number((o && o.pdv) || 0);
+}
+
+/* O mínimo que cabe a uma fábrica, pelos itens que ela leva. */
+function minimoDaFabricaUA(itens){
+  const todosAltos = itens.length > 0
+    && itens.every(it => pdvDoItem(it) > PDV_UA_ALTO);
+  return todosAltos ? MIN_UA_PDV_ALTO : MIN_UA_POR_FABRICA;
+}
+
+/* As fábricas que não fecham o mínimo, com os itens e o mínimo de cada uma.
    Fábrica desconhecida cai num balde próprio e também precisa fechar: não
    saber de qual fábrica é não pode ser o jeito de furar a trava. */
 function fabricasAbaixoDoMinimoUA(itens){
@@ -9460,8 +9494,9 @@ function fabricasAbaixoDoMinimoUA(itens){
     a.itens.push(it);
     por.set(f, a);
   }
+  for(const a of por.values()) a.minimo = minimoDaFabricaUA(a.itens);
   return [...por.values()]
-    .filter(a => a.pares > 0 && a.pares < MIN_UA_POR_FABRICA)
+    .filter(a => a.pares > 0 && a.pares < a.minimo)
     .sort((a, b) => b.pares - a.pares);
 }
 
@@ -9512,12 +9547,21 @@ async function exportarXlsx(){
   if(faltaUA.length){
     marcarPendencias(faltaUA.flatMap(a => a.itens));
     fecharModalPedido();
+    /* Cada fábrica mostra o SEU mínimo: na mesma sacola uma pode precisar de
+       6 (só produto acima de 399,99) e outra de 12. */
     const lista = faltaUA.map(a =>
-      `<span class="desm-l"><b>${esc(a.fabrica)}</b> · ${nf(a.pares)} `
-      + `${a.pares === 1 ? 'par' : 'pares'} em ${nf(a.itens.length)} `
-      + `${a.itens.length === 1 ? 'item' : 'itens'}</span>`).join('');
+      `<span class="desm-l"><b>${esc(a.fabrica)}</b> · ${nf(a.pares)} de `
+      + `${nf(a.minimo)} ${a.minimo === 1 ? 'par' : 'pares'}, em `
+      + `${nf(a.itens.length)} ${a.itens.length === 1 ? 'item' : 'itens'}`
+      + `</span>`).join('');
+    const mins = [...new Set(faltaUA.map(a => a.minimo))];
+    const regra = mins.length === 1
+      ? `A Under Armour pede <b>${nf(mins[0])} pares por fábrica</b>`
+      : `A Under Armour pede <b>${MIN_UA_POR_FABRICA} pares por fábrica</b> — `
+        + `<b>${MIN_UA_PDV_ALTO}</b> quando todos os produtos dela passam de `
+        + `R$ ${nf(PDV_UA_ALTO)}`;
     avisar('Falta pedido mínimo da Under Armour',
-      `A Under Armour pede <b>${MIN_UA_POR_FABRICA} pares por fábrica</b>, e `
+      `${regra}, e `
       + (faltaUA.length === 1 ? 'uma não fechou' : `${nf(faltaUA.length)} não fecharam`)
       + `:<div class="desm-lista">${lista}</div>`
       + (faltaUA.length === 1 ? 'O item está marcado' : 'Os itens estão marcados')
