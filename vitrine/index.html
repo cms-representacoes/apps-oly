@@ -3852,6 +3852,7 @@ function itemEstoque(o){
   return { key:`est|${o.k}`, origem:'estoque', dataDesejada:'', caixas:1,
     artigo:o.artigo, cor:o.cor, corCodigo:o.cor, nome:o.nome, produto:o.nome,
     codigo:o.artigo, pdv:o.pdv, imagem:o.imagem, categoria:o.categoria,
+    fabrica:fabricaDoProduto(o),
     gradeDisp:{ ...(o.pronta ? o.pronta.grade : {}) }, gradePedido:{},
     num:'', gci:'', ebm:'', prevFaturamento:'' };
 }
@@ -3865,6 +3866,7 @@ function itemProducao(o, q){
     artigo:o.artigo, cor:o.cor, corCodigo:o.cor, nome:o.nome, produto:o.nome,
     codigo:o.artigo, pdv:o.pdv, imagem:o.imagem, categoria:o.categoria,
     mes:q.mes, quinzena:q.rot, teto:q.v,
+    fabrica:fabricaDoProduto(o),
     gradeDisp:disp, gradePedido:{},
     num:'', gci:'', ebm:'', prevFaturamento:'' };
 }
@@ -3874,6 +3876,7 @@ function itemRepasse(o, lote){
     artigo:o.artigo, cor:o.cor, corCodigo:o.cor, nome:o.nome, produto:o.nome,
     codigo:o.artigo, pdv:o.pdv, imagem:o.imagem, categoria:o.categoria,
     num:lote.num, gci:lote.gci, ebm:'', prevFaturamento:lote.data,
+    fabrica:fabricaDoProduto(o),
     // A coleção vai junto até o pedido: é por ela que a campanha de
     // incentivo sabe que este par não vale prêmio.
     colecao:lote.colecao || '',
@@ -4024,13 +4027,20 @@ async function carregarFabricas(){
    Medido no dia: nos 6 artigos que estão nas duas fontes elas concordam; a
    única divergência era o AXIS 43277511, VULTS na planilha e AZABA na
    circular, e ele confirmou VULTS. */
-function fabricaDe(o){
-  if(!o || !(o.colecoes || []).length) return '';
+/* A cadeia de fontes, sem o filtro do chip. Separada em 14/12/2026 porque o
+   pedido mínimo da Under Armour (ver fabricasAbaixoDoMinimoUA) precisa da
+   fábrica de QUALQUER produto, não só dos de coleção. */
+function fabricaDoProduto(o){
+  if(!o) return '';
   const doProduto = String(o.fabrica || '').trim().toUpperCase();
   if(doProduto) return doProduto;
   const art = String(o.artigo || '').trim();
   if(FABRICAS_1S27 && FABRICAS_1S27[art]) return FABRICAS_1S27[art];
   return (FABRICAS && FABRICAS.get(art)) || '';
+}
+function fabricaDe(o){
+  if(!o || !(o.colecoes || []).length) return '';
+  return fabricaDoProduto(o);
 }
 
 /* ── última atualização do estoque ──────────────────────────────── */
@@ -4405,13 +4415,15 @@ const meuCodigo = () => String((SESSAO && SESSAO.codigo) || '').trim();
 /* ── a grade ─────────────────────────────────────────────────────────
    "Tem cliente que só compra 34/39 e outro que só compra 38/43." A grade é
    o primeiro e o último tamanho — é assim que o vendedor fala dela. Um
-   produto pode ter mais de uma: o estoque pronto tem a sua e cada lote de
-   repasse tem a dele. Produção ainda não traz grade.                    */
+   produto pode ter mais de uma: o estoque pronto tem a sua, cada lote de
+   repasse tem a dele e, desde 11/12/2026, a produção também tem — antes a
+   importação apagava a grade dos arquivos de quinzena.                  */
 // as grades que aquele produto tem hoje, sem repetir
 function gradesDoProduto(o){
   const g = new Set();
   if(o.pronta) g.add(faixaDeGrade(Object.keys(o.pronta.grade || {})));
   if(o.repasse) for(const l of o.repasse.lotes) g.add(faixaDeGrade(Object.keys(l.grade || {})));
+  if(o.meta) for(const q of o.meta.quinzenas) g.add(faixaDeGrade(Object.keys(q.grade || {})));
   g.delete('');
   return [...g];
 }
@@ -9407,6 +9419,52 @@ function partesPrazo(p){
            parcelas:dias.length };
 }
 
+/* ── pedido mínimo da Under Armour ───────────────────────────────────
+   Pedido dele em 14/12/2026: "os pedidos de 6 pares não estão dando pedido
+   mínimo, mesmo sendo encomendas de 6, por isso, o vendedor tem q pedir
+   pelo menos 12 pares".
+
+   A conta é do PEDIDO INTEIRO, mas por FÁBRICA: cada empresa emite a sua
+   nota, e 6 pares em VULSP mais 6 em VULTS são dois pedidos de 6, não um de
+   12. Fábrica é a coluna EMPRESA (VULSP, VULTS, VDIST, AZABA), a mesma que
+   o chip do bolsão já usa — ele confirmou em 14/12. Medido no dia: dos
+   1.613 itens UA da base, 1.357 são VULSP, então o caso que esta trava pega
+   é o pedido que se espalha, não o do dia a dia.
+
+   Repasse fica de fora: é lote pronto da CMS, não encomenda nova na
+   fábrica. Olympikus não tem a regra. */
+const MIN_UA_POR_FABRICA = 12;
+
+/* A fábrica do item da sacola. Os itens passaram a gravá-la em 14/12/2026;
+   sacola montada antes disso não tem o campo, e aí ela vem do produto. */
+function fabricaDoItem(it){
+  const f = String((it && it.fabrica) || '').trim().toUpperCase();
+  if(f) return f;
+  const o = (STATE.produtos || []).find(x =>
+    String(x.artigo) === String(it && it.artigo) &&
+    String(x.cor) === String(it && it.cor));
+  return fabricaDoProduto(o);
+}
+
+/* As fábricas que não fecham o mínimo, com os itens de cada uma.
+   Fábrica desconhecida cai num balde próprio e também precisa fechar: não
+   saber de qual fábrica é não pode ser o jeito de furar a trava. */
+function fabricasAbaixoDoMinimoUA(itens){
+  if(MARCA !== 'ua') return [];
+  const por = new Map();
+  for(const it of itens){
+    if(it.origem === 'repasse') continue;
+    const f = fabricaDoItem(it) || '—';
+    const a = por.get(f) || { fabrica:f, pares:0, itens:[] };
+    a.pares += totalUnidades(it);
+    a.itens.push(it);
+    por.set(f, a);
+  }
+  return [...por.values()]
+    .filter(a => a.pares > 0 && a.pares < MIN_UA_POR_FABRICA)
+    .sort((a, b) => b.pares - a.pares);
+}
+
 let XLSX_OCUPADO = false;   // dois toques no botão não abrem duas perguntas
 async function exportarXlsx(){
   const cliente = $f('scCliente').value.trim();
@@ -9443,6 +9501,29 @@ async function exportarXlsx(){
       `Ainda tem <b>${falta.join('</b> e <b>')}</b>. ` +
       (pendentes.length === 1 ? 'O item está marcado' : 'Os itens estão marcados') +
       ' em âmbar na sacola.');
+    const alvo = $('scCorpo').querySelector('.sc-item.pendente');
+    if(alvo) alvo.scrollIntoView({ block:'center', behavior:'smooth' });
+    return;
+  }
+
+  /* O mínimo da Under Armour vem DEPOIS de grade e data: item sem grade tem
+     zero pares, e a conta da fábrica sairia menor do que é. */
+  const faltaUA = fabricasAbaixoDoMinimoUA(doEbm);
+  if(faltaUA.length){
+    marcarPendencias(faltaUA.flatMap(a => a.itens));
+    fecharModalPedido();
+    const lista = faltaUA.map(a =>
+      `<span class="desm-l"><b>${esc(a.fabrica)}</b> · ${nf(a.pares)} `
+      + `${a.pares === 1 ? 'par' : 'pares'} em ${nf(a.itens.length)} `
+      + `${a.itens.length === 1 ? 'item' : 'itens'}</span>`).join('');
+    avisar('Falta pedido mínimo da Under Armour',
+      `A Under Armour pede <b>${MIN_UA_POR_FABRICA} pares por fábrica</b>, e `
+      + (faltaUA.length === 1 ? 'uma não fechou' : `${nf(faltaUA.length)} não fecharam`)
+      + `:<div class="desm-lista">${lista}</div>`
+      + (faltaUA.length === 1 ? 'O item está marcado' : 'Os itens estão marcados')
+      + ' em âmbar na sacola. Complete a grade de quem já está lá, ou '
+      + 'acrescente outro produto <b>da mesma fábrica</b> — somar com produto '
+      + 'de outra fábrica não vale, porque sai nota separada.');
     const alvo = $('scCorpo').querySelector('.sc-item.pendente');
     if(alvo) alvo.scrollIntoView({ block:'center', behavior:'smooth' });
     return;
@@ -9661,10 +9742,22 @@ function abrirModal(i, comFicha){
         </div>`).join('')}</div></div>`;
   }
   if(verPro){
+    // A grade da produção (11/12/2026). Na maior parte dos produtos é o MESMO
+    // saldo repetido em todas as janelas — muda só a data de entrega —, então
+    // ela aparece uma vez embaixo, como no estoque. Quando as janelas
+    // divergem, cada mês leva a sua, senão o vendedor promete para janeiro um
+    // tamanho que só existe em junho.
+    const qs = o.meta.quinzenas;
+    const assina = g => Object.entries(g || {}).map(([t,v]) => t+':'+v).sort().join('|');
+    const temGrade = qs.some(q => Object.keys(q.grade || {}).length);
+    const iguais = temGrade && qs.every(q => assina(q.grade) === assina(qs[0].grade));
     h += `<div class="bloco"><p class="rot r-plano">${svgIcone('c-plano')}Produção</p>
-      <div class="meses">${o.meta.quinzenas.map(({rot, v}) =>
-        `<div class="mes"><span class="m">${esc(rot)}</span>
-          <span class="v">${nf(v)} un</span></div>`).join('')}</div></div>`;
+      <div class="meses">${qs.map(q =>
+        `<div class="mes"><span class="m">${esc(q.rot)}</span>
+          <span class="v">${nf(q.v)} un</span></div>` +
+        (!iguais && Object.keys(q.grade || {}).length
+          ? celulas(q.grade, 'g-pro') : '')).join('')}</div>
+      ${iguais ? celulas(qs[0].grade, 'g-pro') : ''}</div>`;
   }
   // A ficha entra por último: o vendedor vem pela grade e pelo preço, a
   // composição é consulta.
