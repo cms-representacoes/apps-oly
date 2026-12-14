@@ -3638,10 +3638,28 @@ function montarPacoteDesm(nums, incluirIrmaos){
       if(!cod){ avisos.push({ t:'erro', txt:
         `${rot}: o pedido de ${order.clienteNome || 'cliente sem nome'} está sem código de cliente.` });
         continue; }
+      /* Pedido não aprovado não vai para o robô. Até 14/12/2026 isto era
+         só um aviso amarelo e a linha seguia na carga — e como a coluna
+         STATUS da planilha vai vazia, nem o robô nem quem abria o arquivo
+         tinha como separar: o par era digitado no EBM antes de alguém
+         aprovar. Agora sai da carga, como o "já desmembrado" e o "fora da
+         fila", e o lote fica em Desmembrar esperando a aprovação.
+         O teste é por != 'Aprovado', não por == 'Pendente': canonicalStatus
+         manda para Pendente tudo que não reconhece, e um status novo no
+         Worker não pode furar a peneira. Cancelado já saiu antes, em
+         pedidosVivosDoLote.
+         O saldo do lote (P.fica) continua descontando estes pares: o
+         pedido existe e já comprometeu a peça, igual aos outros dois casos
+         que saem da carga. */
+      if(status !== 'Aprovado'){
+        P.pendentes = (P.pendentes || 0) + 1;
+        P.paresPendentes = (P.paresPendentes || 0) + pares;
+        avisos.push({ t:'alerta', txt:
+          `${rot} · ${cod}: ficou de fora — pedido ainda PENDENTE (não aprovado).` });
+        continue;
+      }
       if(caixas === null) avisos.push({ t:'erro', txt:
         `${rot} · ${cod}: ${pares} pares não fecham caixa de ${porCaixa || '?'}. O EBM recusa.` });
-      if(status === 'Pendente') avisos.push({ t:'alerta', txt:
-        `${rot} · ${cod}: pedido ainda PENDENTE (não aprovado).` });
       if(!prazo) avisos.push({ t:'alerta', txt:
         `${rot} · ${cod}: sem prazo no pedido — o "manter itens" não terá o que preencher.` });
 
@@ -3695,6 +3713,12 @@ function montarPacoteDesm(nums, incluirIrmaos){
     + 'ficaram de fora: são clientes com problema, tirados da fila de '
     + 'propósito. Continuam por fazer — em Desmembramentos, aba Por cliente, '
     + 'é só devolver à fila quando o problema for resolvido.' });
+  const pendentes = lista.reduce((s, P) => s + (P.pendentes || 0), 0);
+  const paresPendentes = lista.reduce((s, P) => s + (P.paresPendentes || 0), 0);
+  if(pendentes) avisos.push({ t:'alerta', txt:
+    `${pendentes} destino(s) ficaram de fora aguardando aprovação `
+    + `(${formatInt(paresPendentes)} pares): o pedido ainda está PENDENTE. `
+    + 'Aprove no Repasses e mande de novo — o lote continua em Desmembrar.' });
   const totais = {
     pedidos: lista.length,
     lotes: lista.reduce((s, P) => s + P.lotes.length, 0),
