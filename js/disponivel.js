@@ -168,6 +168,12 @@ window.DISPONIVEL = (() => {
            fevereiro e aparece com 4.871 de março em diante, sempre o mesmo
            número. Vale a janela MAIS PRÓXIMA — é dela em diante que existe. */
         metaInicio:null,
+        /* Todas as janelas em que a meta aparece, { rot, mes, v }, da mais
+           próxima para a mais distante. O relatório é acumulado: no PROOF 3
+           o T. COR repete 4.871 de março a junho, mas há produto em que ele
+           cresce de uma janela para outra — e aí o vendedor precisa ver qual
+           mês tem quanto. */
+        metaJanelas:[],
         // null = ainda nao se sabe. So vira true se TODAS as linhas de
         // disponibilidade deste artigo+cor forem fora de linha: um produto
         // com qualquer parte viva nao e oportunidade, e a mesma regra do
@@ -214,12 +220,17 @@ window.DISPONIVEL = (() => {
         o.metaProdutiva = Math.max(o.metaProdutiva || 0,
                                    Number(i.metaProdutiva || 0));
         for(const [kq, vq] of Object.entries(i.metaQuinz || {})){
-          if(Number(vq) <= 0) continue;
+          const v = Number(vq);
+          if(v <= 0) continue;
           const mq = SIGLA[String(kq).split('_')[1]] || '';
           if(!mq) continue;
-          if(!o.metaInicio || distanciaMes(mq) < distanciaMes(o.metaInicio.mes))
-            o.metaInicio = { rot:rotuloQuinzena(kq), mes:mq };
+          // Entre duas linhas da mesma janela vale a MAIOR, como no total.
+          const ja = o.metaJanelas.find(x => x.mes === mq);
+          if(ja) ja.v = Math.max(ja.v, v);
+          else o.metaJanelas.push({ rot:rotuloQuinzena(kq), mes:mq, v });
         }
+        o.metaJanelas.sort((a, b) => distanciaMes(a.mes) - distanciaMes(b.mes));
+        o.metaInicio = o.metaJanelas[0] || null;
         const q = Object.entries(i.quinzenas || {}).filter(([,v]) => Number(v) >= MIN_PARES);
         // A grade de cada janela. Até 11/12/2026 a importação apagava a grade
         // dos arquivos de quinzena e a produção chegava aqui só com o total —

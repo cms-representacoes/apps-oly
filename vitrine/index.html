@@ -1849,6 +1849,12 @@ body.trava{overflow:hidden}
 .qchip:hover{background:color-mix(in srgb,var(--pronta) 16%,var(--carta))}
 /* A janela escolhida: o número do rótulo e a grade embaixo são dela. */
 .qchip.on{background:var(--pronta);border-color:var(--pronta);color:#fff}
+/* A mesma fileira, no roxo da meta produtiva. */
+.qchip.pl{color:var(--plano);
+  border-color:color-mix(in srgb,var(--plano) 32%,transparent);
+  background:color-mix(in srgb,var(--plano) 8%,var(--carta))}
+.qchip.pl:hover{background:color-mix(in srgb,var(--plano) 16%,var(--carta))}
+.qchip.pl.on{background:var(--plano);border-color:var(--plano);color:#fff}
 .qgrade[hidden]{display:none}
 .sub-mes{margin:8px 0 5px;font-size:11px;font-weight:600;color:var(--tenue)}
 /* O número da meta tem o mesmo peso do saldo com grade: é o par que a fábrica
@@ -3898,13 +3904,21 @@ function itemProducao(o, q){
    meta da cor e os tamanhos são os da CATEGORIA, não os de uma grade que
    este produto não tem. A chave é própria para não colidir com a janela com
    grade do mesmo mês. */
-function itemMetaProdutiva(o){
-  const teto = Number(o.metaProdutiva || 0);
+/* As janelas da meta de um produto. Produto importado antes de 14/12/2026
+   não tem a lista — aí vale a janela de início, com o total. */
+function janelasDaMeta(o){
+  if(o.metaJanelas && o.metaJanelas.length) return o.metaJanelas;
+  if(o.metaInicio) return [{ ...o.metaInicio, v:Number(o.metaProdutiva || 0) }];
+  return [];
+}
+function itemMetaProdutiva(o, janela){
+  const q = janela || janelasDaMeta(o)[0] || { mes:'', rot:'', v:o.metaProdutiva };
+  const teto = Number(q.v || o.metaProdutiva || 0);
   const tam = (TAMANHOS_POR_CATEGORIA[o.categoria] || tamanhosDe(o));
   const disp = {};
   for(const t of tam) disp[t] = teto;
-  const mes = (o.metaInicio && o.metaInicio.mes) || '';
-  const rot = (o.metaInicio && o.metaInicio.rot) || mes;
+  const mes = q.mes || '';
+  const rot = q.rot || mes;
   return { key:`metapro|${o.k}|${mes}`, origem:'producao', metaProd:true,
     dataDesejada:'', caixas:1,
     artigo:o.artigo, cor:o.cor, corCodigo:o.cor, nome:o.nome, produto:o.nome,
@@ -9893,11 +9907,16 @@ function abrirModal(i, comFicha){
   if(verMetaProd){
     // "A partir de": a meta existe daquela quinzena em diante, e sem isso o
     // número ficava solto na tela.
-    const desde = o.metaInicio && o.metaInicio.rot
-      ? `a partir de ${esc(o.metaInicio.rot)}` : '';
+    /* As janelas da meta, como as da pronta entrega: a pílula escolhida
+       manda no número. O relatório acumula, então no PROOF 3 os quatro meses
+       repetem 4.871 — mas onde a meta cresce de um mês para o outro é aqui
+       que o vendedor vê. */
+    const ms = janelasDaMeta(o);
     h += `<div class="bloco"><p class="rot r-plano">${svgIcone('c-plano')}Meta produtiva</p>
-      <div class="meta-n"><b>${nf(o.metaProdutiva)} un</b>${
-        desde ? `<span>${desde}</span>` : ''}</div>
+      <div class="qchips" id="mJanelas"><span class="qlabel">Disponível em</span>${
+        ms.map((q, ix) => `<button type="button" class="qchip pl${ix ? '' : ' on'}" data-m="${ix}">${
+          esc(q.rot)}</button>`).join('')}</div>
+      <div class="meta-n"><b id="mVal">${nf(ms.length ? ms[0].v : o.metaProdutiva)} un</b></div>
       </div>`;
   }
   // A ficha entra por último: o vendedor vem pela grade e pelo preço, a
@@ -9966,10 +9985,11 @@ function abrirModal(i, comFicha){
   // Meta produtiva só vira botão quando dá para pedir: piso de pares e mês
   // definido. Abaixo disso ela continua na tela como informação.
   if(verMetaProd && temMetaProd(o)){
-    const dentro = naSacola(`metapro|${o.k}|${o.metaInicio.mes}`);
+    const q0 = janelasDaMeta(o)[0] || o.metaInicio;
+    const dentro = naSacola(`metapro|${o.k}|${q0.mes}`);
     pe += `<button class="acao${verEst || verPro ? '' : ' forte'} na-sacola" id="mAddMeta" ${
-      dentro ? 'disabled' : ''}>${dentro ? 'Na sacola · ' + esc(o.metaInicio.rot)
-        : 'Adicionar meta produtiva · ' + esc(o.metaInicio.rot)}</button>`;
+      dentro ? 'disabled' : ''}>${dentro ? 'Na sacola · ' + esc(q0.rot)
+        : 'Adicionar meta produtiva · ' + esc(q0.rot)}</button>`;
   }
   $('mPe').innerHTML = pe;
   // Delegação: o produto aberto fica no closure, então nada precisa viajar
@@ -9978,9 +9998,26 @@ function abrirModal(i, comFicha){
   // depois do clique era mais um toque para sair dele.
   const addEst = $('mAddEst');
   if(addEst) addEst.onclick = () => { porNaSacola(itemEstoque(o)); fecharModal(); };
+  let mSel = 0;
+  const chipsM = [...$('mCorpo').querySelectorAll('#mJanelas .qchip')];
+  chipsM.forEach(b => b.onclick = () => {
+    mSel = Number(b.dataset.m);
+    const q = janelasDaMeta(o)[mSel];
+    if(!q) return;
+    chipsM.forEach(x => x.classList.toggle('on', x === b));
+    const v = $('mVal');
+    if(v) v.textContent = nf(q.v) + ' un';
+    const bt = $('mAddMeta');
+    if(bt){
+      const dentro = naSacola(`metapro|${o.k}|${q.mes}`);
+      bt.disabled = dentro;
+      bt.textContent = dentro ? 'Na sacola · ' + q.rot
+                              : 'Adicionar meta produtiva · ' + q.rot;
+    }
+  });
   const addMeta = $('mAddMeta');
   if(addMeta) addMeta.onclick = () => {
-    porNaSacola(itemMetaProdutiva(o)); fecharModal();
+    porNaSacola(itemMetaProdutiva(o, janelasDaMeta(o)[mSel])); fecharModal();
   };
   const addPro = $('mAddPro');
   if(addPro) addPro.onclick = () => {
