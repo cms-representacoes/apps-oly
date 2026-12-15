@@ -111,6 +111,36 @@ window.DISPONIVEL = (() => {
     return ts.length === 1 ? ts[0] : `${ts[0]}–${ts[ts.length - 1]}`;
   }
 
+  /* ── A RÉGUA DA GRADE (14/12/2026) ────────────────────────────────────
+     Pronta entrega só se a grade montar. É a mesma régua do admin da DISPO
+     (GRADE_MIN_SEQUENCIA = 5 tamanhos seguidos), repetida aqui porque é a
+     vitrine que decide o que o vendedor vê.
+
+     Até hoje, quem tinha meta produtiva pulava a régua INTEIRA, e a isenção
+     levava junto a parte que já está fechada: o BRUMA ARENIT aparecia com
+     62 pares em dois tamanhos (40 e 41) como se fosse grade. A meta é que
+     não se julga pela grade — ela vem da fábrica depois do pedido. O que
+     está pronto, sim.
+
+     Vale só para TÊNIS em linha. Chinelo e acessório têm outra grade (faixas,
+     tamanho único), e fora de linha passa reto porque ali a grade quebrada É
+     o produto — é a aba de oportunidade. */
+  const MIN_SEQ_GRADE = 5;
+  function maiorSequencia(grade){
+    const nums = Object.entries(grade || {})
+      .filter(([k, v]) => /^\d+$/.test(String(k).trim()) && Number(v) > 0)
+      .map(([k]) => Number(k))
+      .sort((a, b) => a - b);
+    if(!nums.length) return 0;
+    let melhor = 1, atual = 1;
+    for(let i = 1; i < nums.length; i++){
+      atual = (nums[i] === nums[i-1] + 1) ? atual + 1 : 1;
+      if(atual > melhor) melhor = atual;
+    }
+    return melhor;
+  }
+  const gradeMonta = grade => maiorSequencia(grade) >= MIN_SEQ_GRADE;
+
   /* O que o painel esconde. Os dois conjuntos eram um só, e isso passou a
      importar: produto FORA DE LINHA entra na vitrine mesmo sendo exclusivo,
      porque o canal direto também já não tem o que vender. Mas o OCULTO
@@ -148,9 +178,15 @@ window.DISPONIVEL = (() => {
        Repasse com 4.008 pares, sendo 360 de repasse e 3.648 de seis lotes
        do bolsao - e de la esses lotes podiam ser pedidos como repasse.
        E a mesma separacao que a DISPO ganhou em 19/11/2026. */
-    const pega = (artigo, cor, colecao) => {
-      const fam = String(colecao || '').trim().toUpperCase();
-      const k = chave(artigo, cor) + (fam ? '|' + fam : '');
+    /* UMA ficha por artigo+cor, qualquer que seja a origem.
+       Ate 14/12/2026 a colecao entrava na chave, e o mesmo artigo+cor virava
+       duas fichas: o EROS 2 PTO/PT aparecia como dois cards, um com os lotes
+       de repasse e outro com os do GTM - e um terceiro quando tinha pronta
+       entrega, porque a ficha das disponibilidades nasce sem colecao. Quem
+       separa repasse de GTM e a colecao DO LOTE (l.colecao), que continua
+       no lugar; o que a tela mostra junto, a conta ja sabia separar. */
+    const pega = (artigo, cor) => {
+      const k = chave(artigo, cor);
       if(!mapa.has(k)) mapa.set(k, {
         k, artigo:norm(artigo), cor:String(cor||'').trim().toUpperCase(),
         nome:'', marca:'', pdv:0, categoria:'', genero:'', imagem:'', fabrica:'',
@@ -174,6 +210,15 @@ window.DISPONIVEL = (() => {
            cresce de uma janela para outra — e aí o vendedor precisa ver qual
            mês tem quanto. */
         metaJanelas:[],
+        /* A meta produtiva do ARTIGO (coluna T. ART), sem cor definida: a
+           fábrica vai produzir X pares do artigo e a cor se escolhe no
+           pedido. É o MESMO bolo para todas as cores do artigo, e por isso
+           NUNCA entra no chip da cor nem é somada ao saldo — somar contaria
+           o mesmo número uma vez por cor (medido em 14/12/2026: 4,7 milhões
+           de pares virariam 23,5 milhões). Fica só no detalhe, com nome
+           próprio. Formato: { total, janelas:[{rot, mes, v}] } ou null.
+           Ver [[colunas-relatorio-dispo-ebm]]. */
+        metaArtigo:null,
         // null = ainda nao se sabe. So vira true se TODAS as linhas de
         // disponibilidade deste artigo+cor forem fora de linha: um produto
         // com qualquer parte viva nao e oportunidade, e a mesma regra do
@@ -231,7 +276,32 @@ window.DISPONIVEL = (() => {
         }
         o.metaJanelas.sort((a, b) => distanciaMes(a.mes) - distanciaMes(b.mes));
         o.metaInicio = o.metaJanelas[0] || null;
-        const q = Object.entries(i.quinzenas || {}).filter(([,v]) => Number(v) >= MIN_PARES);
+        /* A meta do ARTIGO vem por janela, igual à da cor, e entre duas
+           linhas da mesma janela vale a MAIOR — o relatório é acumulado e
+           repete. O total exibido é o da janela mais distante, que é onde o
+           acumulado fecha. */
+        const ja = { ...(o.metaArtigo ? Object.fromEntries(
+              o.metaArtigo.janelas.map(x => [x.mes, x])) : {}) };
+        for(const [kq, vq] of Object.entries(i.metaArtigoQuinz || {})){
+          const v = Number(vq);
+          if(v <= 0) continue;
+          const mq = SIGLA[String(kq).split('_')[1]] || '';
+          if(!mq) continue;
+          if(ja[mq]) ja[mq].v = Math.max(ja[mq].v, v);
+          else ja[mq] = { rot:rotuloQuinzena(kq), mes:mq, v };
+        }
+        const jans = Object.values(ja)
+          .sort((a, b) => distanciaMes(a.mes) - distanciaMes(b.mes));
+        o.metaArtigo = jans.length
+          ? { total:jans[jans.length - 1].v, janelas:jans } : null;
+        /* Só é pronta entrega o que monta grade — ver a régua lá em cima.
+           Julga janela a janela: o saldo costuma repetir nas seis, mas quando
+           uma delas tem grade e a outra não, só a que tem é oferecida. */
+        const julgarGrade = String(i.categoriaProduto || '').toUpperCase() === 'TENIS'
+                            && !i.foraDeLinha;
+        const q = Object.entries(i.quinzenas || {}).filter(([k, v]) =>
+          Number(v) >= MIN_PARES
+          && (!julgarGrade || gradeMonta((i.gradeQuinz || {})[k])));
         // A grade de cada janela. Até 11/12/2026 a importação apagava a grade
         // dos arquivos de quinzena e a produção chegava aqui só com o total —
         // daí o "Produção ainda não traz grade" do Showroom, e daí o produto
@@ -276,7 +346,7 @@ window.DISPONIVEL = (() => {
              if(String(r.colecao || '').trim() && !souCms) continue;
          e devolver podeVerBolsao() para ehCmsSessao() na vitrine. */
       const colecaoDoLote = String(r.colecao || '').trim().toUpperCase();
-      const o = pega(cod, r.cor, colecaoDoLote);
+      const o = pega(cod, r.cor);
       /* A fabrica, quando a planilha da DISPO trouxer a coluna FILIAL
          preenchida. Hoje ela vem vazia nos 633 lotes do bolsao, e por isso
          existe o de-para em data/fabricas-1s27.json - mas o dia em que vier,

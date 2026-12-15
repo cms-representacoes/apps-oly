@@ -4091,6 +4091,16 @@ function rowToItem(row, quinzenaHint, arquivoEhMeta){
   // fica aberto pro vendedor escolher a grade que quiser".
   const metaProdutiva = Number(row['T. COR'] || 0);
 
+  // A meta produtiva do ARTIGO (T. ART). Decodificada com ele em 14/12/2026 e
+  // conferida no EBM: é a meta da fábrica para o artigo inteiro, sem cor
+  // definida — o mesmo número aparece em TODAS as cores do artigo, e é o que
+  // a tela de digitação mostra em "Meta Prod.". Era descartada aqui, e com
+  // ela a vitrine ficava cega para 4,7 milhões de pares.
+  // Não entra no totalGeral nem na meta da cor: é bolo de outro dono. Quem
+  // decide como mostrar é a vitrine, que nunca a soma ao saldo da cor —
+  // somar contaria o mesmo número uma vez por cor.
+  const metaArtigo = Number(row['T. ART'] || 0);
+
   // ── META PRODUTIVA x PRONTA ENTREGA ──────────────────────────────────────
   // Quem decide, em primeiro lugar, é a ORIGEM DO ARQUIVO: um "2_QUINZ_*" é
   // meta produtiva, ponto. O detectarDoNome já identifica isso e o valor
@@ -4181,6 +4191,11 @@ function rowToItem(row, quinzenaHint, arquivoEhMeta){
     // solto. Zero não entra: janela sem meta não é janela.
     item.metaQuinz = (quinzenaKey && metaProdutiva > 0)
       ? { [quinzenaKey]: metaProdutiva } : {};
+    // A do artigo segue a mesma forma: valor e janela, zero não entra. Ela só
+    // existe de MARÇO em diante — janeiro e fevereiro não trazem a coluna.
+    item.metaArtigo = metaArtigo > 0 ? metaArtigo : 0;
+    item.metaArtigoQuinz = (quinzenaKey && metaArtigo > 0)
+      ? { [quinzenaKey]: metaArtigo } : {};
   }
 
   return item;
@@ -4603,6 +4618,8 @@ async function anlExecutarSalvar(itens){
       let gradeQuinzFinal = it.gradeQuinz || undefined;
       let metaProdFinal = Number(it.metaProdutiva || 0);
       let metaQuinzFinal = it.metaQuinz || undefined;
+      let metaArtFinal = Number(it.metaArtigo || 0);
+      let metaArtQuinzFinal = it.metaArtigoQuinz || undefined;
       if(it._meta){
         const noBanco = (_jsonAtual||[]).find(x =>
           String(x.artigo||'').toUpperCase() === it.artigo &&
@@ -4620,6 +4637,12 @@ async function anlExecutarSalvar(itens){
         if(noBanco && noBanco.metaQuinz){
           metaQuinzFinal = { ...noBanco.metaQuinz, ...(it.metaQuinz||{}) };
         }
+        if(noBanco) metaArtFinal = fundirMetaProdutiva(noBanco.metaArtigo,
+                                                       it.metaArtigo);
+        if(noBanco && noBanco.metaArtigoQuinz){
+          metaArtQuinzFinal = { ...noBanco.metaArtigoQuinz,
+                                ...(it.metaArtigoQuinz||{}) };
+        }
       }
 
       novosMap.set(k, {
@@ -4627,7 +4650,9 @@ async function anlExecutarSalvar(itens){
         ...(it._meta ? { quinzenas: quinzenasFinal || {},
                          gradeQuinz: gradeQuinzFinal || {},
                          metaProdutiva: metaProdFinal,
-                         metaQuinz: metaQuinzFinal || {} } : {}),
+                         metaQuinz: metaQuinzFinal || {},
+                         metaArtigo: metaArtFinal,
+                         metaArtigoQuinz: metaArtQuinzFinal || {} } : {}),
         imagem,
         _aguardandoImagem: aguardandoImg ? true : undefined,  // só inclui se true
         _semEstoque: undefined  // limpa flag antiga (caso o produto já tivesse a flag)
@@ -4866,12 +4891,26 @@ function classificarGrade(item){
     //
     // A meta do ARTIGO (T. ART) não serve aqui: ela é do artigo inteiro,
     // sem cor definida, e não promete nada para esta cor.
+    //
+    // A ISENÇÃO É SÓ DA META (14/12/2026, mais tarde no mesmo dia). Ela valia
+    // para o produto inteiro, e levava junto a pronta entrega: o BRUMA ARENIT
+    // entrava pela meta de 125 e mostrava, ao lado, 62 pares em dois tamanhos
+    // (40 e 41) como se fossem grade — "a régua tá deixando passar assim".
+    // Agora a vitrine (js/disponivel.js, gradeMonta) corta a pronta entrega
+    // que não monta grade e deixa só a meta. Aqui o item segue entrando, que
+    // é o certo: ele tem meta. O motivo abaixo avisa o que o vendedor NÃO vai
+    // ver, para a tela do admin não prometer o que a vitrine não mostra.
     const metaDaCor = Number(item.metaProdutiva || 0);
     if(ehCalcado && !item.foraDeLinha && metaDaCor > 0){
       const quanto = `${cont} quinzena(s) · ${totalQuinz.toLocaleString('pt-BR')} pares`;
-      return { bucket:'parcial', tipo, metaProdutiva: metaDaCor,
+      let melhorSeq = 0;
+      for(const g of grades) melhorSeq = Math.max(melhorSeq, sequenciaDeTamanhos(g).n);
+      const prontaFora = totalQuinz > 0 && melhorSeq < GRADE_MIN_SEQUENCIA
+        ? ` · pronta entrega fica fora da vitrine (${melhorSeq} tamanho(s) seguido(s))`
+        : '';
+      return { bucket:'parcial', tipo, metaProdutiva: metaDaCor, sequencia: melhorSeq,
                motivo:`Meta produtiva de ${metaDaCor.toLocaleString('pt-BR')} `
-                      + `pares — a grade vem da fábrica · ${quanto}` };
+                      + `pares — a grade vem da fábrica · ${quanto}${prontaFora}` };
     }
 
     if(ehCalcado && !item.foraDeLinha){
@@ -5591,6 +5630,13 @@ async function processarXlsxMulti(fileList){
             ant.metaQuinz = { ...(ant.metaQuinz||{}), ...(item.metaQuinz||{}) };
             ant.metaProdutiva = fundirMetaProdutiva(ant.metaProdutiva,
                                                     item.metaProdutiva);
+            // E a do artigo junto, pela mesma razão: a coluna T. ART só
+            // existe de março em diante, e sem acumular as janelas valeria a
+            // do primeiro arquivo lido (ABRIL, por ordem alfabética).
+            ant.metaArtigoQuinz = { ...(ant.metaArtigoQuinz||{}),
+                                    ...(item.metaArtigoQuinz||{}) };
+            ant.metaArtigo = fundirMetaProdutiva(ant.metaArtigo,
+                                                 item.metaArtigo);
             // Mantém o totalGeral mais alto (pra exibição rápida do "principal")
             // e, com ele, a grade da janela mais cheia — é a que a vitrine
             // desenha no card.
