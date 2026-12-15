@@ -1528,11 +1528,16 @@
               <span class="sep"></span>
               <span class="k"><span class="l">Real</span><span class="v real" id="kpiSaldoReal">—</span></span>
               <span class="sep"></span>
-              <!-- Cancelados (pedido do Chris, 15/12/2026). Diferente dos dois
-                   da esquerda, este NAO acompanha a aba nem a busca: lote
-                   cancelado fica com saldo zero e some das abas de trabalho,
-                   entao um numero por recorte viveria zerado. Ele escolheu o
-                   total da base. -->
+              <!-- Cancelados (pedido do Chris, 15/12/2026). Nasceu como total
+                   da base, fora de qualquer recorte. No mesmo dia ele voltou
+                   atras: "o kpi dos cancelados seguir a aba q tiver
+                   selecionada, pois ta mostrando so o geral". Agora acompanha
+                   a tela, igual aos dois da esquerda.
+                   O medo antigo era real e se confirmou na medicao: na aba
+                   Desmembrar (a que abre) o numero fica em ZERO, porque lote
+                   cancelado perde o saldo e sai da fila de trabalho. Por isso
+                   a dica carrega o total da DISPO junto - sem ele, o zero
+                   pareceria defeito. -->
               <span class="k" id="kpiCanc"><span class="l">Cancelados</span><span class="v kcanc" id="kpiSaldoCanc">—</span></span>
             </div>
             <div class="hdr-busca flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2"
@@ -5139,18 +5144,26 @@ function cancelamentosDoNum(num){
   const n = String(num ?? '').trim();
   return cancelamentosAtivos().filter(c => String(c.num) === n);
 }
-/* Total de pares CANCELADOS na base inteira - o KPI do cabecalho (Chris,
-   15/12/2026). Fica de fora:
+/* Pares CANCELADOS - o KPI do cabecalho (Chris, 15/12/2026). Fica de fora:
    - devolucao ao cliente (`tipo:'volta'`): a mercadoria continua existindo,
      so deixou o repasse. Misturar as duas inflava o numero e escondia o
      motivo real - o mesmo cuidado que ja vale no detalhe do lote.
    - exclusao e arquivamento: sao historico de saida da DISPO, e vem sempre
      com pares 0.
-   Nao passa por recorte de proposito: ver o comentario no HTML. */
-function totaisCancelados(){
+   Com `linhas`, conta so os cancelamentos dos lotes que estao naquele
+   recorte; sem elas, a base inteira. O casamento e pelo Nº do lote, a mesma
+   chave de cancelamentosDoNum(). Um cancelamento cujo lote nao esta no
+   recorte simplesmente nao entra - inclusive os da OUTRA familia, que sao a
+   maior parte da diferenca entre o recorte e o total (167 registros em
+   15/12/2026, contra 1 orfao de verdade). */
+function totaisCancelados(linhas){
+  const nums = linhas
+    ? new Set(linhas.map(r => String(r && r.num != null ? r.num : '').trim()))
+    : null;
   let canc = 0, volta = 0, lotes = 0;
   for(const c of cancelamentosAtivos()){
     if(c.tipo === 'excluido' || c.tipo === 'arquivado') continue;
+    if(nums && !nums.has(String(c.num != null ? c.num : '').trim())) continue;
     const p = Number(c.pares || 0);
     if(ehVolta(c)){ volta += p; continue; }
     canc += p; lotes++;
@@ -5158,14 +5171,32 @@ function totaisCancelados(){
   return { canc, volta, lotes };
 }
 
-function pintarKpiCancelados(){
+/* `linhas` = o recorte desenhado agora. Quando nao vem - a carga dos
+   cancelamentos termina depois do primeiro desenho - reusa o ultimo recorte
+   que renderDispo guardou e, na falta dele, calcula o recorte na hora. Sem
+   esse ultimo passo havia um pisca: o KPI nascia com o total da base e so
+   virava o numero da aba no desenho seguinte, o mesmo defeito que o
+   arquivado teve de manha. */
+function pintarKpiCancelados(linhas){
   const el = $('kpiSaldoCanc'), cx = $('kpiCanc');
   if(!el) return;
-  const t = totaisCancelados();
+  let rec = linhas || STATE._linhasNaTela || null;
+  if(!rec && typeof computeRows === 'function' && (STATE.dispoRows || []).length){
+    try{ rec = computeRows(); }catch(e){ rec = null; }
+  }
+  const t = totaisCancelados(rec);
   el.textContent = formatInt(t.canc);
-  if(cx) cx.title = `${formatInt(t.canc)} pares cancelados em ${formatInt(t.lotes)} `
-    + `registro(s), na DISPO inteira - este numero nao acompanha a aba, a busca `
-    + `nem os filtros.`
+  if(!cx) return;
+  const geral = totaisCancelados();
+  cx.title = `${formatInt(t.canc)} pares cancelados em ${formatInt(t.lotes)} `
+    + `registro(s) neste recorte - acompanha a aba, a busca e os filtros, `
+    + `como os dois numeros ao lado.`
+    + (rec && geral.canc !== t.canc
+        ? ` Na DISPO inteira sao ${formatInt(geral.canc)} pares em `
+          + `${formatInt(geral.lotes)} registro(s): lote cancelado perde o `
+          + `saldo e sai das abas de trabalho, entao o recorte quase sempre `
+          + `mostra menos.`
+        : '')
     + (t.volta ? ` Devolucoes ao cliente contam a parte: ${formatInt(t.volta)} pares.`
                : ' Devolucoes ao cliente contam a parte.');
 }
@@ -8135,7 +8166,10 @@ function renderDispo(){
   // saldo real negativo (ruptura) não desconta do que ainda há para vender
   $('kpiSaldoDispo').textContent = formatInt(sorted.reduce((t, r) => t + Number(r.saldo || 0), 0));
   $('kpiSaldoReal').textContent = formatInt(sorted.reduce((t, r) => t + Math.max(0, r.saldoReal || 0), 0));
-  pintarKpiCancelados();
+  /* Guardado para o KPI de cancelados conseguir se repintar sozinho quando a
+     carga dos cancelamentos termina depois deste desenho. */
+  STATE._linhasNaTela = sorted;
+  pintarKpiCancelados(sorted);
   pintarKpis(sorted);
   $('tableWrap').classList.remove('hidden');
 
