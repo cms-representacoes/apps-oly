@@ -80,14 +80,31 @@
     .kpi-saldo{ display:flex; align-items:center; gap:10px; height:36px; padding:0 12px;
       border:1px solid #dbe2ff; background:#f5f7ff; border-radius:999px; white-space:nowrap;
       font-family:'Plus Jakarta Sans',sans-serif; }
-    .kpi-saldo .k{ display:flex; align-items:baseline; gap:5px; }
+    .kpi-saldo .k{ display:flex; align-items:baseline; gap:5px;
+      flex:none; white-space:nowrap; margin:0; }
+    .kpi-saldo{ flex:none; }
     .kpi-saldo .l{ font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#64748b; }
     .kpi-saldo .v{ font-size:14px; font-weight:800; color:#2836D4; font-variant-numeric:tabular-nums; }
     .kpi-saldo .v.real{ color:#0f766e; }
+    .kpi-saldo .v.kcanc{ color:#b91c1c; }
+
+    /* Caixa de seleção do menu de meses (15/12/2026): o filtro passou a
+       aceitar vários, e um "check" solto não dizia que dava para marcar
+       mais de um. A caixa diz. */
+    #menuFiltroMes .cx{
+      width:15px; height:15px; flex:none; border-radius:5px;
+      border:1.5px solid #cbd5e1; background:#fff;
+      display:flex; align-items:center; justify-content:center;
+      font-size:9px; color:#fff; }
+    #menuFiltroMes .cx.on{ background:#2836D4; border-color:#2836D4; }
+    #menuFiltroMes .mes-op{ min-height:34px; }
+    .dark #menuFiltroMes .cx{ border-color:var(--line); background:var(--card); }
+    .dark #menuFiltroMes .cx.on{ background:#6366f1; border-color:#6366f1; }
     .kpi-saldo .sep{ width:1px; height:16px; background:#cbd5e1; }
     .dark .kpi-saldo{ background:var(--card); border-color:var(--line); }
     .dark .kpi-saldo .v{ color:#a5b4fc; }
     .dark .kpi-saldo .v.real{ color:#5eead4; }
+    .dark .kpi-saldo .v.kcanc{ color:#fca5a5; }
     .dark .kpi-saldo .l{ color:#94a3b8; }
 
     /* Barra de filtros recolhida: o botão pisca para lembrar que ela existe */
@@ -1510,6 +1527,13 @@
               <span class="k"><span class="l">Dispo</span><span class="v" id="kpiSaldoDispo">—</span></span>
               <span class="sep"></span>
               <span class="k"><span class="l">Real</span><span class="v real" id="kpiSaldoReal">—</span></span>
+              <span class="sep"></span>
+              <!-- Cancelados (pedido do Chris, 15/12/2026). Diferente dos dois
+                   da esquerda, este NAO acompanha a aba nem a busca: lote
+                   cancelado fica com saldo zero e some das abas de trabalho,
+                   entao um numero por recorte viveria zerado. Ele escolheu o
+                   total da base. -->
+              <span class="k" id="kpiCanc"><span class="l">Cancelados</span><span class="v kcanc" id="kpiSaldoCanc">—</span></span>
             </div>
             <div class="hdr-busca flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2"
               title="Buscar por Nº, GCI, EBM, código, produto ou cor">
@@ -1716,9 +1740,12 @@
             </div>
             <!-- Ordenar fica junto das abas e rola com elas; a dica diz a ordem em uso -->
             <!-- Era so o icone de ordenacao (seta + barras), que ele leu de
-                 cabeca para baixo. Agora diz a ordem em uso, como na tela
-                 de pedidos: saber por onde a lista esta nao pode depender
-                 de abrir o menu. -->
+                 cabeca para baixo. Passou a dizer a ordem em uso - e em
+                 15/12/2026 voltou ao nome fixo: "ele toma muito espaco com o
+                 texto, deixa um nome padrao e ao clicar, o usuario ver como
+                 q esta a ordem". Nomes como "Prev. Faturamento - mais
+                 proxima" empurravam a fileira inteira. A ordem em uso ficou
+                 na dica e, marcada, dentro do menu. -->
             <button id="btnOrdenar" onclick="toggleOrdenarMenu()" class="btn-ordem"
               title="Ordenar a lista" aria-haspopup="menu" aria-expanded="false">
               <span id="btnOrdenarRot">Ordenar</span>
@@ -2023,7 +2050,10 @@ const STATE = {
   activeFilter: 'esgotados',
   familia: 'colecao',      // 'repasse' | 'colecao' — ver .familia-tabs
   searchQuery: '',
-  filtroMes: '',      // AAAA-MM da Prev. Fat, ou 'sem' para linhas sem data
+  /* Meses da Prev. Fat. escolhidos (AAAA-MM, ou 'sem' para linha sem data).
+     Era UM mes so ate 15/12/2026; ele pediu caixas de selecao para o Chris
+     poder olhar dois ou tres de uma vez. Conjunto vazio = todos. */
+  filtroMeses: new Set(),
   filtroNum: '',      // pedaço do Nº digitado na coluna
   /* O recorte de "A distribuir" (10/12/2026): null | 'sem' | 'parcial'.
      Vive so enquanto a aba e a familia nao mudam - ver zerarRecorte. */
@@ -3056,9 +3086,9 @@ function computeRows(){
        qualquer estado". */
     if(STATE.familia === 'colecao' ? !ehColecaoDispo(row) : ehColecaoDispo(row)) return false;
     // o mês da Prev. Fat. vale para qualquer aba
-    if(STATE.filtroMes){
+    if(STATE.filtroMeses.size){
       const m = mesDaLinha(row) || 'sem';
-      if(m !== STATE.filtroMes) return false;
+      if(!STATE.filtroMeses.has(m)) return false;
     }
     // o Nº é digitado: casa por pedaço, para achar "12" em 120 e 512
     if(STATE.filtroNum && !String(row.num || '').includes(STATE.filtroNum)) return false;
@@ -5050,6 +5080,16 @@ async function carregarCancelamentos(){
     console.warn('Falha ao carregar cancelamentos', e);
     STATE.cancelamentos = [];
   }
+  /* Nem o KPI nem a LISTA esperam o proximo render: os cancelamentos
+     chegam DEPOIS do primeiro desenho da tabela. Sem estas linhas o KPI
+     ficava em "—" e os lotes arquivados seguiam na lista ate alguem
+     clicar em alguma aba. */
+  recalcArquivados();
+  if(typeof pintarKpiCancelados === 'function') pintarKpiCancelados();
+  if((STATE.dispoRows || []).length && !$('tableWrap').classList.contains('hidden')){
+    renderDispo();
+    atualizarBadgeFinalizados();
+  }
 }
 
 // os que ainda valem (desfeito deixa de contar, mas continua no histórico)
@@ -5070,20 +5110,66 @@ function setArquivados(){
   for(const c of cancelamentosAtivos()){
     if(c.tipo === 'arquivado') s.add(c.chave || String(c.num));
   }
+  /* De que lista este conjunto foi feito. Guardar a REFERENCIA (e nao um
+     tamanho ou uma data) e o que deixa isArquivado perceber sozinho que a
+     lista trocou - ver o porque logo abaixo. */
+  STATE._arqFonte = STATE.cancelamentos;
   return s;
 }
+/* O conjunto se refaz sozinho quando a lista de cancelamentos troca.
+   Ate 15/12/2026 ele era montado na PRIMEIRA pergunta e ficava guardado.
+   Os cancelamentos chegam do servidor DEPOIS da tabela ser desenhada:
+   o conjunto nascia vazio e so era refeito por acaso, quando alguma outra
+   funcao chamava recalcArquivados. Medido na base ao vivo: entre 2,8s e
+   4,5s a tela mostrava 1.021 linhas em vez de 744 - 277 lotes arquivados
+   de proposito aparecendo em todas as abas, clicaveis. */
 function isArquivado(row){
-  const s = STATE._arquivados || (STATE._arquivados = setArquivados());
+  if(!STATE._arquivados || STATE._arqFonte !== STATE.cancelamentos){
+    STATE._arquivados = setArquivados();
+  }
+  const s = STATE._arquivados;
   return s.has(chaveArquivo(row)) || s.has(String(row.num ?? ''));
 }
-// Chamada sempre que a lista de cancelamentos muda: sem isso o conjunto
-// ficaria velho e um lote recém-arquivado continuaria aparecendo.
+// Chamada sempre que a lista de cancelamentos muda POR DENTRO (arquivar,
+// desfazer): ali o array continua sendo o mesmo objeto, e so a contagem
+// acima nao bastaria.
 function recalcArquivados(){ STATE._arquivados = setArquivados(); }
 
 function cancelamentosDoNum(num){
   const n = String(num ?? '').trim();
   return cancelamentosAtivos().filter(c => String(c.num) === n);
 }
+/* Total de pares CANCELADOS na base inteira - o KPI do cabecalho (Chris,
+   15/12/2026). Fica de fora:
+   - devolucao ao cliente (`tipo:'volta'`): a mercadoria continua existindo,
+     so deixou o repasse. Misturar as duas inflava o numero e escondia o
+     motivo real - o mesmo cuidado que ja vale no detalhe do lote.
+   - exclusao e arquivamento: sao historico de saida da DISPO, e vem sempre
+     com pares 0.
+   Nao passa por recorte de proposito: ver o comentario no HTML. */
+function totaisCancelados(){
+  let canc = 0, volta = 0, lotes = 0;
+  for(const c of cancelamentosAtivos()){
+    if(c.tipo === 'excluido' || c.tipo === 'arquivado') continue;
+    const p = Number(c.pares || 0);
+    if(ehVolta(c)){ volta += p; continue; }
+    canc += p; lotes++;
+  }
+  return { canc, volta, lotes };
+}
+
+function pintarKpiCancelados(){
+  const el = $('kpiSaldoCanc'), cx = $('kpiCanc');
+  if(!el) return;
+  const t = totaisCancelados();
+  el.textContent = formatInt(t.canc);
+  if(cx) cx.title = `${formatInt(t.canc)} pares cancelados em ${formatInt(t.lotes)} `
+    + `registro(s), na DISPO inteira - este numero nao acompanha a aba, a busca `
+    + `nem os filtros.`
+    + (t.volta ? ` Devolucoes ao cliente contam a parte: ${formatInt(t.volta)} pares.`
+               : ' Devolucoes ao cliente contam a parte.');
+}
+
 function paresCanceladosDoNum(num){
   return cancelamentosDoNum(num).reduce((s, c) => s + Number(c.pares || 0), 0);
 }
@@ -8049,6 +8135,7 @@ function renderDispo(){
   // saldo real negativo (ruptura) não desconta do que ainda há para vender
   $('kpiSaldoDispo').textContent = formatInt(sorted.reduce((t, r) => t + Number(r.saldo || 0), 0));
   $('kpiSaldoReal').textContent = formatInt(sorted.reduce((t, r) => t + Math.max(0, r.saldoReal || 0), 0));
+  pintarKpiCancelados();
   pintarKpis(sorted);
   $('tableWrap').classList.remove('hidden');
 
@@ -8715,7 +8802,7 @@ function filtrosLigados(){
   if(STATE.activeFilter && STATE.activeFilter !== 'all') f.push('aba');
   if((STATE.searchQuery || '').trim()) f.push('busca');
   if(STATE.filtroNum) f.push('Nº');
-  if(STATE.filtroMes) f.push('mês');
+  if(STATE.filtroMeses.size) f.push('mês');
   if(STATE.soAguardando) f.push('aguardando');
   return f;
 }
@@ -8733,7 +8820,7 @@ function limparFiltrosDispo(){
   STATE.soAguardando = false;
   STATE.recorteDistribuir = null;
   STATE.searchQuery = '';
-  STATE.filtroMes = '';
+  STATE.filtroMeses.clear();
   STATE.filtroNum = '';
   const campoNum = $('inputFiltroNum');
   if(campoNum) campoNum.value = '';
@@ -8809,10 +8896,21 @@ function fecharFiltroNum(){
 })();
 
 // ── FILTRO DE MÊS (coluna Prev. Fat) ─────────────────────────────────────────
+/* O numero ao lado de cada mes e quantos LOTES voce vai ver ao marcar
+   aquele mes - nao quantos existem na DISPO inteira.
+   Ate 15/12/2026 ele contava a base toda, e o resultado enganava: jul/2026
+   dizia "1" e, marcado, a tabela ficava vazia, porque aquele unico lote
+   estava em outra familia ou em outra aba. Agora a conta passa pelo mesmo
+   recorte da tela (familia, aba, busca, filtro de Nº) com o proprio filtro
+   de mes desligado - senao o menu so mostraria o que ja esta escolhido. */
 function mesesDaDispo(){
   const conta = new Map();
-  for(const row of computeAllRows()){
-    if(isOculto(row) && STATE.activeFilter !== 'ocultos') continue;
+  const guardado = STATE.filtroMeses;
+  STATE.filtroMeses = new Set();
+  let linhas;
+  try{ linhas = computeRows(); }
+  finally{ STATE.filtroMeses = guardado; }
+  for(const row of linhas){
     const m = mesDaLinha(row) || 'sem';
     conta.set(m, (conta.get(m) || 0) + 1);
   }
@@ -8824,22 +8922,30 @@ function mesesDaDispo(){
 function renderMenuFiltroMes(){
   const menu = $('menuFiltroMes');
   if(!menu) return;
+  const sel = STATE.filtroMeses;
   const itens = [['', 'Todos os meses', 0], ...mesesDaDispo().map(([m, n]) => [m, rotuloMes(m), n])];
   menu.innerHTML = itens.map(([v, txt, n]) => {
-    const on = v === (STATE.filtroMes || '');
-    return `<button data-mes="${v}" class="text-left rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-2 ${on ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}">
-      <i class="fa-solid fa-check text-[10px] ${on ? '' : 'invisible'}"></i>
+    // "Todos os meses" nao e um mes: ele acende justamente quando nada esta
+    // marcado, e clicar nele limpa a escolha.
+    const on = v ? sel.has(v) : sel.size === 0;
+    return `<button data-mes="${v}" role="${v ? 'checkbox' : 'button'}" aria-pressed="${on}"${v ? ` aria-checked="${on}"` : ''}
+      class="mes-op text-left rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-2 ${on ? 'on bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}">
+      <span class="cx${on ? ' on' : ''}" aria-hidden="true">${on ? '<i class="fa-solid fa-check"></i>' : ''}</span>
       <span class="flex-1">${txt}</span>
-      ${n ? `<span class="text-[10px] font-extrabold text-slate-400">${n}</span>` : ''}</button>`;
+      ${n ? `<span class="text-[10px] font-extrabold text-slate-400" title="${n} lote(s) com esta Prev. Fat. na DISPO">${n}</span>` : ''}</button>`;
   }).join('');
 }
 
 function atualizarFunilMes(){
   const btn = $('btnFiltroMes');
   if(!btn) return;
-  const on = !!STATE.filtroMes;
+  const on = STATE.filtroMeses.size > 0;
   btn.classList.toggle('ativo', on);
-  btn.title = on ? `Prev. Fat: ${rotuloMes(STATE.filtroMes)} — clique para trocar` : 'Filtrar por mês';
+  const quais = [...STATE.filtroMeses].sort(
+    (a, b) => (a === 'sem') - (b === 'sem') || a.localeCompare(b)).map(rotuloMes);
+  btn.title = on
+    ? `Prev. Fat: ${quais.join(', ')} — clique para mudar`
+    : 'Filtrar por mês (dá para marcar vários)';
 }
 
 function fecharMenuFiltroMes(){
@@ -8863,9 +8969,20 @@ function fecharMenuFiltroMes(){
   menu.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mes]');
     if(!b) return;
-    STATE.filtroMes = b.dataset.mes || '';
-    fecharMenuFiltroMes();
+    /* Sem isto o menu fechava a cada escolha: renderMenuFiltroMes troca o
+       innerHTML, o botao clicado deixa de estar na pagina, e o ouvinte de
+       "clicou fora" (que roda depois, no documento) nao acha mais o menu
+       no caminho do alvo - concluindo que o clique veio de fora. */
+    e.stopPropagation();
+    const v = b.dataset.mes || '';
+    /* O menu NAO fecha mais a cada escolha: marcar tres meses exigiria
+       reabri-lo tres vezes. Fecha no Esc, no clique fora, ou em "Todos os
+       meses" - que e o gesto de desistir do filtro. */
+    if(!v){ STATE.filtroMeses.clear(); fecharMenuFiltroMes(); }
+    else if(STATE.filtroMeses.has(v)) STATE.filtroMeses.delete(v);
+    else STATE.filtroMeses.add(v);
     renderDispo();
+    renderMenuFiltroMes();
   });
   document.addEventListener('click', (e) => {
     if(!menu.classList.contains('hidden') && !e.target.closest('#menuFiltroMes,#btnFiltroMes')) fecharMenuFiltroMes();
@@ -8890,14 +9007,14 @@ function renderOrdenarMenu(){
   const atual = `${STATE.sortCol}:${STATE.sortDir}`;
   menu.innerHTML = ORDENS_DISPO.map(([v, txt]) => {
     const on = v === atual;
-    return `<button data-ordem="${v}" class="text-left rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-2 ${on ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}">
+    return `<button data-ordem="${v}" role="menuitemradio" aria-checked="${on}" class="text-left rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-2 ${on ? 'on bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}">
       <i class="fa-solid fa-check text-[10px] ${on ? '' : 'invisible'}"></i>${txt}</button>`;
   }).join('');
   const btn = $('btnOrdenar');
   const nome = (ORDENS_DISPO.find(([v]) => v === atual) || [,''])[1];
   if(btn) btn.title = nome ? `Ordenar a lista · ${nome}` : 'Ordenar a lista';
   const rot = $('btnOrdenarRot');
-  if(rot) rot.textContent = nome || 'Ordenar';
+  if(rot) rot.textContent = 'Ordenar';   // nome fixo - ver o comentario no HTML
 }
 
 function toggleOrdenarMenu(){
@@ -9488,10 +9605,10 @@ function acharLoteEmQualquerAba(num){
   const row = computeAllRows().find(r => String(r.num || '') === alvo);
   if(!row) return null;
   const antes = { familia: STATE.familia, aba: STATE.activeFilter,
-                  q: STATE.searchQuery, fnum: STATE.filtroNum, mes: STATE.filtroMes };
+                  q: STATE.searchQuery, fnum: STATE.filtroNum, mes: new Set(STATE.filtroMeses) };
   let achado = null;
   try{
-    STATE.searchQuery = ''; STATE.filtroNum = ''; STATE.filtroMes = '';
+    STATE.searchQuery = ''; STATE.filtroNum = ''; STATE.filtroMeses = new Set();
     for(const fam of ['repasse', 'colecao']){
       for(const [aba, rotulo] of ABAS_PROCURA){
         STATE.familia = fam; STATE.activeFilter = aba;
@@ -9505,7 +9622,7 @@ function acharLoteEmQualquerAba(num){
   }catch(e){ /* nao e motivo para derrubar o render */ }
   finally{
     STATE.familia = antes.familia; STATE.activeFilter = antes.aba;
-    STATE.searchQuery = antes.q; STATE.filtroNum = antes.fnum; STATE.filtroMes = antes.mes;
+    STATE.searchQuery = antes.q; STATE.filtroNum = antes.fnum; STATE.filtroMeses = antes.mes;
   }
   // existe na DISPO mas nao cai em aba nenhuma: ainda vale dizer que existe
   return achado || { familia: ehColecaoDispo(row) ? 'colecao' : 'repasse',
@@ -9611,7 +9728,7 @@ function irAteOLote(num, familia, aba){
   STATE.searchQuery = '';
   const busca = $('dispoSearch');
   if(busca) busca.value = '';
-  STATE.filtroMes = '';
+  STATE.filtroMeses.clear();
   STATE.filtroNum = alvo;
   const campoNum = $('inputFiltroNum');
   if(campoNum) campoNum.value = alvo;
