@@ -819,7 +819,29 @@
     .grade-pill .gp-qty{ font-size:11px; font-weight:800; color:#0f172a; line-height:1.2; }
 
     /* ═══ META PRODUTIVA (Coleção 2S26) ════════════════════════════════════ */
-    .prod-card.meta .grade-grid{ display:none; }
+    /* O card de meta esconde a grade do estoque — mas não a da coleção, que
+       desde 11/12/2026 vem no próprio arquivo de quinzena e mora dentro de
+       .meta-grade. Sem este recorte a grade nova seria escondida junto, e o
+       vendedor continuaria sem ver que o produto tem só dois tamanhos. */
+    .prod-card.meta .grade-grid:not(.meta-grade-grid){ display:none; }
+    .meta-grade{
+      margin-top:6px; padding-top:6px;
+      border-top:1.5px solid #c4b5fd;
+    }
+    .meta-grade-tit{
+      font-size:8.5px; font-weight:900;
+      color:#7c3aed; text-transform:uppercase;
+      letter-spacing:.4px; margin-bottom:4px;
+    }
+    .meta-grade .grade-grid{ margin-top:0; }
+    .meta-grade .grade-pill{ background:#fff; border:0.5px solid #e9d5ff; }
+    .meta-grade .grade-pill .gp-num{ color:#7c3aed; }
+    .meta-grade .grade-pill .gp-qty{ color:#581c87; }
+    body.theme-dark .meta-grade .grade-pill{
+      background:var(--card2); border:0.5px solid var(--line);
+    }
+    body.theme-dark .meta-grade .grade-pill .gp-num{ color:var(--muted); }
+    body.theme-dark .meta-grade .grade-pill .gp-qty{ color:var(--text); }
     .meta-bloco{
       margin-top:8px;
       background:linear-gradient(180deg, #faf7ff 0%, #f3e8ff 100%);
@@ -3173,6 +3195,15 @@ function buildCardHtml(item){
     const totalMeta = metaTotalValido(item);
     const q = quinzenaDoItem(item);
     const sufQuinz = q ? ` · ${q === '1Q' ? '1ª' : '2ª'} quinzena` : '';
+    const gm = gradeMetaExibir(item);
+    const gradeMetaHtml = gm
+      ? `<div class="meta-grade">
+           <div class="meta-grade-tit">Grade${gm.rotulo ? ` · ${safeHtml(gm.rotulo)}` : ''}</div>
+           <div class="grade-grid meta-grade-grid">${tamanhosEmOrdem(gm.grade).map(([k, v]) =>
+             `<div class="grade-pill"><span class="gp-num">${safeHtml(k)}</span><span class="gp-qty">${v}</span></div>`
+           ).join('')}</div>
+         </div>`
+      : '';
     gradeHtml = linhas.length
       ? `<div class="meta-bloco">
            <div class="meta-titulo"><i class="fa-solid fa-industry"></i> Meta produtiva${sufQuinz}</div>
@@ -3182,6 +3213,7 @@ function buildCardHtml(item){
            ${linhas.length > 1
              ? `<div class="meta-total"><span class="meta-mes">TOTAL</span><span class="meta-qtd">${totalMeta.toLocaleString('pt-BR')}</span></div>`
              : ''}
+           ${gradeMetaHtml}
          </div>`
       : '<span style="font-size:11px;color:var(--muted)">Sem meta cadastrada</span>';
   } else {
@@ -3376,6 +3408,45 @@ function rotuloGrupoQuinzena(chaves, mostrarPrefixo){
 function quinzenaDoItem(item){
   const qs = new Set(metaQuinzValidas(item).map(([k]) => String(k).split('_')[0]));
   return qs.size === 1 ? [...qs][0] : '';
+}
+
+// ── A GRADE DA COLEÇÃO (11/12/2026) ──────────────────────────────────────────
+// Até aqui o card de meta produtiva mostrava só os meses e os pares, porque a
+// importação apagava a grade dos arquivos de quinzena. Ela passou a ser
+// guardada em gradeQuinz, uma por janela.
+//
+// Na maior parte dos produtos é o MESMO saldo repetido em todas as janelas —
+// muda só a data de entrega —, e aí mostramos uma grade só, sem rótulo de mês.
+// Quando as janelas divergem de verdade, vale a mais cheia e o rótulo diz de
+// que mês ela é, para ninguém prometer tamanho que só existe em junho.
+function gradeMetaExibir(item){
+  const soma = g => Object.values(g || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+  const ents = ordenarQuinzenas(
+    Object.entries(item.gradeQuinz || {}).filter(([, g]) => g && Object.keys(g).length));
+  if(!ents.length){
+    const g = item.grade || {};
+    return Object.keys(g).length ? { grade: g, rotulo: '' } : null;
+  }
+  const assina = g => JSON.stringify(
+    Object.entries(g).map(([k, v]) => [String(k), Number(v)])
+      .sort((a, b) => a[0].localeCompare(b[0])));
+  const base = assina(ents[0][1]);
+  if(ents.every(([, g]) => assina(g) === base)) return { grade: ents[0][1], rotulo: '' };
+  let melhor = ents[0];
+  for(const e of ents) if(soma(e[1]) > soma(melhor[1])) melhor = e;
+  return { grade: melhor[1], rotulo: mesBonito(melhor[0]) };
+}
+
+// Tamanhos em ordem: 36 antes de 40, e "U"/"P/M" no fim. Sem isto a ordem é a
+// das colunas do relatório, que mistura as faixas de chinelo no meio.
+function tamanhosEmOrdem(grade){
+  return Object.entries(grade || {})
+    .filter(([, v]) => Number(v) > 0)
+    .sort((a, b) => {
+      const na = /^\d+$/.test(a[0].trim()) ? Number(a[0]) : Infinity;
+      const nb = /^\d+$/.test(b[0].trim()) ? Number(b[0]) : Infinity;
+      return na === nb ? String(a[0]).localeCompare(String(b[0])) : na - nb;
+    });
 }
 
 // Total: soma quando as quinzenas diferem; quando são iguais, é a própria qtde.
