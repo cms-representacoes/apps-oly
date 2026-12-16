@@ -1400,7 +1400,25 @@
     aplicarSessao();
     // Veio de outro app (o Nexo manda "?voltar=") : depois de entrar, volta para ele. Só endereço deste site (08/12/2026).
     var volta = new URLSearchParams(location.search).get('voltar');
-    if(volta && /^\/(?!\/)/.test(volta)) location.href = volta;
+    // A chave do login (16/12/2026): o worker confere a senha e devolve uma chave assinada, que o Nexo usa
+    // para pedir boleto, DAE e PDF ao computador do escritório pelo celular. Sem resposta em 5 s, entra
+    // igual (os outros apps não dependem dela) e volta.
+    pegarChave(selecionado.codigo, senhaDigitada).then(function(){
+      if(volta && /^\/(?!\/)/.test(volta)) location.href = volta;
+    });
+  }
+  function pegarChave(codigo, senha){
+    var corta = new AbortController(), t = setTimeout(function(){ corta.abort(); }, 5000);
+    return fetch('https://repasse-worker-cms.marcosrep-cms.workers.dev/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo: codigo, senha: senha }), signal: corta.signal })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if(!j || !j.chave) return;
+        var s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+        if(s && s.codigo === codigo){ s.chave = j.chave; localStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+      })
+      .catch(function(){})
+      .then(function(){ clearTimeout(t); });
   }
 
   function abrirLogin(){

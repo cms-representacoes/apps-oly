@@ -315,6 +315,78 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
+    // ── LOGIN DO PORTAL E A PONTE DO ESCRITÓRIO (16/12/2026) ─────────────────
+    // O portal confere a senha na tela; aqui ele troca código + senha por uma chave assinada
+    // (código.validade.assinatura), que o Nexo manda junto. A ponte é o serviço de boletos/DAE/PDF/
+    // disponível que roda no computador do escritório: um túnel da Cloudflare chega nele, a ponte
+    // avisa o endereço (que muda a cada vez que liga) e aqui ele é guardado no KV. O Nexo pede em
+    // /ponte/<caminho>?t=<chave>; o worker confere a chave e repassa com a senha da ponte
+    // (PONTE_SEGREDO), que nunca sai daqui. As senhas do portal são as mesmas da tela (decisão dele,
+    // 16/12/2026); PORTAL_SENHAS (JSON {"código":"senha"}) troca qualquer uma sem mexer no código.
+    const PORTAL_LOGINS = { "114611": "JORGE", "109839": "MARIANA", "1333497": "RAFAEL", "25471": "WILLAME",
+      "25745": "LEANDRO", "4322318": "CHRISTIAN LUCAS", "25846": "CMS", "3616654": "MARCOS (DEV)" };
+    const PORTAL_DIAS = 15;
+    const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    async function assinar(txt) {
+      const chave = env.SESSAO_SEGREDO || env.PONTE_SEGREDO || env.GITHUB_TOKEN || "";
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      return b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(txt)));
+    }
+    // A chave do login → { codigo, nome } ou null.
+    async function quemPelaChave(chave) {
+      const [codigo, validade, assin] = String(chave || "").split(".");
+      if (!codigo || !validade || !assin || !PORTAL_LOGINS[codigo] || Number(validade) < Date.now()) return null;
+      return (await assinar(`${codigo}.${validade}`)) === assin ? { codigo, nome: PORTAL_LOGINS[codigo] } : null;
+    }
+    const urlReq = new URL(request.url);
+    const caminhoReq = urlReq.pathname.replace(/\/+$/, "");
+    const jsonResp = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: corsHeaders });
+    if (caminhoReq === "/login" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch (_) {}
+      const codigo = String(b.codigo || "").trim(), senha = String(b.senha || "").trim();
+      let especiais = { "25846": "300269", "3616654": "104464" };
+      try { especiais = { ...especiais, ...JSON.parse(env.PORTAL_SENHAS || "{}") }; } catch (_) {}
+      if (!PORTAL_LOGINS[codigo] || senha !== (especiais[codigo] || codigo)) return jsonResp({ ok: false, erro: "Código ou senha não conferem." }, 401);
+      const validade = Date.now() + PORTAL_DIAS * 864e5;
+      return jsonResp({ ok: true, chave: `${codigo}.${validade}.${await assinar(`${codigo}.${validade}`)}`, nome: PORTAL_LOGINS[codigo] });
+    }
+    if (caminhoReq.startsWith("/ponte/")) {
+      const sub = caminhoReq.slice("/ponte".length);
+      if (!env.SACOLAS) return jsonResp({ ok: false, erro: "Armazenamento nao configurado." }, 501);
+      // A ponte avisa onde está (só com a senha da ponte; o endereço tem de ser um túnel da Cloudflare).
+      if (sub === "/registrar" && request.method === "POST") {
+        if (!env.PONTE_SEGREDO || request.headers.get("X-Ponte-Segredo") !== env.PONTE_SEGREDO) return jsonResp({ ok: false, erro: "nao autorizado" }, 401);
+        let b = {}; try { b = await request.json(); } catch (_) {}
+        const url = String(b.url || "");
+        if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) return jsonResp({ ok: false, erro: "endereco invalido" }, 400);
+        const atual = await env.SACOLAS.get("ponte:url", { type: "json" });
+        // O KV grátis tem cota de gravação: só grava se mudou ou a cada hora.
+        if (!atual || atual.url !== url || Date.now() - (atual.em || 0) > 3600e3) await env.SACOLAS.put("ponte:url", JSON.stringify({ url, em: Date.now() }));
+        return jsonResp({ ok: true });
+      }
+      const quem = await quemPelaChave(urlReq.searchParams.get("t"));
+      if (!quem) return jsonResp({ ok: false, codigo: "login", erro: "Entre de novo no portal para usar o computador do escritório por aqui." }, 401);
+      if (!["/ping", "/arquivo", "/resultado", "/boletos", "/pedido", "/dae", "/disponivel"].includes(sub)) return jsonResp({ ok: false, erro: "caminho desconhecido" }, 404);
+      const reg = await env.SACOLAS.get("ponte:url", { type: "json" });
+      const fora = { ok: false, codigo: "fora", erro: "O computador do escritório não respondeu. Ele precisa estar ligado." };
+      if (!reg || !reg.url || !env.PONTE_SEGREDO) return jsonResp(fora, 503);
+      const q = new URLSearchParams(urlReq.search); q.delete("t");
+      try {
+        const r = await fetch(reg.url + sub + (q.toString() ? "?" + q : ""), {
+          method: request.method === "POST" ? "POST" : "GET",
+          headers: { "Content-Type": "application/json", "X-Ponte-Segredo": env.PONTE_SEGREDO, "X-Ponte-Quem": `${quem.codigo} ${quem.nome}` },
+          body: request.method === "POST" ? await request.text() : undefined,
+          signal: AbortSignal.timeout(60000),
+        });
+        if (r.status >= 500 || r.status === 401) return jsonResp(fora, 503);
+        const h = { ...corsHeaders, "Content-Type": r.headers.get("Content-Type") || "application/json; charset=utf-8" };
+        const disp = r.headers.get("Content-Disposition"); if (disp) h["Content-Disposition"] = disp;
+        return new Response(r.body, { status: r.status, headers: h });
+      } catch (e) {
+        return jsonResp(fora, 503);
+      }
+    }
+
     // ── HELPERS ──────────────────────────────────────────────────────────────
 
     // Decodifica Base64 (suporta UTF-8 corretamente)
@@ -3059,6 +3131,11 @@ export default {
         // o worker não guarda nada entre uma chamada e outra. A trava por
         // vendedor está nas ferramentas da página, não aqui.
         if (body.action === "agenteDetalhada") {
+          // Com EXIGIR_LOGIN=1 no worker, só quem entrou pelo portal usa a IA (os créditos são pagos).
+          // Desligado por padrão até todo mundo ter entrado de novo e ganhado a chave (16/12/2026).
+          if (env.EXIGIR_LOGIN === "1" && !(await quemPelaChave(body._t))) {
+            return new Response(JSON.stringify({ ok: false, codigo: "login", erro: "Entre de novo no portal para usar o Nexo." }), { status: 401, headers: corsHeaders });
+          }
           if (!env.AI) {
             return new Response(JSON.stringify({ ok: false, erro: "Falta ligar a IA no worker (binding AI)." }), { status: 200, headers: corsHeaders });
           }

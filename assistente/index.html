@@ -3861,13 +3861,54 @@ const linkPdf = (url, nome, rotulo) => cartaoArquivo({ url, nome, rotulo });
 // Antes baixava sozinho no computador; agora ele fica no chat e baixa quem quiser.
 const baixarJa = () => {};
 const geraPdf = () => temExtensaoEbm() || !!APP.roboPdf;
+/* A ponte do escritório (16/12/2026): neste computador o Nexo fala direto com ela (127.0.0.1); em qualquer
+   outro lugar (celular, tablet, outro PC), pelo worker, que chega nela por um túnel da Cloudflare e confere
+   a chave do login (session.chave, que o portal pega ao entrar). Pelo túnel o pedido é "começa e depois
+   busca o resultado", porque a Cloudflare corta respostas de mais de 100 s. */
+const PONTE = { modo: '' };   // 'local' | 'tunel' | ''
+const chaveLogin = () => { try { return (JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') || {}).chave || ''; } catch (_) { return ''; } };
+const ponteUrl = (caminho, q = {}) => `${WORKER_URL}ponte${caminho}?${new URLSearchParams({ ...q, t: chaveLogin() })}`;
+// O endereço de um PDF gerado pela ponte, para abrir, baixar ou mandar pelo WhatsApp.
+const ponteArquivo = nome => PONTE.modo === 'tunel' ? ponteUrl('/arquivo', { nome }) : `${BOLETOS_URL}/arquivo?nome=${encodeURIComponent(nome)}`;
+async function ponteChamar(caminho, corpo, ms) {
+  const fim = Date.now() + ms;
+  if (PONTE.modo !== 'tunel') {
+    const f = await fetch(BOLETOS_URL + caminho, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms) });
+    return f.json();
+  }
+  const f = await fetch(ponteUrl(caminho), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(30000) });
+  const ini = await f.json();
+  if (!ini.job) return ini;
+  // O robô trabalha no escritório; aqui pergunta de 3 em 3 s se já terminou.
+  while (Date.now() < fim) {
+    await new Promise(r => setTimeout(r, 3000));
+    try {
+      const r = await (await fetch(ponteUrl('/resultado', { job: ini.job }), { signal: AbortSignal.timeout(20000) })).json();
+      if (r.pronto) return r.resposta;
+      if (r.ok === false && r.erro) return r;
+    } catch (_) { /* uma pergunta perdida no caminho: tenta de novo */ }
+  }
+  return { ok: false, erro: 'O robô demorou demais para responder.' };
+}
 async function olharRobo() {
-  try { const r = await fetch(BOLETOS_URL + '/ping', { signal: AbortSignal.timeout(1500) }); const j = await r.json(); APP.roboNoAr = !!j.ok; APP.roboPdf = !!j.pedido; APP.roboDispo = !!j.disponivel; }
-  catch (_) { APP.roboNoAr = false; APP.roboPdf = false; APP.roboDispo = false; }
+  // Pelo túnel o "está aí?" custa uma ida ao escritório: vale por 1 minuto.
+  if (PONTE.modo === 'tunel' && Date.now() - (PONTE.em || 0) < 60000) return;
+  APP.roboSemChave = false;
+  const marca = j => { APP.roboNoAr = !!j.ok; APP.roboPdf = !!j.pedido; APP.roboDispo = !!j.disponivel; };
+  try { const r = await fetch(BOLETOS_URL + '/ping', { signal: AbortSignal.timeout(1500) }); marca(await r.json()); PONTE.modo = 'local'; return; } catch (_) {}
+  PONTE.modo = ''; marca({});
+  if (!chaveLogin()) { APP.roboSemChave = true; return; }
+  try {
+    const r = await fetch(ponteUrl('/ping'), { signal: AbortSignal.timeout(20000) }), j = await r.json();
+    if (j.codigo === 'login') { APP.roboSemChave = true; return; }
+    marca(j); if (j.ok) { PONTE.modo = 'tunel'; PONTE.em = Date.now(); }
+  } catch (_) {}
 }
 // O que se diz quando o serviço do EBM (no computador do escritório) não responde: sem "é um teste",
 // e com o caminho que resolve hoje. O serviço liga sozinho ao entrar no Windows (tarefa "Boletos para o Agente").
-const ROBO_FORA = 'A busca no EBM roda no computador do escritório, e ele não respondeu agora (pode estar desligado ou reiniciando). Tente de novo em alguns minutos; se for urgente, peça para a Débora.';
+const ROBO_FORA_TXT = 'A busca no EBM roda no computador do escritório, e ele não respondeu agora (pode estar desligado ou reiniciando). Tente de novo em alguns minutos; se for urgente, peça para a Débora.';
+// Sem a chave do login (entrou antes de 16/12/2026), o celular não chega no escritório: é só entrar de novo no portal.
+const roboFora = () => APP.roboSemChave ? 'Para buscar no EBM fora do computador do escritório, é preciso sair e entrar de novo no portal (só uma vez). Depois disso funciona no celular também.' : ROBO_FORA_TXT;
 /* Vários números de uma vez ("5648390,5648391,14100695"): cada um é reconhecido sozinho — EBM (8 dígitos,
    13/14) vira o GCI; os outros, GCI se existir como GCI na base, senão nota fiscal. Os que não achar, a
    resposta lista. */
@@ -4163,9 +4204,7 @@ function fatiarPdf(g, max) {
 async function umPdfRobo(g, diz) {
   diz('O robô está gerando no EBM: leva cerca de 1 minuto…');
   try {
-    const f = await fetch(BOLETOS_URL + '/pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ gcis: g.gcis, status: g.status, nome: g.nome }), signal: AbortSignal.timeout(300000) });
-    const r = await f.json();
+    const r = await ponteChamar('/pedido', { gcis: g.gcis, status: g.status, nome: g.nome }, 300000);
     if (!r.ok) return { erro: r.erro || 'O robô não conseguiu gerar o PDF.', codigo: r.codigo, cabem: r.cabem };
     return { ok: true, arquivo: r.arquivo, faltam: r.faltam || [] };
   } catch (e) { return { erro: 'O robô não respondeu: ' + (e.message || e) }; }
@@ -4231,7 +4270,7 @@ document.addEventListener('click', async ev => {
         feitos++;
         if (r.arquivo) {
           // O robô entrega o arquivo pelo serviço: baixa já, e o link fica para baixar de novo.
-          const url = `${BOLETOS_URL}/arquivo?nome=${encodeURIComponent(r.arquivo)}`;
+          const url = ponteArquivo(r.arquivo);
           arquivos.push({ nome: r.arquivo, url });
           // No celular não baixa sozinho: o link abre na tela quando ele tocar.
           baixarJa(url, r.arquivo);
@@ -4290,7 +4329,7 @@ function cartaoDae(cod, notas) {
 }
 async function agDae(a) {
   await olharRobo();
-  if (!APP.roboPdf) return { texto: ROBO_FORA + ' Diga isso ao vendedor (é sobre o DAE).' };
+  if (!APP.roboPdf) return { texto: roboFora() + ' Diga isso ao vendedor (é sobre o DAE).' };
   const D = APP.dic, X = indices(), p = prepAtivo(), nf = soNumero(a.nf);
   const notasDe = rs => { const m = new Map(); for (const r of rs) if (r[C.NF] && r[C.FAT] > 0 && r[C.DFAT] >= 0) { const k = String(r[C.NF]); if (!m.has(k) || r[C.DFAT] < m.get(k).dia) m.set(k, { nf: k, dia: r[C.DFAT], iso: isoDoDia(r[C.DFAT]), data: dataDe(r[C.DFAT]) }); } return [...m.values()].sort((x, y) => y.dia - x.dia); };
   let cartoes = [], opcoes = null;
@@ -4325,15 +4364,14 @@ document.addEventListener('click', async ev => {
   st.innerHTML = ampulheta(`Buscando na Sefaz ${c.uf === 'PI' ? 'do Piauí' : 'do Ceará'}: leva cerca de 1 minuto…`); rolar();
   let r;
   try {
-    const f = await fetch(BOLETOS_URL + '/dae', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c), signal: AbortSignal.timeout(300000) });
-    r = await f.json();
+    r = await ponteChamar('/dae', c, 300000);
   } catch (e) { r = { ok: false, erro: 'O robô não respondeu: ' + (e.message || e) }; }
   const fim = htm => { st.innerHTML = htm; cart.querySelectorAll('button[data-dae]').forEach(x => { x.disabled = false; }); rolar(); };
   if (!r.ok) { fim(`<span class="aviso">${esc(r.erro || 'Não consegui buscar.')} Tente de novo; se continuar, o caso é com a Débora.</span>`); return; }
   const qual = `a nota ${c.nota}`, s = String(r.status || '').toUpperCase();
   let html;
   if (s.startsWith('OK')) {
-    const url = `${BOLETOS_URL}/arquivo?nome=${encodeURIComponent(r.arquivo)}`, lin = r.aberto || [];
+    const url = ponteArquivo(r.arquivo), lin = r.aberto || [];
     // No Piauí a guia é da cobrança, que pode cobrar outras notas: o que ele paga é o total dela.
     const cob = r.cobranca || {}, outras = (cob.notas || []).length - 1;
     const soma = cob.total ? `R$ ${cob.total}${outras > 0 ? ` (a cobrança inclui mais ${outras} nota${outras > 1 ? 's' : ''})` : ''}`
@@ -4455,9 +4493,7 @@ document.addEventListener('click', async ev => {
   st.innerHTML = ampulheta(`Pesquisando ${pedido.cor ? 'a cor ' + pedido.cor : 'todas as cores'} no EBM: ${pedido.cor ? 'cerca de 1 minuto' : 'de 3 a 5 minutos'}…`); rolar();
   let r;
   try {
-    const f = await fetch(BOLETOS_URL + '/disponivel', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ artigo: pedido.artigo, cliente: pedido.cliente, cores: pedido.cor ? [pedido.cor] : [], datas: datasEbm() }), signal: AbortSignal.timeout(600000) });
-    r = await f.json();
+    r = await ponteChamar('/disponivel', { artigo: pedido.artigo, cliente: pedido.cliente, cores: pedido.cor ? [pedido.cor] : [], datas: datasEbm() }, 600000);
   } catch (e) { r = { ok: false, erro: 'O robô não respondeu: ' + (e.message || e) }; }
   const fim = htm => { st.innerHTML = htm; cart.querySelectorAll('button[data-ebm]').forEach(x => { x.disabled = false; }); rolar(); };
   if (!r.ok) { fim(`<span class="aviso">${esc(r.erro || 'Não consegui pesquisar.')} Tente de novo em um minuto.</span>`); return; }
@@ -6637,7 +6673,7 @@ async function agBoleto(a) {
   if (!a.cliente) return { erro: 'De qual cliente? Pergunte ao vendedor.' };
   // Sem o serviço no ar, nem mostra o botão de buscar: ofereceria uma busca que vai falhar.
   await olharRobo();
-  if (!APP.roboNoAr) return { texto: ROBO_FORA + ' Diga isso ao vendedor com essas palavras, em tom tranquilo; não mostre cartão nem botão.' };
+  if (!APP.roboNoAr) return { texto: roboFora() + ' Diga isso ao vendedor com essas palavras, em tom tranquilo; não mostre cartão nem botão.' };
   const r = agFiltro(meus ? X.cli.filter(x => meus.has(x.i)) : X.cli, String(a.cliente), 'cliente', i => D.cli[i][1]);
   if (r.erro) return { erro: r.erro };
   // Mais de uma loja (filiais com o mesmo nome, ou nomes parecidos): mostra
@@ -6674,14 +6710,9 @@ function cartorioDe(it) {
 async function buscarBoletos({ codigos, de, ate }) {
   let resp;
   try {
-    const corta = new AbortController();
-    const t = setTimeout(() => corta.abort(), 90000 * codigos.length);
-    const f = await fetch(BOLETOS_URL + '/boletos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ codigos, de, ate }), signal: corta.signal });
-    clearTimeout(t);
-    resp = await f.json();
+    resp = await ponteChamar('/boletos', { codigos, de, ate }, 90000 * codigos.length);
   } catch (e) {
-    return { erro: ROBO_FORA };
+    return { erro: roboFora() };
   }
   if (!resp.ok) return { erro: resp.erro || 'O robô de boletos falhou.' };
   const rows = [], linhas = [], links = [];
@@ -6702,7 +6733,7 @@ async function buscarBoletos({ codigos, de, ate }) {
     // No PDF entram as vencidas e as em dia; as não emitidas o próprio EBM não libera.
     const noPdf = (c.atrasadas || []).length + (c.em_dia || []).length;
     for (const nome of c.arquivos || []) {
-      const url = `${BOLETOS_URL}/arquivo?nome=${encodeURIComponent(nome)}`;
+      const url = ponteArquivo(nome);
       links.push({ nome, url, rotulo: `PDF com ${noPdf} boleto${noPdf === 1 ? '' : 's'}${resp.clientes.length > 1 ? ` de ${c.nome || c.codigo}` : ''}` });
       baixarJa(url, nome);
     }
@@ -8246,7 +8277,7 @@ async function agRodar(texto, aoPasso) {
       let r;
       for (let tenta = 0; tenta < 3; tenta++) {
         const modelo = AG.modelo || (tenta === 2 ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : undefined);
-        r = await chamarWorker('agenteDetalhada', { hoje: hojeIso(), contexto, sistema, modelo, mensagens: agHistorico() }, 60000);
+        r = await chamarWorker('agenteDetalhada', { hoje: hojeIso(), contexto, sistema, modelo, mensagens: agHistorico(), _t: chaveLogin() }, 60000);
         if (!r || !r.ok || r.acao === 'ferramenta' || !iaEmbaralhou(r.texto)) break;
       }
       if (!r || !r.ok) throw new Error(r?.erro || 'sem resposta');
@@ -8976,7 +9007,7 @@ async function iniciar() {
   $('pergunta').focus();
   // Teste no Chrome do Marcos (com a extensão do EBM): só existe no localhost; o arquivo não vai para o site.
   if (AGENTE && location.hostname === 'localhost' && new URLSearchParams(location.search).has('teste')) {
-    const noAr = await chamarWorker('agenteDetalhada', { hoje: hojeIso(), contexto: {}, modelo: 'claude-haiku-5-5', mensagens: [{ role: 'user', content: 'oi' }] }, 30000).then(r => !!(r && r.ok)).catch(() => false);
+    const noAr = await chamarWorker('agenteDetalhada', { hoje: hojeIso(), contexto: {}, modelo: 'claude-haiku-5-5', mensagens: [{ role: 'user', content: 'oi' }], _t: chaveLogin() }, 30000).then(r => !!(r && r.ok)).catch(() => false);
     if (!noAr) try { (0, eval)(await (await fetch('_teste_demo.js', { cache: 'no-store' })).text())(); } catch (e) { console.warn('sem demonstração', e); }
   }
   // Abertura do Nexo: fixa, sem IA, e fora do histórico que vai para ela.
