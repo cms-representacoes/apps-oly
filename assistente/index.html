@@ -327,6 +327,32 @@ td.vd{ text-align:left; }
 .ver-det.vd-cel{ display:none; }
 .pedir-lin.ac-cel{ display:none; }
 .vd-bts{ display:inline-flex; align-items:center; gap:8px; white-space:nowrap; }
+.pedir-lin.no-ped{ background:var(--lima, #a6e000); border-color:#86b800; }
+/* Lotes no celular (16/12/2026, escolhida por ele): lista enxuta agrupada por produto, com o "+" à direita.
+   Na tela larga segue a tabela; no celular a tabela some e a lista aparece (as duas vêm no mesmo HTML). */
+.lista-cel{ display:none; }
+.lc-cab{ display:flex; justify-content:space-between; align-items:baseline; font-weight:800; font-size:12.5px; color:var(--tinta); background:var(--lima-fundo); border-radius:8px; padding:5px 8px; margin:8px 0 2px; }
+.lc-cab span{ font-weight:600; font-size:11px; color:var(--tinta-3, #6b7563); }
+.lc-it{ display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:1px solid var(--linha); cursor:pointer; }
+.lc-tx{ flex:1; min-width:0; }
+.lc-a{ font-weight:700; font-size:13.5px; color:var(--tinta); }
+.lc-a span{ font-weight:600; font-size:11.5px; color:var(--tinta-3, #6b7563); }
+.lc-b{ font-size:12px; color:var(--tinta-2, #4a5340); margin-top:2px; font-variant-numeric:tabular-nums; }
+.lc-seta{ color:var(--tinta-3, #6b7563); font-size:10px; }
+.lc-it.aberto{ background:var(--lima-fundo); }
+.lc-it.aberto .lc-seta{ display:inline-block; transform:rotate(180deg); }
+.lc-mais{ flex:0 0 auto; min-width:44px; height:40px; padding:0 10px; border-radius:10px; font-size:13px; }
+.lc-mais.lc-so{ font-size:22px; line-height:1; }
+.lc-det{ padding:6px 8px 10px; font-size:12px; color:var(--tinta-2, #4a5340); background:var(--lima-fundo); border-bottom:1px solid var(--linha); white-space:pre-line; }
+@media (max-width:520px){
+  .tabela-wrap.tem-lista{ border:none; overflow:visible; }
+  .tabela-wrap.tem-lista > table{ display:none; }
+  .tabela-wrap.tem-lista > .lista-cel{ display:block; }
+}
+/* O pedido do GTM aberto: a faixa presa acima da caixa de texto, com o que já está nele. */
+#gtmBarra{ max-width:820px; margin:0 auto 8px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--oliva-escuro, #2f4a00); color:#fff; border-radius:12px; padding:7px 8px 7px 12px; font-size:12.5px; font-weight:600; }
+#gtmBarra[hidden]{ display:none; }
+#gtmBarra button{ flex:0 0 auto; border:none; background:var(--lima, #a6e000); color:#1f2a10; font:inherit; font-weight:700; border-radius:8px; padding:6px 12px; cursor:pointer; }
 .pedir-lin.ac-vd{ padding:4px 12px; }
 .tem-det:hover .ver-det{ background:var(--lima-claro); }
 .ver-det .vd-fecha{ display:none; }
@@ -750,6 +776,7 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
 </main>
 
 <footer>
+  <div id="gtmBarra" hidden></div>
   <form id="form" autocomplete="off">
     <textarea id="pergunta" rows="1" aria-label="Mensagem" disabled></textarea>
     <button class="enviar mic" id="mic" type="button" aria-label="Falar" title="Falar" hidden>
@@ -1658,9 +1685,10 @@ function tabelaHtml(res, limite) {
     // res.acaoLinha: um botão por linha que manda a frase como se ele tivesse falado ("Pedir" do lote do GTM, 16/12/2026).
     const ac = res.acaoLinha ? res.acaoLinha(r) : null;
     // Tela larga: o botão fica colado no "Ver detalhes", na mesma célula (pedido dele, 16/12/2026).
-    const botAc = ac ? `<button class="pdf-mini pedir-lin ac-vd" data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
+    const dl = ac && ac.lote != null ? ` data-lote="${esc(ac.lote)}"` : '';
+    const botAc = ac ? `<button class="pdf-mini pedir-lin ac-vd${ac.cls ? ' ' + ac.cls : ''}"${dl} data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
     // No celular o botão da linha desce para a primeira célula, junto do "Ver detalhes" (a coluna estourava a tela).
-    const acCel = ac ? `<button class="pdf-mini pedir-lin ac-cel" data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
+    const acCel = ac ? `<button class="pdf-mini pedir-lin ac-cel${ac.cls ? ' ' + ac.cls : ''}"${dl} data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
     const tds = mostra.map((j, i) => i === 0 && (vdCel || acCel) ? cel(r[j], j).replace(/<\/td>$/, (acCel || vdCel ? `<span class="cel-bts">${vdCel}${acCel}</span>` : '') + '</td>') : cel(r[j], j)).join('') + vd.replace('@@AC@@', botAc) + bot;
     const txt = res.detalhe ? res.detalhe(r) : '';
     // res.linhaClasse: destaque da linha (boletos: em cartório / perto do cartório) (10/12/2026).
@@ -1670,7 +1698,30 @@ function tabelaHtml(res, limite) {
   };
   const corpo = res.rows.slice(0, limite).map(linha).join('');
   const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${typeof v === 'string' ? esc(v) : fmt(v)}</td>`; }).join('')}${res.detalhe ? '<td></td>' : ''}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
-  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) || (res.direita || []).includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.detalhe ? '<th class="vd"></th>' : ''}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table></div>`;
+  // res.listaCel: no celular, no lugar da tabela, a lista enxuta agrupada (lotes do GTM, 16/12/2026).
+  const lc = res.listaCel ? listaCelHtml(res, res.rows.slice(0, limite)) : '';
+  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}${lc ? ' tem-lista' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) || (res.direita || []).includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.detalhe ? '<th class="vd"></th>' : ''}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table>${lc}</div>`;
+}
+/* A lista do celular: cabeçalho por grupo (o produto, quando há mais de um), duas linhas por item e o botão da
+   linha à direita; tocar no item abre o mesmo detalhe da tabela. */
+function listaCelHtml(res, rows) {
+  const L = res.listaCel, grupo = L.grupo ? L.grupo : () => '';
+  const ordem = [];
+  for (const r of rows) { const g = grupo(r); if (!ordem.includes(g)) ordem.push(g); }
+  let h = '';
+  for (const g of ordem) {
+    const doGrupo = rows.filter(r => grupo(r) === g);
+    if (g) h += `<div class="lc-cab">${esc(g)} <span>${doGrupo.length} ${L.nomeItem || 'item'}${doGrupo.length > 1 ? 's' : ''}</span></div>`;
+    for (const r of doGrupo) {
+      const ac = res.acaoLinha ? res.acaoLinha(r) : null;
+      const bt = ac ? `<button class="pdf-mini pedir-lin lc-mais${ac.rotuloCel === '+' ? ' lc-so' : ''}${ac.cls ? ' ' + ac.cls : ''}"${ac.lote != null ? ` data-lote="${esc(ac.lote)}"` : ''} data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotuloCel || ac.rotulo)}</button>` : '';
+      const txt = res.detalhe ? res.detalhe(r) : '';
+      h += `<div class="lc-it" onclick="if (!event.target.closest('button')) { const d = this.nextElementSibling; d.hidden = !d.hidden; this.classList.toggle('aberto', !d.hidden); }">` +
+        `<div class="lc-tx"><div class="lc-a">${esc(L.titulo(r))}${L.sub ? ` <span>· ${esc(L.sub(r))}</span>` : ''}</div><div class="lc-b">${esc(L.linha(r))}${res.detalhe ? ' <span class="lc-seta">▾</span>' : ''}</div></div>${bt}</div>` +
+        (res.detalhe ? `<div class="lc-det" hidden>${txt ? esc(txt) : ''}${res.detalheHtml ? res.detalheHtml(r) : ''}</div>` : '');
+    }
+  }
+  return `<div class="lista-cel">${h}</div>`;
 }
 
 /* ── planilha e PDF ────────────────────────────────────
@@ -2882,14 +2933,39 @@ function agGtmLotes(achados, r, a, avisoCor, soGtm, mes) {
     detalhe: x => `${x[3]} caixa${x[3] > 1 ? 's' : ''} de ${x[10]} pares · entrega ${x[12]} · ${misto ? '' : x[8] + ' · '}Ref. ${x[9]}`,
     detalheHtml: x => x[11] ? gradeTabela(gradeDoTexto(x[11])) : '',
     // O "Pedir" fica na própria linha do lote (pedido dele, 16/12/2026), no lugar da fileira de botões em cima.
-    acaoLinha: x => ({ rotulo: 'Pedir', titulo: `Pedir o lote ${x[0]}`, valor: `gera um pedido do lote ${x[0]}` }) };
+    // Com um pedido aberto, o botão soma o lote a ele ("+ Adicionar"); o lote já no pedido mostra as caixas (16/12/2026).
+    acaoLinha: x => { const e = gtmBotaoLote(x[0]); return { rotulo: e.larga, rotuloCel: e.cel, titulo: e.titulo, valor: e.valor, cls: e.cls, lote: x[0] }; },
+    listaCel: { grupo: umProd ? null : x => x[1], nomeItem: 'lote', titulo: x => umProd ? x[2] : x[2], sub: x => 'lote ' + x[0], linha: x => [x[5], x[6], x[7], fmt(x[4]) + ' pares'].join(' · ') } };
   const porProd = prods.length > 1 ? ` Por produto: ${prods.slice(0, 15).map(p => `${p} ${rows.filter(x => x[1] === p).length}`).join(', ')}${prods.length > 15 ? ` e mais ${prods.length - 15} produtos` : ''}.` : '';
   return { res,
     texto: `${avisoCor || ''}São ${rows.length} lotes ${qual}${deQue} com saldo agora (saldo de agora, vale quem pedir primeiro)${rows.length > 20 ? `; abaixo só os 20 primeiros, mas o total é ${rows.length}` : ''}.${porProd}` +
       (soGtm ? '' : ` Por aba do Showroom: ${abas.map(ab => `${ab} ${rows.filter(x => x[8] === ab).length} lote(s)`).join(', ')}; diga as abas separadas.`) + '\n' +
       rows.slice(0, 20).map(x => `Lote ${x[0]} (${x[8]}): ${x[1]} ${x[2]}, ${x[3]} caixa(s) de ${x[10]} (${fmt(x[4])} pares), entrega ${x[12]}, faixa ${x[6]}, grade ${x[7]}`).join('\n') +
-      `\nA tabela com o lote, a cor, as caixas, a entrega, a faixa e a grade já apareceu, com um botão "Pedir" na linha de cada lote. Diga quantos lotes são${prods.length > 1 ? ' e de quantos produtos' : ''} e as entregas em uma frase curta, e que para pedir é só tocar em "Pedir" na linha do lote ou dizer "pedido do lote" e o número. Não copie a tabela.` };
+      `\nA tabela com o lote, a cor, as caixas, a entrega, a faixa e a grade já apareceu, com um botão na linha de cada lote. Diga quantos lotes são${prods.length > 1 ? ' e de quantos produtos' : ''} e as entregas em uma frase curta, e ${AG.gtm ? 'que HÁ UM PEDIDO ABERTO: para somar um lote a ele, é só tocar em "+ Adicionar" na linha do lote' : 'que para pedir é só tocar em "Pedir" (no celular, o "+") na linha do lote ou dizer "pedido do lote" e o número'}. Não copie a tabela.` };
 }
+
+// O botão da linha do lote, conforme o pedido aberto: pedir, somar ao pedido ou (já nele) mudar as caixas.
+function gtmBotaoLote(num) {
+  num = String(num); const P = AG.gtm, it = P && P.itens.find(i => i.num === num);
+  if (it) return { larga: it.caixas ? `✓ ${it.caixas} cx` : '✓ No pedido', cel: it.caixas ? `✓ ${it.caixas} cx` : '✓', valor: `muda as caixas do lote ${num}`, titulo: `O lote ${num} já está no pedido: toque para mudar as caixas`, cls: 'no-ped' };
+  if (P) return { larga: '+ Adicionar', cel: '+ Add', valor: `adiciona o lote ${num}`, titulo: `Somar o lote ${num} ao pedido aberto`, cls: '' };
+  return { larga: 'Pedir', cel: '+', valor: `gera um pedido do lote ${num}`, titulo: `Pedir o lote ${num}`, cls: '' };
+}
+// Depois de cada resposta: os botões de todas as listas na tela e a faixa do pedido aberto acompanham o pedido.
+function gtmSincroniza() {
+  document.querySelectorAll('.pedir-lin[data-lote]').forEach(b => {
+    const e = gtmBotaoLote(b.dataset.lote), cel = b.classList.contains('lc-mais');
+    b.textContent = cel ? e.cel : e.larga; b.dataset.opcao = e.valor; b.title = e.titulo;
+    b.classList.toggle('no-ped', e.cls === 'no-ped'); if (cel) b.classList.toggle('lc-so', e.cel === '+');
+  });
+  const bar = $('gtmBarra'), P = AG.gtm;
+  if (!bar) return;
+  if (!P || !P.itens.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  const cx = P.itens.reduce((s, i) => s + (i.caixas || 0), 0), pares = P.itens.reduce((s, i) => s + (i.caixas || 0) * i.pack, 0);
+  bar.innerHTML = `<span>Pedido aberto · ${P.itens.length} lote${P.itens.length > 1 ? 's' : ''}${cx ? ` · ${cx} cx · ${gtmPar(pares)}` : ''}</span><button type="button" data-opcao="ver o pedido">Ver pedido</button>`;
+  bar.hidden = false;
+}
+const GTM_OPCOES_RESUMO = () => [{ rotulo: 'Gerar pedido', valor: 'gerar o pedido' }, { rotulo: '+ Adicionar produto', valor: 'adicionar outro produto' }, { rotulo: 'Corrigir', valor: 'corrigir o pedido' }, { rotulo: 'Cancelar', valor: 'cancelar o pedido' }];
 
 // Quem pede: o vendedor da sessão; DEV/CMS, o do "Ver como" ou o escolhido no botão.
 const GTM_VENDEDORES = () => [['114611', 'JORGE'], ['109839', 'MARIANA'], ['1333497', 'RAFAEL'], ['25471', 'WILLAME'], ['25745', 'LEANDRO'], ['4322318', 'CHRISTIAN LUCAS'], ['25846', 'CMS']];
@@ -3041,7 +3117,7 @@ async function gtmProximo() {
   P.espera = 'confirma';
   const cx = P.itens.reduce((s, i) => s + i.caixas, 0), pares = P.itens.reduce((s, i) => s + i.caixas * i.pack, 0);
   return gtmResp(`Confere o pedido: ${cx} caixa${cx > 1 ? 's' : ''}, ${gtmPar(pares)}, para ${P.cli.fala}. Posso gerar?`,
-    { cartao: gtmCartao(P), opcoes: [{ rotulo: 'Gerar pedido', valor: 'gerar o pedido' }, { rotulo: 'Corrigir', valor: 'corrigir o pedido' }, { rotulo: 'Cancelar', valor: 'cancelar o pedido' }] });
+    { cartao: gtmCartao(P), opcoes: GTM_OPCOES_RESUMO() });
 }
 
 function gtmCartao(P) {
@@ -3058,7 +3134,7 @@ function gtmCartao(P) {
 async function gtmResposta(texto) {
   const P = AG.gtm, t = texto.trim(), tn = norm(t).toLowerCase(), curta = t.split(/\s+/).length <= 6;
   if (/^(cancel\w*|esquece|deixa\s+pra\s+l[aá]|n[aã]o\s+quero\s+mais)\b/i.test(t) || /^cancelar o pedido$/i.test(t)) { AG.gtm = null; return gtmResp('Tudo bem, cancelei. Nada foi enviado.'); }
-  if (/^voltar\b/i.test(t) && P.espera.startsWith('conf:')) { P.ok = {}; P.espera = 'confirma'; return gtmResp('Tudo bem, não enviei. O pedido continua aberto: pode corrigir ou gerar de novo.', { cartao: gtmCartao(P), opcoes: [{ rotulo: 'Gerar pedido', valor: 'gerar o pedido' }, { rotulo: 'Corrigir', valor: 'corrigir o pedido' }, { rotulo: 'Cancelar', valor: 'cancelar o pedido' }] }); }
+  if (/^voltar\b/i.test(t) && P.espera.startsWith('conf:')) { P.ok = {}; P.espera = 'confirma'; return gtmResp('Tudo bem, não enviei. O pedido continua aberto: pode corrigir ou gerar de novo.', { cartao: gtmCartao(P), opcoes: GTM_OPCOES_RESUMO() }); }
   // As respostas das conferências (botões).
   if (P.espera.startsWith('conf:')) {
     const qual = P.espera.slice(5);
@@ -3070,6 +3146,13 @@ async function gtmResposta(texto) {
   if (sg && /\b(usa\w*|mesmo|mesma)\b.*\bprazo\b.*\b(aberto|anterior|que\s+j[aá]\s+vale|do\s+cliente)\b|^(usa|usar)\s+o\s+mesmo(\s+prazo)?\b/i.test(t)) {
     P.prazo = sg.prazo; P.campanha = sg.campanha; P.ok = {}; return gtmProximo();
   }
+  // A faixa do pedido aberto: "Ver pedido" mostra o resumo (ou a pergunta que falta).
+  if (/^ver o pedido$/i.test(t)) { P.ok = {}; return gtmProximo(); }
+  // O botão "✓ 3 cx" do lote que já está no pedido: pergunta as caixas de novo, com a opção de tirar.
+  { const m = /^muda as caixas do lote (\d+)$/i.exec(t), it = m && P.itens.find(i => i.num === m[1]);
+    if (it) { it.caixas = null; P.ok = {}; const out = await gtmProximo(); return { ...out, opcoes: [...(out.opcoes || []), { rotulo: 'Tirar do pedido', valor: `tira o lote ${it.num}` }] }; } }
+  // "+ Adicionar produto" do resumo: pergunta o produto (ou o mês) e mostra os lotes já com o "+ Adicionar".
+  if (/^adicionar outro produto$/i.test(t)) { P.espera = 'addprod'; return gtmResp('Qual produto? Pode falar o nome, como "marte", ou o mês da entrega, como "fevereiro".'); }
   // Correções e acréscimos, a qualquer hora.
   const addLote = /\b(adiciona|acrescenta|inclui|coloca|bota|p[oõ]e)\w*\b/i.test(t) ? PEDIDO_GTM.lotesDoTexto(t) : [];
   if (addLote.length) {
@@ -3098,6 +3181,17 @@ async function gtmResposta(texto) {
   if (mudou) { P.ok = {}; return gtmProximo(); }
   // A resposta da pergunta da vez.
   const [esp, num] = P.espera.split(':');
+  if (esp === 'addprod') {
+    const tl = norm(t).toLowerCase(), mrx = new RegExp('\\b(' + MESES_POR_EXTENSO.join('|') + ')\\b');
+    const mm = tl.match(mrx), mes = mm ? MESES_POR_EXTENSO.indexOf(mm[1]) + 1 : 0;
+    const produto = produtoDaFraseGtm(t).replace(new RegExp('\\b(' + MESES_POR_EXTENSO.join('|') + '|repasses?|entrega|chega|q|tem|pra|para)\\b', 'g'), ' ').replace(/\s+/g, ' ').trim();
+    if (!produto && !mes) return gtmResp('Qual produto? Pode falar o nome, como "marte", ou o mês da entrega, como "fevereiro".');
+    let out; try { out = await agDisponivel({ produto: produto || undefined, origem: 'repasse', mes: mes || undefined }); } catch (e) { out = {}; }
+    const oque = (produto ? ` de ${produto.toUpperCase()}` : '') + (mes ? ` com entrega em ${MESES[mes - 1]}` : '');
+    if (!out || !out.res) return gtmResp(out && out.erro && !out.texto ? `Não achei o produto "${produto}". Pode falar de outro jeito, ou o mês da entrega?` : `Não achei lotes de repasse${oque} com saldo agora. Quer tentar outro produto ou outro mês?`);
+    const n = out.res.rows.length;
+    return { respostaPronta: `${n === 1 ? 'Tem 1 lote' : `São ${n} lotes`}${oque} com saldo agora. Toque em "+ Adicionar" no lote que quer somar ao pedido.`, tabela: out.res };
+  }
   if (esp === 'caixas') {
     const it = P.itens.find(i => i.num === num), n = it && PEDIDO_GTM.caixasDoTexto(t, it.max);
     if (n) { it.caixas = n; return gtmProximo(); }
@@ -8073,7 +8167,8 @@ async function agRodar(texto, aoPasso) {
       const extras = [];
       if (out.cartao) extras.push(out.cartao);
       if (out.opcoes && out.opcoes.length) extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);
-      return { texto: out.respostaPronta, tabelas: [], extras, usadas: [{ nome: 'pedido_gtm', args: {} }] };
+      if (out.tabela) AG.ultimaTabela = out.tabela;
+      return { texto: out.respostaPronta, tabelas: out.tabela ? [out.tabela] : [], extras, usadas: [{ nome: 'pedido_gtm', args: {} }] };
     }
   }
   // Pedido aberto esperando uma resposta ("2cx", "37-42 123321", "imediato", o botão da cor...): lida aqui, sem IA.
@@ -8340,6 +8435,8 @@ async function histCarregar() {
   return itens.length;
 }
 function histSeparadorAgora() { const sep = document.createElement('div'); sep.className = 'hist-dia agora'; sep.textContent = 'agora'; $('conversa').appendChild(sep); }
+// A faixa do pedido do GTM fica fora dos balões: o toque no "Ver pedido" é ouvido aqui.
+document.addEventListener('click', ev => { const b = ev.target.closest('#gtmBarra [data-opcao]'); if (b && !$('enviar').disabled) perguntarAgente(b.dataset.opcao); });
 // O botão da saudação ("Preparar visita"): a saudação não passa por perguntarAgente, então o toque é ouvido aqui.
 document.addEventListener('click', ev => { const op = ev.target.closest('.ag-ini [data-opcao]'); if (op && !op.closest('.bolha.hist') && !$('enviar').disabled) perguntarAgente(op.dataset.opcao); });
 // Os botões dos balões guardados: as escolhas perguntam de novo; o que dependia da tabela viva pede para refazer.
@@ -8655,6 +8752,8 @@ async function perguntarAgente(texto) {
     bolha.innerHTML = (entendi ? `<div class="entendi">Entendi: “${esc(entendi)}”</div>` : '') + `<div class="ag-texto">${mdSimples(resp)}</div>` + extras.join('') + tabelas.map(agTabelaHtml).join('');
     bolha.querySelectorAll('.ped-resumo').forEach(fotosDoDetalhe);
     alertaFotos(bolha);
+    // Os botões dos lotes e a faixa do pedido do GTM acompanham o pedido aberto (16/12/2026).
+    try { gtmSincroniza(); } catch (_) {}
     if (porVoz) falaResposta(bolha, tabelas.length > 0);
     bolha.addEventListener('click', ev => {
       const op = ev.target.closest('[data-opcao]');
