@@ -314,6 +314,7 @@ table{ border-collapse:collapse; width:100%; font-size:13px; }
 th,td{ padding:7px 10px; text-align:left; border-bottom:1px solid #f1f5f9; white-space:nowrap; }
 th{ background:#f8faf3; color:var(--tinta-2); font-size:11px; text-transform:uppercase; letter-spacing:.04em; position:sticky; top:0; }
 td.n, th.n{ text-align:right; font-variant-numeric:tabular-nums; }
+td.inteiro, .tabela-wrap.compacta td.inteiro{ white-space:nowrap; font-variant-numeric:tabular-nums; }
 td.nome{ white-space:normal; min-width:160px; }
 tr.total td{ font-weight:800; background:var(--lima-fundo); border-bottom:none; }
 .tem-det{ cursor:pointer; }
@@ -324,6 +325,9 @@ td.vd{ text-align:left; }
 .ver-det{ display:inline-block; border:1px solid var(--lima-forte); background:#fff; color:var(--oliva-escuro); border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; }
 .ver-det::after{ content:' ▾'; }
 .ver-det.vd-cel{ display:none; }
+.pedir-lin.ac-cel{ display:none; }
+.vd-bts{ display:inline-flex; align-items:center; gap:8px; white-space:nowrap; }
+.pedir-lin.ac-vd{ padding:4px 12px; }
 .tem-det:hover .ver-det{ background:var(--lima-claro); }
 .ver-det .vd-fecha{ display:none; }
 .tem-det.aberto .ver-det .vd-abre{ display:none; }
@@ -560,6 +564,10 @@ textarea:focus{ outline:2px solid var(--lima-forte); outline-offset:0; }
   .tabela-wrap.compacta tr.det td{ white-space:pre-line; }
   .tabela-wrap.compacta td.vd, .tabela-wrap.compacta th.vd{ display:none; }
   .ver-det.vd-cel{ display:block; width:max-content; margin-top:5px; padding:2px 9px; font-size:11px; }
+  /* Botão da linha (Pedir do GTM): no celular fica ao lado do "Ver detalhes", na primeira célula. */
+  .cel-bts{ display:flex; gap:6px; align-items:center; flex-wrap:nowrap; white-space:nowrap; margin-top:5px; }
+  .cel-bts .ver-det.vd-cel{ margin-top:0; }
+  .pedir-lin.ac-cel{ display:block; padding:2px 10px; font-size:11px; }
   .det-ficha{ gap:3px 8px; }
   .det-com-foto{ flex-direction:column-reverse; gap:8px; }
   .det-lado{ flex:none; width:100%; margin-left:0; }
@@ -629,6 +637,8 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
 <script src="../js/disponivel.js"></script>
 <script src="../js/pedido-novo.js"></script>
 <script src="../js/pedido-pdf.js"></script>
+<script src="../js/pedido-gtm.js"></script>
+<script src="../js/carteira.js"></script>
 <script>try { if (localStorage.getItem('nexo_tema') === 'escuro') document.documentElement.classList.add('escuro'); } catch (e) {}</script>
 <script>try { var hoje = new Date().toDateString();
   if (/agente/.test(location.search) && (/[?&]app=nexo\b/.test(location.search) || localStorage.getItem('nexo_abertura') !== hoje) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1633,7 +1643,8 @@ function tabelaHtml(res, limite) {
     // Tabela compacta: ano curto na tela; o Excel e o PDF continuam com a data inteira.
     const ano = String(new Date().getFullYear());
     const txt = res.detalhe ? String(v == null ? '' : v).replace(/^(\d{2}\/\d{2})\/(\d{2})(\d{2})$/, (m, dm, a1, a2) => a1 + a2 === ano ? dm : `${dm}/${a2}`) : v;
-    return `<td class="${j === 0 ? 'nome' : ''}">${esc(txt)}</td>`;
+    // res.inteiro: texto que não pode quebrar ("34-39", "123321"), 16/12/2026.
+    return `<td class="${j === 0 ? 'nome' : ''}${(res.inteiro || []).includes(j) ? ' inteiro' : ''}">${esc(txt)}</td>`;
   };
   // res.oculta: colunas que só vão para o Excel/PDF. res.detalhe: o que abre ao tocar na linha.
   const mostra = res.cols.map((_, j) => j).filter(j => !(res.oculta || []).includes(j));
@@ -1641,10 +1652,16 @@ function tabelaHtml(res, limite) {
     const g = res.pdfLinha ? res.pdfLinha(r) : null;
     const bot = res.pdfLinha ? `<td class="com-pdf">${g ? `<button class="pdf-mini" data-pedido-pdf="${esc(JSON.stringify(g))}" title="Gerar o PDF deste pedido">PDF</button>` : ''}</td>` : '';
     // Quem tem detalhe ganha a coluna "Ver detalhes" (vira "Fechar" aberta); a linha inteira continua tocável.
-    const vd = res.detalhe ? '<td class="vd"><span class="ver-det"><span class="vd-abre"><span class="vd-v">Ver </span>detalhes</span><span class="vd-fecha">Fechar</span></span></td>' : '';
+    const vd = res.detalhe ? '<td class="vd"><span class="vd-bts"><span class="ver-det"><span class="vd-abre"><span class="vd-v">Ver </span>detalhes</span><span class="vd-fecha">Fechar</span></span>@@AC@@</span></td>' : '';
     // No celular a coluna some e o botão desce para baixo do nome (primeira coluna), para caber o PDF.
     const vdCel = res.detalhe ? '<span class="ver-det vd-cel"><span class="vd-abre">Ver detalhes</span><span class="vd-fecha">Fechar</span></span>' : '';
-    const tds = mostra.map((j, i) => i === 0 && vdCel ? cel(r[j], j).replace(/<\/td>$/, vdCel + '</td>') : cel(r[j], j)).join('') + vd + bot;
+    // res.acaoLinha: um botão por linha que manda a frase como se ele tivesse falado ("Pedir" do lote do GTM, 16/12/2026).
+    const ac = res.acaoLinha ? res.acaoLinha(r) : null;
+    // Tela larga: o botão fica colado no "Ver detalhes", na mesma célula (pedido dele, 16/12/2026).
+    const botAc = ac ? `<button class="pdf-mini pedir-lin ac-vd" data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
+    // No celular o botão da linha desce para a primeira célula, junto do "Ver detalhes" (a coluna estourava a tela).
+    const acCel = ac ? `<button class="pdf-mini pedir-lin ac-cel" data-opcao="${esc(ac.valor)}" title="${esc(ac.titulo || ac.rotulo)}">${esc(ac.rotulo)}</button>` : '';
+    const tds = mostra.map((j, i) => i === 0 && (vdCel || acCel) ? cel(r[j], j).replace(/<\/td>$/, (acCel || vdCel ? `<span class="cel-bts">${vdCel}${acCel}</span>` : '') + '</td>') : cel(r[j], j)).join('') + vd.replace('@@AC@@', botAc) + bot;
     const txt = res.detalhe ? res.detalhe(r) : '';
     // res.linhaClasse: destaque da linha (boletos: em cartório / perto do cartório) (10/12/2026).
     const cls = res.linhaClasse ? res.linhaClasse(r) : '';
@@ -2038,6 +2055,7 @@ function agSistema(ctx) {
   return [
     'Você é o Nexo, o assistente da CMS Representações (calçados, roupas e acessórios Olympikus e Under Armour). Enxerga a Detalhada (a carteira de pedidos), busca boletos no EBM da Vulcabras e MONTA PEDIDO NOVO de calçado (ferramenta fazer_pedido: gera a planilha de importação do EBM e o PDF). Quando o vendedor pedir para fazer, montar, digitar ou lançar um pedido, NUNCA diga que não consegue: chame fazer_pedido. Conversa com vendedores pelo celular, em português do Brasil, como um colega experiente e direto, do jeito que se fala no WhatsApp: frases curtas, naturais, sem formalidade e sem jargão de sistema (nada de "não existe na base", "registro", "consulta retornou"). Se perguntarem quem você é, diga que é o Nexo, assistente da CMS.',
     `Hoje é ${hojeIso()}.`,
+    AG.gtm ? `HÁ UM PEDIDO DO GTM/REPASSE ABERTO, conduzido pelo próprio Nexo (lotes ${AG.gtm.itens.map(i => i.num).join(', ')}${AG.gtm.cli ? ', cliente ' + AG.gtm.cli.fala : ''}). Você NÃO mexe nele: nunca diga que mudou prazo, campanha, cliente ou caixas. Se a mensagem for sobre ele, peça para ele responder à pergunta que está na tela ou tocar no botão; para cancelar, dizer "cancelar".\n` : '',
     AG.pedidoAberto ? pedidoParaIA(AG.pedidoAberto) + '\nHÁ UM PEDIDO NOVO ABERTO (montado pela ferramenta fazer_pedido). Para mudar itens específicos (data, tabela, caixas, grade), mande acao "muda" com itens [{"n":número do item na lista acima, "data":"08/01", "tabela":"E4880" ou "normal"}], um por item, aplicando você mesmo os critérios do vendedor ("os da E4880", "exceto os da 2ª quinzena") sobre a lista. Qualquer mudança nele (cliente, prazo, campanha, grade, caixas, item, data) é fazer_pedido com acao "muda", "adiciona" ou "tira" e o cliente quando for só de um. NUNCA escreva você mesmo o resumo do pedido, NUNCA peça "responde sim" e NUNCA diga que gerou planilha ou PDF: quem mostra o resumo e gera os arquivos é a ferramenta. Os avisos, perguntas e o resumo do pedido (cor corrigida, tabela promocional, estoque) vieram da ferramenta e são verdadeiros: não desminta nem peça para conferir de novo.' : '',
     ctx.vendedor ? `Quem fala com você: ${ctx.vendedor}. Ele só enxerga os próprios clientes; as ferramentas já aplicam essa trava sozinhas.` : 'Quem fala com você vê a base inteira (todos os vendedores).',
     ctx.vendedores && ctx.vendedores.length ? `Vendedores na base: ${lista(ctx.vendedores, 30)}.` : '',
@@ -2060,7 +2078,7 @@ function agSistema(ctx) {
     '- ficha: cadastro de um produto (referência, descrição, preço sugerido, cores, linha, gênero, composição, tecnologias) ou de um cliente (códigos, nome fantasia, razão social, CNPJ, cidade, telefone, e-mail de NF-e, e-mail bancário, se compra à vista, vendedor, carteira, faturado, próxima previsão, último faturamento). args: {"produto"} ou {"cliente"}. Código, CNPJ, nome ou razão: a ferramenta procura no cadastro inteiro e na Detalhada; muitos clientes estão no cadastro sem nenhum pedido, e isso não quer dizer que não existem. Só diga que não achou depois de ela responder.',
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
-    '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
+    '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade|gtm","busca","tabela","mes"}. "mes" = mês da ENTREGA do lote (1 a 12), com origem repasse ou gtm: "o que tem de repasse pra janeiro" = {"origem":"repasse","mes":1}, sem produto. "origem":"gtm" = só os lotes do GTM - 1S27 ("tem Elevado no GTM?", "lotes do GTM de Marte"), com o Nº do lote para ele pedir. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
     '- rede_lojas: TABELA DE REDE, uma linha por LOJA (código e cidade), uma coluna por MÊS, total de pares e VALOR em R$, para cliente com várias lojas (Ideal Magazine, Degraus…). Use para "resume a carteira de 2027 do grupo Ideal Magazine" (o jeito curto), "tabela com loja, cidade, meses e total", "carteira da Ideal por loja e mês", "faturado de cada loja da Degraus por mês", "resume por loja e cidade". args: {"cliente","situacao":"carteira|faturado|tudo","de","ate":"AAAA-MM-DD","marca","produto"}. "Comprado"/"compraram" = situacao "tudo" (faturado + carteira). Sem a situação clara, deixe de fora: a ferramenta pergunta. Se o cliente veio da conversa (ele disse "resume em uma tabela…" logo depois de falar da Ideal), passe esse cliente e o período que já estava valendo.',
     '- meta_produtiva: RANKING do que a fábrica ainda vai PRODUZIR (o filtro "Meta produtiva" do Showroom), do maior para o menor, em pares que montam grade de 12 (nunca número quebrado). Use para "quais produtos têm meta produtiva", "o que tem mais meta produtiva", "ranking da produção prevista", "meta produtiva de corrida da UA". Traz a meta da cor e a do artigo inteiro (essa vale para qualquer cor e NUNCA se soma). A lista abre na aba TÊNIS (o que o vendedor quase sempre quer) e traz abas de Chinelos, Meias, Acessórios e Vestuário; se ele citar o tipo, ponha a palavra em busca ("ranking de meias" → busca: "meias"). NÃO é a meta de vendas do vendedor (essa é metas) nem a produção de um produto só (essa é disponivel). args: {"busca": as palavras do tipo (corrida, feminino, chinelo…), "produto", "marca":"OLY|UA"}.',
     '- mais_estoque: RANKING do ESTOQUE (pronta entrega) do Showroom, do maior para o menor, com a grade de cada produto, em abas: abre em TÊNIS, com Chinelos, Meias, Acessórios e Vestuário ao lado (o tipo citado vai em busca e abre na aba dele). Use para "o que tem mais estoque na casa", "maiores estoques", "ranking do estoque", "o que tem mais pronta entrega de corrida". Para UM produto específico ("tem estoque do Bruma?") use disponivel. args: {"busca","produto","marca":"OLY|UA"}.',
@@ -2726,6 +2744,15 @@ async function agDisponivel(a) {
   // "Tem oportunidade de corrida?": a aba Oportunidades do Showroom.
   if (a.origem === 'oportunidade' || a.origem === 'oportunidades') return agOportunidades(a);
   // A IA às vezes manda o nome em "busca" em vez de "produto" ("tem fluir na dispo" → busca: "fluir").
+  /* "O que tem de repasse pra janeiro" (16/12/2026): sem produto, todos os lotes com entrega no mês. O mês também
+     pode ter vindo no lugar do produto. */
+  const mesQ = mesDoNome(a.mes) || (a.produto && mesDoNome(a.produto)) || (!a.produto && a.busca && mesDoNome(a.busca)) || 0;
+  if (mesQ && a.produto && mesDoNome(a.produto)) a = { ...a, produto: '' };
+  if (mesQ && a.busca && mesDoNome(a.busca)) a = { ...a, busca: '' };
+  if (mesQ && !a.produto && (a.origem === 'repasse' || a.origem === 'gtm')) {
+    let todos; try { todos = await baseDisponivel(); } catch (e) { return { erro: 'Não consegui ler o Showroom agora: ' + (e.message || e) }; }
+    return agGtmLotes(todos, null, a, '', a.origem === 'gtm', mesQ);
+  }
   if (!a.produto && a.busca) a = { ...a, produto: String(a.busca).replace(/\b(tem|dispo|disponibilidade|disponível|disponivel|no|na|showroom|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() || a.busca };
   if (!a.produto) return { erro: 'De qual produto? Pergunte ao vendedor.' };
   let lista;
@@ -2756,7 +2783,11 @@ async function agDisponivel(a) {
     if (comCor.length) achados = comCor;
     else { avisoCor = `Não há a cor "${a.cor}" com esse código; abaixo estão as cores que têm saldo (os códigos são abreviados: PTO = preto, BCO = branco). Se uma delas for a que ele quer, responda só sobre ela.\n`; }
   }
-  const quer = ['estoque', 'repasse', 'producao'].includes(a.origem) ? a.origem : '';
+  const quer = ['estoque', 'repasse', 'producao', 'gtm'].includes(a.origem) ? a.origem : '';
+  // "Tem Elevado no GTM?": só os lotes do GTM - 1S27, com o Nº do lote e o botão para pedir (16/12/2026).
+  if (quer === 'gtm') return agGtmLotes(achados, r, a, avisoCor, true, mesQ);
+  // "Tem Marte no repasse?": a mesma tabela, com os lotes do GTM e do repasse comum e o Pedir na linha (16/12/2026).
+  if (quer === 'repasse') return agGtmLotes(achados, r, a, avisoCor, false, mesQ);
   // Prioridade do repasse: é o que o vendedor quer oferecer primeiro.
   achados = [...achados].sort((x, y) => (y.repasse ? 1 : 0) - (x.repasse ? 1 : 0));
   const rows = [], linhas = [];
@@ -2764,8 +2795,8 @@ async function agDisponivel(a) {
     const partes = [];
     if (o.repasse && (!quer || quer === 'repasse')) for (const l of o.repasse.lotes) {
       const g = gradeTexto(l.grade);
-      rows.push([o.nome, o.cor, 'Repasse' + (l.rateado ? ` (${l.selo})` : ''), l.saldo, l.data, DISPONIVEL.faixaDeGrade(Object.keys(l.grade)), o.artigo, l.num, g]);
-      partes.push(`Repasse lote ${l.num}: ${fmt(l.saldo)} pares, entrega ${l.data}, grade ${g}` + (l.rateado ? (MANDA_EM_TUDO.includes(norm(APP.sessao.nome)) ? ', lote rateado: total do lote' : ', cota do vendedor') : ''));
+      rows.push([o.nome, o.cor, (l.colecao ? 'GTM - 1S27' : 'Repasse') + (l.rateado ? ` (${l.selo})` : ''), l.saldo, l.data, DISPONIVEL.faixaDeGrade(Object.keys(l.grade)), o.artigo, l.num, g]);
+      partes.push(`${l.colecao ? 'GTM - 1S27 (aba GTM - 1S27 do Showroom)' : 'Repasse'} lote ${l.num}: ${fmt(l.saldo)} pares, entrega ${l.data}, grade ${g}` + (l.rateado ? (MANDA_EM_TUDO.includes(norm(APP.sessao.nome)) ? ', lote rateado: total do lote' : ', cota do vendedor') : ''));
     }
     if (o.pronta && (!quer || quer === 'estoque')) {
       const g = gradeTexto(o.pronta.grade);
@@ -2779,8 +2810,9 @@ async function agDisponivel(a) {
     }
     if (partes.length) linhas.push(`${o.nome} (${o.artigo}) cor ${o.cor}${o.pdv ? `, PDV ${reais(o.pdv)}` : ''}${o.campanhas.length ? `, campanha ${o.campanhas.map(c => c.codigoTabela).filter(Boolean).join('/')}` : ''}\n  ` + partes.join('\n  '));
   }
-  const ordemOrigem = x => x[2].startsWith('Repasse') ? 0 : x[2] === 'Estoque' ? 1 : 2;
-  const diaDoLote = x => x[2].startsWith('Repasse') ? String(x[4]).split('/').reverse().join('') : '';
+  const ehLote = x => x[2].startsWith('Repasse') || x[2].startsWith('GTM');
+  const ordemOrigem = x => ehLote(x) ? 0 : x[2] === 'Estoque' ? 1 : 2;
+  const diaDoLote = x => ehLote(x) ? String(x[4]).split('/').reverse().join('') : '';
   rows.sort((x, y) => ordemOrigem(x) - ordemOrigem(y) || diaDoLote(x).localeCompare(diaDoLote(y)));
   if (!rows.length) return { texto: `${r.texto}: sem saldo${quer ? ' em ' + quer : ''} agora no Showroom.` + (quer ? ' Pode haver em outra origem: consulte sem "origem".' : '') };
   const res = { entendi: ['<b>Disponível no Showroom</b>', esc(r.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '')), ...(a.cor ? [esc('cor: ' + a.cor)] : []), ...(quer ? [esc('origem: ' + quer)] : [])],
@@ -2793,6 +2825,420 @@ async function agDisponivel(a) {
   const outDisp = { res, texto: avisoCor + 'Saldo de agora (não é reserva; muda a cada pedido):\n' + linhas.slice(0, 25).join('\n') + corte };
   // A cor que ele pediu não tem: oferece o alerta já com essa cor (08/12/2026).
   return avisoCor ? alertaOferta(outDisp, termo, a.cor) : outDisp;
+}
+
+/* ── Pedido do GTM pelo Nexo (16/12/2026) ──────────────────────────────────────────────────
+   "Tem Elevado no GTM?" lista os lotes do GTM - 1S27 com o Nº (o lote identifica cada repasse) e um botão
+   para pedir. "Gera um pedido do lote 494" abre o pedido: o Nexo pergunta as caixas, o vendedor (só DEV/CMS),
+   o cliente, o prazo (o do pedido em aberto do cliente vem como recomendado) e a campanha, mostra o resumo
+   e, no "Gerar pedido", faz as mesmas conferências do Showroom (prazo único, saldo e cota, duplicado no mês,
+   carteira) e grava o MESMO pedido que o Showroom grava — cai no Repasses como Pendente. As contas ficam em
+   js/pedido-gtm.js; aqui é a conversa. As respostas curtas ("2", "28/56", "sem campanha", o botão) são lidas
+   sem IA, para valer também pela voz. Desenho combinado com ele em 16/12/2026. */
+const GTM_OBS = 'Pedido feito pelo Nexo';
+// "tem elevado no gtm?" → "elevado": o que sobra da frase quando a IA não mandou o produto.
+const produtoDaFraseGtm = t => norm(t).toLowerCase().replace(/[?!.,;:]/g, ' ')
+  .replace(/\b(tem|temos|ainda|algum|alguma|alguns|algumas|o|a|os|as|de|do|da|dos|das|no|na|nos|nas|em|gtm|bolsao|1s27|lotes?|disponivel|disponiveis|dispo|quais|qual|mostra|mostrar|me|que|pro|pra|para|saldo|ai|e|com|sao|lista|ver|nexo|max)\b/g, ' ')
+  .replace(/\s+/g, ' ').trim();
+// A grade da caixa em código, como o vendedor fala: {37:1,38:2,39:3,40:3,41:2,42:1} → "123321".
+const gradeCodigo = g => { const q = Object.keys(g || {}).sort((x, y) => DISPONIVEL.posTamanho(x) - DISPONIVEL.posTamanho(y)).map(t => Number(g[t]) || 0);
+  return q.join(q.some(n => n > 9) ? '-' : ''); };
+// A entrega na tela: "28/02/2027" → "fev-27" (pedido dele, 16/12/2026).
+const entregaCurta = d => { const m = /^\d{1,2}\/(\d{1,2})\/(\d{2,4})$/.exec(String(d || '').trim()); return m ? `${MESES_POR_EXTENSO[Number(m[1]) - 1].slice(0, 3)}-${m[2].slice(-2)}` : String(d || ''); };
+// O mês da entrega: "30/01/2027" → 1.
+const mesDaEntrega = d => Number(String(d || '').split('/')[1]) || 0;
+// "janeiro", "jan", "1" → 1. Nada → 0.
+const mesDoNome = t => { const k = norm(String(t || '')).toLowerCase().trim(); if (/^\d{1,2}$/.test(k)) { const n = Number(k); return n >= 1 && n <= 12 ? n : 0; }
+  const i = MESES_POR_EXTENSO.findIndex(m => k === m || (k.length >= 3 && m.startsWith(k))); return i + 1; };
+/* rows: [Lote, Produto, Cor, Caixas, Pares, Entrega, Faixa, Grade, Aba, Referência, Pares por caixa, Grade da caixa].
+   "mes" (1-12) deixa só os lotes com entrega nesse mês: "o que tem de repasse pra janeiro" (16/12/2026). */
+function agGtmLotes(achados, r, a, avisoCor, soGtm, mes) {
+  const rows = [];
+  for (const o of achados) for (const l of (o.repasse ? o.repasse.lotes : [])) {
+    if (soGtm && !l.colecao) continue;
+    if (mes && mesDaEntrega(l.data) !== mes) continue;
+    const pack = PEDIDO_GTM.paresDaCaixa(l.grade), cx = Math.floor(l.saldo / pack);
+    if (cx < 1) continue;
+    rows.push([l.num, o.nome, o.cor, cx, l.saldo, entregaCurta(l.data), DISPONIVEL.faixaDeGrade(Object.keys(l.grade)), gradeCodigo(l.grade), l.colecao ? 'GTM - 1S27' : 'Repasse', o.artigo, pack, gradeTexto(l.grade), l.data]);
+  }
+  const mesNome = mes ? MESES[mes - 1] : '';
+  const nome = r ? r.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '').replace(/^produto:\s*/, '') : '';
+  const deQue = (nome ? ' de ' + nome : '') + (mes ? ' com entrega em ' + mesNome : '');
+  const qual = soGtm ? 'do GTM - 1S27' : 'de repasse';
+  if (!rows.length) return { texto: `${avisoCor || ''}Nenhum lote ${qual}${deQue} com saldo agora.` + (mes ? ' Diga ao vendedor e ofereça olhar outro mês.' : ` Pode haver em ${soGtm ? 'repasse, ' : ''}estoque ou produção: consulte sem "origem".`) };
+  // As duas abas juntas: a coluna Aba diz de onde é cada lote (o pedido cai na aba certa do Repasses sozinho).
+  const abas = [...new Set(rows.map(x => x[8]))];
+  const misto = abas.length > 1;
+  const dia = x => String(x[12]).split('/').reverse().join('');
+  rows.sort((x, y) => dia(x).localeCompare(dia(y)) || (mes ? x[1].localeCompare(y[1], 'pt-BR') : 0) || Number(x[0]) - Number(y[0]));
+  const prods = [...new Set(rows.map(x => x[1]))];
+  const umProd = new Set(rows.map(x => x[9])).size === 1;
+  const res = { entendi: [`<b>${soGtm ? 'Lotes do GTM - 1S27' : misto ? 'Lotes de repasse (GTM - 1S27 e Repasse)' : abas[0] === 'GTM - 1S27' ? 'Lotes de repasse (só GTM - 1S27)' : 'Lotes de repasse'}</b>`,
+      ...(nome ? [esc(nome)] : []), ...(mes ? [esc('entrega em ' + mesNome)] : []), ...(a.cor ? [esc('cor: ' + a.cor)] : []), esc(`${fmt(rows.length)} lote${rows.length > 1 ? 's' : ''}`)],
+    // Faixa e grade à vista (pedido dele, 16/12/2026): o vendedor vê a caixa sem abrir o detalhe.
+    cols: ['Lote', 'Produto', 'Cor', 'Caixas', 'Pares', 'Entrega', 'Faixa', 'Grade', 'Aba', 'Referência', 'Pares por caixa', 'Grade da caixa', 'Data de entrega'], num: [3, 4], data: [], rows, totais: null, resumo: '',
+    oculta: [...(umProd ? [1] : []), 3, ...(misto ? [] : [8]), 9, 10, 11, 12], direita: [3, 4], inteiro: [5, 6, 7, 8],
+    // As caixas e a data inteira ficam no detalhe (pedido dele, 16/12/2026: espaço para os botões lado a lado).
+    detalhe: x => `${x[3]} caixa${x[3] > 1 ? 's' : ''} de ${x[10]} pares · entrega ${x[12]} · ${misto ? '' : x[8] + ' · '}Ref. ${x[9]}`,
+    detalheHtml: x => x[11] ? gradeTabela(gradeDoTexto(x[11])) : '',
+    // O "Pedir" fica na própria linha do lote (pedido dele, 16/12/2026), no lugar da fileira de botões em cima.
+    acaoLinha: x => ({ rotulo: 'Pedir', titulo: `Pedir o lote ${x[0]}`, valor: `gera um pedido do lote ${x[0]}` }) };
+  const porProd = prods.length > 1 ? ` Por produto: ${prods.slice(0, 15).map(p => `${p} ${rows.filter(x => x[1] === p).length}`).join(', ')}${prods.length > 15 ? ` e mais ${prods.length - 15} produtos` : ''}.` : '';
+  return { res,
+    texto: `${avisoCor || ''}São ${rows.length} lotes ${qual}${deQue} com saldo agora (saldo de agora, vale quem pedir primeiro)${rows.length > 20 ? `; abaixo só os 20 primeiros, mas o total é ${rows.length}` : ''}.${porProd}` +
+      (soGtm ? '' : ` Por aba do Showroom: ${abas.map(ab => `${ab} ${rows.filter(x => x[8] === ab).length} lote(s)`).join(', ')}; diga as abas separadas.`) + '\n' +
+      rows.slice(0, 20).map(x => `Lote ${x[0]} (${x[8]}): ${x[1]} ${x[2]}, ${x[3]} caixa(s) de ${x[10]} (${fmt(x[4])} pares), entrega ${x[12]}, faixa ${x[6]}, grade ${x[7]}`).join('\n') +
+      `\nA tabela com o lote, a cor, as caixas, a entrega, a faixa e a grade já apareceu, com um botão "Pedir" na linha de cada lote. Diga quantos lotes são${prods.length > 1 ? ' e de quantos produtos' : ''} e as entregas em uma frase curta, e que para pedir é só tocar em "Pedir" na linha do lote ou dizer "pedido do lote" e o número. Não copie a tabela.` };
+}
+
+// Quem pede: o vendedor da sessão; DEV/CMS, o do "Ver como" ou o escolhido no botão.
+const GTM_VENDEDORES = () => [['114611', 'JORGE'], ['109839', 'MARIANA'], ['1333497', 'RAFAEL'], ['25471', 'WILLAME'], ['25745', 'LEANDRO'], ['4322318', 'CHRISTIAN LUCAS'], ['25846', 'CMS']];
+const gtmNomeVend = n => n === 'CMS' ? 'CMS' : tituloCidade(n);
+function gtmVendedorDaSessao() {
+  if (!APP.veTudo) return { codigo: String(APP.sessao.codigo || '').trim(), nome: VENDEDOR_DA_BASE[String(APP.sessao.codigo || '').trim()] || APP.sessao.nome || '' };
+  const p = prepAtivo();
+  if (p < 0) return null;
+  const um = norm(APP.dic.prep[p]).split(/\s+/)[0];
+  const v = GTM_VENDEDORES().find(([, n]) => norm(n).split(/\s+/)[0] === um);
+  return v ? { codigo: v[0], nome: v[1] } : null;
+}
+const gtmMarca = P => PEDIDO_GTM.marcaDoCodigo(P.itens[0] && P.itens[0].codigo);
+const gtmFamilia = P => P.itens.every(i => i.colecao) ? 'GTM - 1S27' : P.itens.some(i => i.colecao) ? 'GTM - 1S27 e Repasses' : 'Repasses';
+const gtmPar = n => `${fmt(n)} par${n === 1 ? '' : 'es'}`;
+const gtmResp = (texto, extra = {}) => ({ respostaPronta: texto, ...extra });
+
+// Os lotes pedidos, com o que o Showroom mostra AGORA (saldo menos pedidos, cota do vendedor).
+async function gtmLotesAgora(lotes) {
+  const lista = await baseDisponivel();
+  const porNum = new Map();
+  for (const o of lista) for (const l of (o.repasse ? o.repasse.lotes : [])) porNum.set(String(l.num), { o, l });
+  const ok = [], fora = [];
+  for (const q of lotes) {
+    const a = porNum.get(String(q.num));
+    if (!a) { fora.push(q.num); continue; }
+    const pack = PEDIDO_GTM.paresDaCaixa(a.l.grade), max = Math.floor(a.l.saldo / pack);
+    if (max < 1) { fora.push(q.num); continue; }
+    ok.push({ num: String(q.num), codigo: a.o.artigo, nome: a.o.nome, cor: a.o.cor, data: a.l.data, pack, max, colecao: a.l.colecao || '',
+      caixas: q.caixas ? Math.min(q.caixas, max) : (max === 1 ? 1 : null) });
+  }
+  return { ok, fora };
+}
+
+async function gtmAbrir(texto, lotes) {
+  let L;
+  try { L = await gtmLotesAgora(lotes); } catch (e) { return gtmResp('Não consegui ler o Showroom agora. Tente de novo em instantes.'); }
+  if (!L.ok.length) return gtmResp(`Não achei ${lotes.length > 1 ? 'esses lotes' : 'o lote ' + lotes[0].num} com saldo no Showroom agora. Pode ter esgotado: peça "tem" e o produto que eu mostro os lotes que restam.`);
+  AG.gtm = { itens: L.ok, vend: gtmVendedorDaSessao(), cli: null, prazo: null, campanha: undefined, sug: null, ok: {}, espera: '', ver: (AG.gtm ? AG.gtm.ver : 0) + 1 };
+  gtmDoTexto(texto);
+  const aviso = L.fora.length ? `O lote ${L.fora.join(', ')} não tem saldo agora e ficou de fora. ` : '';
+  const out = await gtmProximo();
+  return { ...out, respostaPronta: aviso + out.respostaPronta };
+}
+
+/* O que vier escrito junto vale: "pedido do lote 494, 2 caixas, pro 18529, 28/56 sem campanha". Só lê o que
+   a frase deixa claro; o resto o Nexo pergunta. */
+function gtmDoTexto(texto) {
+  const P = AG.gtm, t = String(texto);
+  const pz = /\bprazo\b|\bdias?\b|\d{2,3}\s*\/\s*\d|\bz\s*\d{1,2}\b|\bvista\b/i.test(t) ? PEDIDO_GTM.prazoDoTexto(t) : null;
+  if (pz) P.prazo = pz;
+  if (/\bcampanha\b|\+\s*\d{2}|\bco\s*\d{3}\b/i.test(t)) { const c = PEDIDO_GTM.campanhaDoTexto(t, gtmMarca(P)); if (c !== undefined) P.campanha = c; }
+  if (!P.vend && APP.veTudo) { const tn = ' ' + norm(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const v = GTM_VENDEDORES().find(([, n]) => tn.includes(' ' + norm(n).toLowerCase().split(/\s+/)[0] + ' ')); if (v) P.vend = { codigo: v[0], nome: v[1] }; }
+  const mc = /\b(?:cliente|pro|pra|para\s+o|para\s+a|para)\s+(?:o\s+|a\s+)?(?:c[oó]digo\s+)?(\d{3,8})\b/i.exec(t);
+  if (mc && !P.cli) { const c = gtmAchaCliente(mc[1]); if (c.cli) P.cli = c.cli; }
+  if (P.itens.length === 1 && P.itens[0].caixas == null) {
+    const cx = /\b(\d{1,3}|uma|duas|tr[eê]s|quatro|cinco|seis)\s*(?:cx|cxs|caixas?)\b/i.exec(t);
+    if (cx) P.itens[0].caixas = PEDIDO_GTM.caixasDoTexto(cx[0], P.itens[0].max);
+    else if (/\b(todas|lote\s+inteiro|lote\s+todo)\b/i.test(t)) P.itens[0].caixas = P.itens[0].max;
+  }
+}
+
+// O cliente: código, fantasia, razão social; vários clientes ou várias lojas viram botões.
+function gtmAchaCliente(termoBruto) {
+  const D = APP.dic, X = indices();
+  const termo = String(termoBruto || '').replace(/^\s*(?:(?:é|e)\s+)?(?:o\s+|a\s+|pro\s+|pra\s+|para\s+(?:o\s+|a\s+)?)?(?:cliente\s+)?(?:c[oó]digo\s+)?/i, '').replace(/[?.!]+$/, '').trim();
+  if (!termo) return { erro: 'Para qual cliente? Pode falar o código, o nome ou a razão social.' };
+  let lista = X.cli;
+  if (!APP.veTudo) { const p = prepAtivo(); const meus = new Set([...APP.L.filter(r => r[C.PREP] === p).map(r => r[C.CLI]), ...soCadDele()]); lista = X.cli.filter(x => meus.has(x.i)); }
+  AG.parecidos = null;
+  const f = agFiltroPed(lista, termo, 'cliente', i => D.cli[i][1]);
+  if (f.erro) {
+    const nomes = AG.parecidos ? AG.parecidos.nomes : null; AG.parecidos = null;
+    if (nomes && nomes.length === 1) return { pergunta: `Não achei "${termo}"${APP.veTudo ? '' : ' na sua carteira'}. Seria ${nomes[0]}?`, opcoes: [{ rotulo: nomes[0], valor: nomes[0] }] };
+    if (nomes && nomes.length) return { pergunta: `Achei ${nomes.length} clientes com esse nome. Qual deles?`, opcoes: nomes.map(n => ({ rotulo: n, valor: n })) };
+    return { erro: `Não achei o cliente "${termo}"${APP.veTudo ? '' : ' na sua carteira'}. Pode falar o código?` };
+  }
+  const lojas = [...f.set];
+  if (lojas.length > 1) {
+    const nome = D.cli[lojas[0]][1];
+    return { pergunta: `${nome} tem ${lojas.length} lojas. Para qual?`, opcoes: lojas.slice(0, 12).map(i => ({ rotulo: rotuloLoja(i), valor: 'código ' + D.cli[i][0] })) };
+  }
+  const i = lojas[0], cod = String(D.cli[i][0]), cad = (APP.cad && APP.cad.get(cod)) || {};
+  // nome = o do pedido gravado (razão social, como o Showroom); fala = como ele conhece (fantasia).
+  return { cli: { cod, rotulo: rotuloLoja(i), nome: cad.razao || D.cli[i][1], fala: rotuloLoja(i).split(' · ')[0] || D.cli[i][1] } };
+}
+
+// O prazo e a campanha que já valem para o cliente: o pedido de repasse/GTM em aberto mais antigo.
+async function gtmSugestao(P) {
+  try {
+    const [pedidos, marcas] = await Promise.all([fetch(WORKER_URL, { cache: 'no-store' }).then(r => r.json()), chamarWorker('get').catch(() => ({}))]);
+    const ant = PEDIDO_GTM.pedidosQueMandamNoPrazo(Array.isArray(pedidos) ? pedidos : [], marcas, P.cli.cod);
+    return ant.length && ant[0].prazo ? { prazo: String(ant[0].prazo).trim(), campanha: String(ant[0].campanha || '').trim(), id: ant[0].id } : null;
+  } catch (e) { return null; }
+}
+
+// O prazo do último pedido do cliente na Detalhada (o mesmo índice do fazer_pedido), já no código Z.
+async function gtmPrazoDetalhada(P) {
+  try {
+    const B = await basePedido();
+    const h = PEDIDO_NOVO.prazoDoCliente(B.prazos, P.cli.cod, [gtmMarca(P)]);
+    if (!h) return null;
+    const prazo = (h.cond && PEDIDO_GTM.prazoDoTexto(h.cond)) || PEDIDO_GTM.prazoDoTexto(h.parcelas > 1 ? `${h.prazoMedio}/${h.parcelas}` : `${h.prazoMedio} dias`);
+    return prazo ? { prazo, data: h.data ? String(h.data).slice(0, 10).split('-').reverse().join('/') : '' } : null;
+  } catch (e) { return null; }
+}
+
+// A próxima pergunta, ou o resumo quando não falta nada.
+async function gtmProximo() {
+  const P = AG.gtm;
+  const semCx = P.itens.find(i => i.caixas == null);
+  if (semCx) {
+    P.espera = 'caixas:' + semCx.num;
+    const n = Math.min(semCx.max, 5);
+    return gtmResp(`O lote ${semCx.num}, ${semCx.nome} ${semCx.cor}, entrega ${semCx.data}, tem ${semCx.max} caixas de ${semCx.pack} pares. Quantas caixas?`,
+      { opcoes: [...Array.from({ length: n }, (_, k) => ({ rotulo: `${k + 1} caixa${k ? 's' : ''}`, valor: String(k + 1) })), ...(semCx.max > n || semCx.max > 1 ? [{ rotulo: `Todas (${semCx.max})`, valor: 'todas' }] : [])] });
+  }
+  if (!P.vend) {
+    P.espera = 'vendedor';
+    return gtmResp('Para qual vendedor é o pedido?', { opcoes: GTM_VENDEDORES().map(([c, n]) => ({ rotulo: gtmNomeVend(n), valor: n })) });
+  }
+  if (!P.cli) { P.espera = 'cliente'; return gtmResp('Para qual cliente? Pode falar o código, o nome ou a razão social.'); }
+  if (P.sug === null) P.sug = (await gtmSugestao(P)) || false;
+  if (P.sugDet === undefined) P.sugDet = (await gtmPrazoDetalhada(P)) || false;
+  if (!P.prazo) {
+    P.espera = 'prazo';
+    /* A sugestão (pedido dele, 16/12/2026): 1º o prazo do último pedido do cliente na Detalhada, que é o que ele
+       usa de verdade; sem pedido lá, o do pedido em aberto no Repasses; sem nenhum dos dois, só pergunta. */
+    const sr = P.sug && PEDIDO_GTM.PRAZOS.includes(P.sug.prazo) ? P.sug.prazo : '';
+    const sd = P.sugDet ? P.sugDet.prazo : '';
+    const s = sd || sr;
+    const lista = [...new Set([...(s ? [s] : []), ...(sr && sr !== s ? [sr] : []), ...PEDIDO_GTM.PRAZOS_BOTAO])];
+    const txt = sd ? `Qual o prazo? O último pedido desse cliente na Detalhada${P.sugDet.data ? ` (registro ${P.sugDet.data})` : ''} foi em ${sd}.` +
+        (sr && sr !== sd ? ` Atenção: o pedido em aberto dele no Repasses está em ${sr}, e o Repasses pede um prazo só por cliente.` : '')
+      : sr ? `Qual o prazo? O pedido em aberto desse cliente no Repasses está em ${sr}, e o Repasses pede um prazo só por cliente.`
+      : 'Qual o prazo? Pode tocar ou falar, como "28/56/84".';
+    return gtmResp(txt, { opcoes: lista.map(x => ({ rotulo: x === s ? `${x} (Recomendada)` : x === sr ? `${x} (pedido em aberto)` : x, valor: x })) });
+  }
+  if (P.campanha === undefined) {
+    P.espera = 'campanha';
+    const marcas = [...new Set(P.itens.map(i => PEDIDO_GTM.marcaDoCodigo(i.codigo)))];
+    const lista = marcas.flatMap(m => PEDIDO_GTM.campanhasDaMarca(m));
+    const s = P.sug && P.sug.prazo === P.prazo ? P.sug.campanha : null;
+    const ops = [...lista.map(c => ({ rotulo: c === s ? `${c} (Recomendada)` : c, valor: c })), { rotulo: s === '' ? 'Sem campanha (Recomendada)' : 'Sem campanha', valor: 'sem campanha' }];
+    ops.sort((x, y) => (/Recomendada/.test(y.rotulo) ? 1 : 0) - (/Recomendada/.test(x.rotulo) ? 1 : 0));
+    return gtmResp('Tem campanha?', { opcoes: ops });
+  }
+  P.espera = 'confirma';
+  const cx = P.itens.reduce((s, i) => s + i.caixas, 0), pares = P.itens.reduce((s, i) => s + i.caixas * i.pack, 0);
+  return gtmResp(`Confere o pedido: ${cx} caixa${cx > 1 ? 's' : ''}, ${gtmPar(pares)}, para ${P.cli.fala}. Posso gerar?`,
+    { cartao: gtmCartao(P), opcoes: [{ rotulo: 'Gerar pedido', valor: 'gerar o pedido' }, { rotulo: 'Corrigir', valor: 'corrigir o pedido' }, { rotulo: 'Cancelar', valor: 'cancelar o pedido' }] });
+}
+
+function gtmCartao(P) {
+  const pares = P.itens.reduce((s, i) => s + i.caixas * i.pack, 0), cx = P.itens.reduce((s, i) => s + i.caixas, 0);
+  const itens = P.itens.map(i => `<div class="pd-it">• <b>Lote ${esc(i.num)}</b> · ${esc(i.nome)} ${esc(i.cor)} · ${i.caixas} cx de ${i.pack} (${gtmPar(i.caixas * i.pack)}) · entrega ${esc(i.data)}${i.colecao ? '' : ' · <i>repasse</i>'}</div>`).join('');
+  return `<div class="cartao-dae cartao-pedido"><div class="pd-cab">Pedido do ${esc(gtmFamilia(P))} · ${esc(gtmNomeVend(P.vend.nome))}</div>` +
+    `<div class="pd-cli"><b>Cliente:</b> ${esc(P.cli.rotulo)}</div><div class="pd-itens">${itens}</div>` +
+    `<div class="pd-cond"><b>Prazo:</b> ${esc(P.prazo)} · <b>Campanha:</b> ${esc(P.campanha || 'sem campanha')}</div>` +
+    `<div class="pd-cond"><b>Observação:</b> ${esc(GTM_OBS)}</div>` +
+    `<div class="pd-tot">${cx} caixa${cx > 1 ? 's' : ''} · ${gtmPar(pares)} · vai para o Repasses como Pendente</div></div>`;
+}
+
+/* A resposta dele com um pedido do GTM aberto. null = não é sobre o pedido (segue como pergunta normal). */
+async function gtmResposta(texto) {
+  const P = AG.gtm, t = texto.trim(), tn = norm(t).toLowerCase(), curta = t.split(/\s+/).length <= 6;
+  if (/^(cancel\w*|esquece|deixa\s+pra\s+l[aá]|n[aã]o\s+quero\s+mais)\b/i.test(t) || /^cancelar o pedido$/i.test(t)) { AG.gtm = null; return gtmResp('Tudo bem, cancelei. Nada foi enviado.'); }
+  if (/^voltar\b/i.test(t) && P.espera.startsWith('conf:')) { P.ok = {}; P.espera = 'confirma'; return gtmResp('Tudo bem, não enviei. O pedido continua aberto: pode corrigir ou gerar de novo.', { cartao: gtmCartao(P), opcoes: [{ rotulo: 'Gerar pedido', valor: 'gerar o pedido' }, { rotulo: 'Corrigir', valor: 'corrigir o pedido' }, { rotulo: 'Cancelar', valor: 'cancelar o pedido' }] }); }
+  // As respostas das conferências (botões).
+  if (P.espera.startsWith('conf:')) {
+    const qual = P.espera.slice(5);
+    if (/^usar o prazo do pedido em aberto$/i.test(t) && P.sug2) { P.prazo = P.sug2.prazo; P.campanha = P.sug2.campanha; P.ok.prazo = true; return gtmEnviar(); }
+    if (/^(enviar|pedir|sim|pode|manda)\b/i.test(t)) { P.ok[qual] = true; if (qual === 'saldo' && P.corte) { for (const c of P.corte) { const it = P.itens.find(i => i.num === c.num); if (it) it.caixas = c.cabe; } P.itens = P.itens.filter(i => i.caixas > 0); } return gtmEnviar(); }
+  }
+  // "Usa o prazo do pedido em aberto" a qualquer hora: o prazo e a campanha que já valem para o cliente.
+  const sg = P.sug2 || P.sug;
+  if (sg && /\b(usa\w*|mesmo|mesma)\b.*\bprazo\b.*\b(aberto|anterior|que\s+j[aá]\s+vale|do\s+cliente)\b|^(usa|usar)\s+o\s+mesmo(\s+prazo)?\b/i.test(t)) {
+    P.prazo = sg.prazo; P.campanha = sg.campanha; P.ok = {}; return gtmProximo();
+  }
+  // Correções e acréscimos, a qualquer hora.
+  const addLote = /\b(adiciona|acrescenta|inclui|coloca|bota|p[oõ]e)\w*\b/i.test(t) ? PEDIDO_GTM.lotesDoTexto(t) : [];
+  if (addLote.length) {
+    const L = await gtmLotesAgora(addLote);
+    for (const n of L.ok) if (!P.itens.some(i => i.num === n.num)) P.itens.push(n);
+    P.ok = {};
+    const out = await gtmProximo();
+    return { ...out, respostaPronta: (L.fora.length ? `O lote ${L.fora.join(', ')} não tem saldo agora. ` : '') + out.respostaPronta };
+  }
+  const tira = /\b(tira|remove|exclui)\w*\b/i.test(t) ? PEDIDO_GTM.lotesDoTexto(t) : [];
+  if (tira.length) {
+    P.itens = P.itens.filter(i => !tira.some(x => x.num === i.num)); P.ok = {};
+    if (!P.itens.length) { AG.gtm = null; return gtmResp('Tirei o último lote, então o pedido foi cancelado. Nada foi enviado.'); }
+    return gtmProximo();
+  }
+  if (/^corrigir o pedido$/i.test(t)) return gtmResp('O que você quer mudar? Pode falar: as caixas, o cliente, o prazo ou a campanha.');
+  let mudou = false;
+  if (/\bprazo\b/i.test(t) && P.espera !== 'prazo') { const pz = PEDIDO_GTM.prazoDoTexto(t); if (pz) { P.prazo = pz; mudou = true; } }
+  if (/\bcampanha\b/i.test(t) && P.espera !== 'campanha') { const c = PEDIDO_GTM.campanhaDoTexto(t, gtmMarca(P)); if (c !== undefined) { P.campanha = c; mudou = true; } }
+  if (/\bcliente\b/i.test(t) && P.espera !== 'cliente') { const m = /\bcliente\s+(?:para\s+|pro\s+|é\s+|e\s+)?(.+)$/i.exec(t); if (m) { P.cli = null; P.sug = null; P.sugDet = undefined; const c = gtmAchaCliente(m[1]); if (c.cli) P.cli = c.cli; mudou = true; } }
+  // Caixas: "3 caixas do lote 710" em qualquer pedido; "muda para 3 caixas" quando o pedido tem um lote só.
+  if (/\bcaixas?\b|\bcx\b/i.test(t) && !P.espera.startsWith('caixas:')) {
+    for (const q of PEDIDO_GTM.lotesDoTexto(t)) { const it = P.itens.find(i => i.num === q.num); if (it && q.caixas) { it.caixas = Math.min(q.caixas, it.max); mudou = true; } }
+    if (!mudou && P.itens.length === 1) { const n = PEDIDO_GTM.caixasDoTexto(t.replace(/\b(muda\w*|troca\w*|altera\w*|coloca\w*|bota|p[oõ]e|para|pra|s[oó]|quero|agora|fica|ficam?|de)\b/gi, ' ').replace(/\s+/g, ' ').trim(), P.itens[0].max); if (n) { P.itens[0].caixas = n; mudou = true; } }
+  }
+  if (mudou) { P.ok = {}; return gtmProximo(); }
+  // A resposta da pergunta da vez.
+  const [esp, num] = P.espera.split(':');
+  if (esp === 'caixas') {
+    const it = P.itens.find(i => i.num === num), n = it && PEDIDO_GTM.caixasDoTexto(t, it.max);
+    if (n) { it.caixas = n; return gtmProximo(); }
+    return curta ? gtmResp(`Quantas caixas do lote ${num}? Cabem até ${it ? it.max : ''}.`, { opcoes: [{ rotulo: 'Todas', valor: 'todas' }] }) : null;
+  }
+  if (esp === 'vendedor') {
+    const v = GTM_VENDEDORES().find(([c, n]) => tn.includes(norm(n).toLowerCase().split(/\s+/)[0]) || t === c);
+    if (v) { P.vend = { codigo: v[0], nome: v[1] }; return gtmProximo(); }
+    return curta ? gtmResp('Não achei esse vendedor. Para qual deles?', { opcoes: GTM_VENDEDORES().map(([c, n]) => ({ rotulo: gtmNomeVend(n), valor: n })) }) : null;
+  }
+  if (esp === 'cliente') {
+    if (!curta && !/^\d/.test(t)) return null;
+    if (/^(pode\s+)?(gera|gerar|envia|enviar|confirma|confirmar|sim|ok)\b/i.test(t)) return gtmResp('Antes de gerar, falta o cliente. Pode falar o código, o nome ou a razão social.');
+    const c = gtmAchaCliente(t);
+    if (c.cli) { P.cli = c.cli; gtmDoTexto(t.replace(/^.*?\d{3,8}/, '')); return gtmProximo(); }
+    if (c.pergunta) return gtmResp(c.pergunta, { opcoes: c.opcoes });
+    return gtmResp(c.erro);
+  }
+  if (esp === 'prazo') {
+    const pz = PEDIDO_GTM.prazoDoTexto(t);
+    if (pz) { P.prazo = pz; const c = /\bcampanha\b|\+\s*\d{2}|\bco\s*\d{3}|\bsem\b/i.test(t) ? PEDIDO_GTM.campanhaDoTexto(t, gtmMarca(P)) : undefined; if (c !== undefined) P.campanha = c; return gtmProximo(); }
+    return curta ? gtmResp('Não entendi o prazo. Pode falar os dias, como "28/56/84", ou tocar num botão.', { opcoes: PEDIDO_GTM.PRAZOS_BOTAO.map(x => ({ rotulo: x, valor: x })) }) : null;
+  }
+  if (esp === 'campanha') {
+    let c = PEDIDO_GTM.campanhaDoTexto(t, gtmMarca(P));
+    if (c === undefined && /^\+?\s*(28|56)\s*(dd|dias?)?\s*[.!]?$/i.test(t)) c = PEDIDO_GTM.campanhaDoTexto('+' + t.replace(/\D/g, ''), gtmMarca(P));
+    if (c === undefined && /^(sim|isso|pode|essa|a\s+mesma)\b/i.test(t) && P.sug && P.sug.prazo === P.prazo) c = P.sug.campanha;
+    if (c === undefined && /^n[aã]o\b/i.test(t)) c = '';
+    if (c !== undefined) { P.campanha = c; return gtmProximo(); }
+    return curta ? gtmResp('Qual campanha? Pode tocar num botão ou dizer "sem campanha".', { opcoes: [...PEDIDO_GTM.campanhasDaMarca(gtmMarca(P)).map(x => ({ rotulo: x, valor: x })), { rotulo: 'Sem campanha', valor: 'sem campanha' }] }) : null;
+  }
+  if (esp === 'confirma') {
+    if (/^(gera|gerar|gerar o pedido|confirm\w*|pode(\s+gerar)?|manda|envia\w*|sim|ok|isso|t[aá]\s+certo|fechado)\b/i.test(t)) return gtmEnviar();
+    return null;
+  }
+  return null;
+}
+
+// Uma pergunta de conferência: a lista do que apareceu e dois caminhos (o recomendado primeiro).
+function gtmPergunta(qual, texto, opcoes) { AG.gtm.espera = 'conf:' + qual; return gtmResp(texto, { opcoes }); }
+
+/* "Gerar pedido": as conferências do Showroom, na mesma ordem, e o envio. */
+async function gtmEnviar() {
+  const P = AG.gtm, G = PEDIDO_GTM;
+  let pedidos, dispo, rateio, marcas;
+  try {
+    [pedidos, dispo, rateio, marcas] = await Promise.all([
+      fetch(WORKER_URL, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+      chamarWorker('getDispo'), chamarWorker('getRateio').catch(() => ({})), chamarWorker('get').catch(() => ({}))]);
+    if (!Array.isArray(pedidos) || !Array.isArray(dispo)) throw new Error('resposta inesperada');
+  } catch (e) { P.espera = 'confirma'; return gtmResp(`Não deu para conferir o saldo agora (${e.message || e}). Nada foi enviado; o pedido continua aberto. Diga "gerar" para tentar de novo.`); }
+  // 0) um cliente, um prazo
+  if (!P.ok.prazo) {
+    const ant = G.pedidosQueMandamNoPrazo(pedidos, marcas, P.cli.cod);
+    const div = ant.filter(p => G.difereNoPrazo(p, P.prazo, P.campanha));
+    if (div.length) {
+      const manda = ant[0];
+      if (G.difereNoPrazo(manda, P.prazo, P.campanha)) {
+        P.sug2 = { prazo: String(manda.prazo || '').trim(), campanha: String(manda.campanha || '').trim() };
+        return gtmPergunta('prazo', `Esse cliente já tem pedido em aberto com ${P.sug2.prazo} e ${P.sug2.campanha || 'sem campanha'}. O Repasses pede um prazo só por cliente. Uso o mesmo?`,
+          [{ rotulo: 'Usar o prazo do pedido em aberto (Recomendada)', valor: 'usar o prazo do pedido em aberto' }, { rotulo: 'Voltar', valor: 'voltar' }]);
+      }
+      P.ok.prazo = true;   // a divergência é entre os pedidos antigos: quem acerta é o escritório
+    } else P.ok.prazo = true;
+  }
+  // 1) saldo e cota de cada lote, com os pedidos de agora
+  const conf = G.conferirSaldo(P.itens.map(i => ({ num: i.num, codigo: i.codigo, caixas: i.caixas, pack: i.pack })), { dispo, pedidos, rateio, preposto: P.vend.codigo, cms: APP.veTudo });
+  const rowDe = new Map(conf.map(c => [c.num, c.row]));
+  if (!P.ok.saldo) {
+    const falta = conf.filter((c, k) => c.cabe < P.itens[k].caixas);
+    if (falta.length) {
+      P.corte = falta.map(c => ({ num: c.num, cabe: c.cabe }));
+      const sobra = P.itens.reduce((s, it) => { const c = P.corte.find(x => x.num === it.num); return s + (c ? c.cabe : it.caixas); }, 0);
+      const lista = falta.map(c => { const it = P.itens.find(i => i.num === c.num); return `lote ${c.num} (${it.nome} ${it.cor}): ${c.cabe ? `cabem ${c.cabe} de ${it.caixas}` : 'esgotou'}${c.porCota ? ', pela cota do vendedor' : ''}`; }).join('; ');
+      if (!sobra) { AG.gtm = null; return gtmResp(`O saldo mudou e não sobrou nada: ${lista}. Nada foi enviado.`); }
+      return gtmPergunta('saldo', `O saldo mudou enquanto você montava: ${lista}. Envio com o que cabe?`,
+        [{ rotulo: 'Enviar com o que cabe (Recomendada)', valor: 'enviar com o que cabe' }, { rotulo: 'Voltar', valor: 'voltar' }]);
+    }
+    P.ok.saldo = true;
+  }
+  if (!P.ok.cota) {
+    const furos = conf.filter(c => c.furo != null);
+    if (furos.length) return gtmPergunta('cota', `Esses lotes são rateados e o pedido passa da cota de ${gtmNomeVend(P.vend.nome)}: ${furos.map(c => `lote ${c.num}, a cota cobre ${c.furo} caixa(s)`).join('; ')}. O saldo do lote comporta; os pares saem da cota dos outros vendedores.`,
+      [{ rotulo: 'Enviar assim mesmo', valor: 'enviar assim mesmo' }, { rotulo: 'Voltar (Recomendada)', valor: 'voltar' }]);
+    P.ok.cota = true;
+  }
+  const linhas = P.itens.map(i => ({ row: rowDe.get(i.num), caixas: i.caixas, pack: i.pack }));
+  if (linhas.some(l => !l.row)) { P.espera = 'confirma'; return gtmResp('Um dos lotes não está mais na DISPO. Nada foi enviado; tire o lote ou cancele.'); }
+  // 2) o mesmo produto para o mesmo cliente em outro pedido de repasse/GTM
+  const itensConf = linhas.map(l => { const [cod] = G.desinv(l.row); return { codigo: cod, cor: l.row.cor, data: l.row.dataEntrega }; });
+  if (!P.ok.dup) {
+    const d = G.duplicatas(pedidos, P.cli.cod, itensConf);
+    if (d.iguais.length || d.outros.length) {
+      const dup = d.iguais.length > 0, l = (dup ? d.iguais : d.outros);
+      P.dupNoMes = dup;
+      const lista = [...new Set(l.map(x => `${x.produto} ${x.cor} (${x.mes ? x.mes.split('-').reverse().join('/') : 'sem data'}, pedido ${x.pedido}, ${x.status})`))].slice(0, 5).join('; ');
+      return gtmPergunta('dup', dup ? `Produto duplicado no mesmo mês: o cliente já tem ${lista}. Envio mesmo assim?` : `Esse cliente já tem este produto em outro mês: ${lista}. Não é duplicidade. Peço também?`,
+        dup ? [{ rotulo: 'Voltar (Recomendada)', valor: 'voltar' }, { rotulo: 'Enviar mesmo assim', valor: 'enviar mesmo assim' }]
+            : [{ rotulo: 'Pedir também (Recomendada)', valor: 'pedir também' }, { rotulo: 'Voltar', valor: 'voltar' }]);
+    }
+    P.ok.dup = true;
+  }
+  // 2b) o cliente já tem esses pares chegando pela carteira (a Detalhada)?
+  if (!P.ok.cart && window.CarteiraAviso) {
+    P.avisoCart = null;
+    try {
+      if (await CarteiraAviso.carregar()) {
+        const res = CarteiraAviso.analisar(P.cli.cod, linhas.map((l, k) => ({ codigo: itensConf[k].codigo, cor: l.row.cor, data: l.row.dataEntrega, produto: l.row.produto, pares: l.caixas * l.pack })));
+        if (res.alertas.length) {
+          P.avisoCart = { info: CarteiraAviso.resumir(res), dup: res.alertas.some(a => a.duplicado) };
+          const lista = res.alertas.slice(0, 4).map(a => `${a.produto} ${a.cor}: ${a.cart.length ? `${a.cart.reduce((s, x) => s + (x.pares || 0), 0) || ''} em carteira`.trim() : ''}${a.cart.length && a.fat.length ? ' e ' : ''}${a.fat.length ? 'faturado nos últimos 90 dias' : ''}${a.duplicado ? ' (mesmo mês)' : ''}`).join('; ');
+          return gtmPergunta('cart', `Esse cliente já tem esse par pela carteira: ${lista}. Envio mesmo assim?`,
+            P.avisoCart.dup ? [{ rotulo: 'Voltar (Recomendada)', valor: 'voltar' }, { rotulo: 'Enviar mesmo assim', valor: 'enviar mesmo assim' }]
+                            : [{ rotulo: 'Enviar mesmo assim (Recomendada)', valor: 'enviar mesmo assim' }, { rotulo: 'Voltar', valor: 'voltar' }]);
+        }
+      }
+    } catch (e) { /* sem a base da carteira: segue, como o Showroom com a base fora */ }
+    P.ok.cart = true;
+  }
+  // 3) o pedido, no formato do Repasses
+  const pedido = G.montarPedido({ linhas, cliente: P.cli.cod, clienteNome: P.cli.nome, preposto: P.vend.codigo, prepostoNome: P.vend.nome,
+    prazo: P.prazo, campanha: P.campanha, observacoes: GTM_OBS, isDuplicate: !!(P.ok.dup && P.dupNoMes) || !!(P.avisoCart && P.avisoCart.dup),
+    avisoCarteira: !!P.avisoCart, avisoCarteiraInfo: P.avisoCart && P.avisoCart.info });
+  let foi = false, erro = '', barrado = null;
+  try {
+    const r = await fetch(WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido) });
+    const j = await r.json().catch(() => null);
+    foi = r.ok && !!(j && j.success);
+    if (!foi && j && j.clienteInativo) barrado = j;
+    if (!foi) erro = (j && j.error) || ('HTTP ' + r.status);
+  } catch (e) { erro = e.message || String(e); }
+  if (barrado) { AG.gtm = null; return gtmResp(`O pedido não foi gravado: ${barrado.error || 'o cliente está inativo'}. Fale com o escritório.`); }
+  // A resposta pode se perder depois de gravado: confere antes de dizer que falhou (reenviar duplicaria).
+  if (!foi) { try { const l = await fetch(WORKER_URL, { cache: 'no-store' }).then(r => r.json()); foi = Array.isArray(l) && l.some(p => p && p.id === pedido.id); } catch (_) {} }
+  if (!foi) { P.espera = 'confirma'; P.ok = {}; return gtmResp(`O servidor não confirmou o pedido (${erro}). Nada foi gravado; diga "gerar" para tentar de novo.`); }
+  AG.gtm = null;
+  const fam = pedido.items.every(i => i.colecao) ? 'GTM - 1S27' : 'Repasses';
+  const txt = `Pronto, pedido ${pedido.id} enviado: ${pedido.totals.packs} caixa${pedido.totals.packs > 1 ? 's' : ''}, ${gtmPar(pedido.totals.units)}, para ${P.cli.fala}. Está no Repasses, aba ${fam}, como Pendente.`;
+  AG.gtmFeito = { id: pedido.id, txt, em: Date.now() };
+  // A IA não viu o envio (foi o Nexo, sem ela): o registro diz que é verdade, para ela nunca desmentir depois.
+  return gtmResp(txt, { registro: `[resultado de pedido_gtm] O pedido ${pedido.id} FOI GRAVADO de verdade no Repasses (aba ${fam}, Pendente): cliente ${P.cli.cod} ${P.cli.fala}, vendedor ${P.vend.nome}, prazo ${pedido.prazo}, campanha ${pedido.campanha || 'nenhuma'}, lotes ${pedido.items.map(i => `${i.num} (${i.amount} cx)`).join(', ')}, ${pedido.totals.units} pares. Ele já foi avisado.` });
 }
 
 /* ── Rankings do Showroom (16/12/2026) ────────────────────────────────────────────────────
@@ -6779,6 +7225,27 @@ function corrigeFerramenta(texto, r, passo) {
     } }
   // "Quanto o Jorge pediu de GTM / do bolsão": são os PEDIDOS do Showroom sobre o bolsão GTM - 1S27 (resumo_repasses
   // com familia gtm), não a carteira da Detalhada nem uma cliente chamada "Bols…". Desmembramento tem a própria ferramenta.
+  /* "Tem Elevado no GTM?" (16/12/2026): saldo do GTM é a lista de lotes para pedir (disponivel, origem gtm),
+     não o resumo do que foi repassado. Pergunta de ranking, total, quem, pedido ou PDF continua no resumo. */
+  if (passo === 1 && /\bgtm\b|\bbols[aã]o\b/i.test(texto) && /\btem\b|\btemos\b|\bdispo\w*|\blotes?\b|\bmostra|\bquais\b|\bsaldo\b/i.test(texto)
+      && !/repassad|ranking|\bquem\b|\btotal\b|cancel|\bvend[ei]\w*|\bpedid\w*|desmembr|\bpdf\b|\bresum\w*/i.test(texto)) {
+    const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
+    const produto = a.produto || um(f.produto) || produtoDaFraseGtm(texto);
+    if (produto) return { ok: true, acao: 'ferramenta', nome: 'disponivel', args: { produto, cor: a.cor || um(f.cor) || undefined, origem: 'gtm' } };
+  }
+  /* "O que tem de repasse pra janeiro" (16/12/2026): todos os lotes com entrega no mês, de qualquer produto.
+     Ranking, total, quem, pedido e PDF seguem nas ferramentas deles. */
+  if (passo === 1 && /\brepasses?\b|\bgtm\b|\bbols[aã]o\b/i.test(texto) && !/repassad|ranking|\bquem\b|\btotal\b|cancel|\bvend[ei]\w*|\bpedid\w*|desmembr|\bpdf\b|\bresum\w*|\bcliente/i.test(texto)) {
+    const mm = norm(texto).toLowerCase().match(new RegExp('\\b(' + MESES_POR_EXTENSO.join('|') + ')\\b'));
+    if (mm) {
+      const a = r.args || {}, prodIA = r.nome === 'disponivel' && a.produto && !mesDoNome(a.produto) ? a.produto : '';
+      return { ok: true, acao: 'ferramenta', nome: 'disponivel', args: { produto: prodIA || undefined, cor: r.nome === 'disponivel' ? a.cor : undefined,
+        origem: /\bgtm\b|\bbols[aã]o\b/i.test(texto) ? 'gtm' : 'repasse', mes: MESES_POR_EXTENSO.indexOf(mm[1]) + 1 } };
+    }
+  }
+  // "Tem Marte no repasse?": a disponibilidade só dos lotes, com o Pedir na linha (16/12/2026). Só quando a IA já foi para o
+  // disponivel: "repasses da Talentus", "total repassado" e o PDF seguem nas ferramentas deles.
+  if (passo === 1 && r.nome === 'disponivel' && r.args && !r.args.origem && !r.args.tabela && /\brepasses?\b/i.test(texto) && !/\bgtm\b|\bbols[aã]o\b/i.test(texto)) r.args.origem = 'repasse';
   /* "1S27" sozinho, sem a palavra GTM, nao acionava a trava: a IA escolhia sozinha
      e caia em "ambos", e o ranking saia somando as duas abas debaixo do titulo do
      GTM (16/12/2026). So vale quando a ferramenta JA e o resumo de repasses: uma
@@ -7587,6 +8054,27 @@ async function agRodar(texto, aoPasso) {
     }
     AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: resp }) });
     return { texto: resp, tabelas: [], extras, usadas: [{ nome: 'pdf_pedido', args: {} }] };
+  }
+  // Pedido do GTM pelo Nexo (16/12/2026): "gera um pedido do lote 494" abre; com ele aberto, as respostas
+  // curtas (caixas, cliente, prazo, campanha, os botões) são lidas aqui, sem IA. O que não é sobre o pedido segue normal.
+  {
+    const lotes = PEDIDO_GTM.lotesDoTexto(texto);
+    const abrir = lotes.length && /\b(ger[ae]\w*|faz\w*|fa[cç]a|mont\w*|quero|ped[ei]\w*|manda|reserv\w*|separ\w*|lan[cç]\w*)\b/i.test(texto)
+      && !/\b(quem|quando|pdf|desmembr\w*|status|cancelad\w*|saldo)\b/i.test(texto)
+      && !(AG.gtm && /\b(adiciona|acrescenta|inclui|coloca|bota|tira|remove|exclui)\w*\b/i.test(texto));
+    let out = null;
+    // "Gerar" de novo logo depois do envio: o pedido já foi; não manda outro nem deixa a IA duvidar.
+    if (!AG.gtm && AG.gtmFeito && Date.now() - AG.gtmFeito.em < 30 * 60000 && /^\s*(pode\s+)?(gera|gerar|envia|enviar|confirma|confirmar)(\s+o)?(\s+pedido)?\s*[.!]?\s*$/i.test(texto))
+      out = { respostaPronta: `Esse pedido já foi enviado: ${AG.gtmFeito.id}. Para outro, peça o lote de novo.` };
+    else if (abrir) { aoPasso && aoPasso('pedido_gtm', 1); out = await gtmAbrir(texto, lotes); }
+    else if (AG.gtm) { out = await gtmResposta(texto); if (out) aoPasso && aoPasso('pedido_gtm', 1); }
+    if (out) {
+      AG.msgs.push({ role: 'user', content: texto }, ...(out.registro ? [{ role: 'user', content: out.registro }] : []), { role: 'assistant', content: JSON.stringify({ resposta: out.respostaPronta }) });
+      const extras = [];
+      if (out.cartao) extras.push(out.cartao);
+      if (out.opcoes && out.opcoes.length) extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);
+      return { texto: out.respostaPronta, tabelas: [], extras, usadas: [{ nome: 'pedido_gtm', args: {} }] };
+    }
   }
   // Pedido aberto esperando uma resposta ("2cx", "37-42 123321", "imediato", o botão da cor...): lida aqui, sem IA.
   if (AG.pedidoAberto && AG.pedidoAberto.espera) {
