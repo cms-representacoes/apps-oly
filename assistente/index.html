@@ -2984,7 +2984,13 @@ async function agResumoRepasses(a) {
   const vend = new Map(), prods = new Map(), clis = new Map();
   for (const o of vivos) {
     const n = (o.preposto && (o.preposto.nome || o.preposto.codigo)) || '—';
-    const e = vend.get(n) || { pares: 0, pedidos: 0 }; e.pares += paresDe(o); e.pedidos++; vend.set(n, e);
+    /* Guarda os pares de cada aba separados, nao so o total. Com as duas abas
+       juntas saia UM numero por vendedor, e a IA colava essa soma debaixo do
+       titulo do GTM: em 16/12/2026 o Leandro aparecia no "ranking do GTM" com
+       2.424 pares, sendo que todos eram de Repasse comum e no GTM ele tem zero. */
+    const e = vend.get(n) || { pares: 0, pedidos: 0, gtm: 0, rep: 0 }; e.pares += paresDe(o); e.pedidos++;
+    for (const i of itensDe(o)) e[ehGtm(i) ? 'gtm' : 'rep'] += paresItem(i);
+    vend.set(n, e);
     const c = nomeCli(o), ec = clis.get(c) || { pares: 0, pedidos: 0 }; ec.pares += paresDe(o); ec.pedidos++; clis.set(c, ec);
   }
   // Produtos só contam pedido aprovado, como no painel.
@@ -3009,7 +3015,10 @@ async function agResumoRepasses(a) {
   const camp = typeof INCENTIVO === 'undefined' ? [] : camps.filter(c => INCENTIVO.statusCampanha(c) === 'ativa').map(c => { const ap = INCENTIVO.apurarCampanha(c, pedidos);
     return { c, ap, vendedores: ap.vendedores.filter(v => !APP.veTudo ? String(v.codigo || v.nome) === String(APP.sessao.codigo) || primeira(v.nome) === primeira(APP.sessao.nome) : (!soUm || primeira(v.nome) === primeira(a.vendedor || (p >= 0 ? D.prep[p] : '')))) }; });
   const tabelas = {
-    vendedores: { titulo: 'Vendedores', cols: ['Vendedor', 'Pedidos', 'Pares'], num: [1, 2], rows: ranking(vend).map(([n, e]) => [n, e.pedidos, e.pares]) },
+    vendedores: fam === 'ambos'
+      ? { titulo: 'Vendedores (cada aba na sua coluna)', cols: ['Vendedor', 'Pedidos', 'GTM - 1S27', 'Repasses', 'Total'], num: [1, 2, 3, 4],
+          rows: ranking(vend).map(([n, e]) => [n, e.pedidos, e.gtm, e.rep, e.pares]) }
+      : { titulo: 'Vendedores', cols: ['Vendedor', 'Pedidos', 'Pares'], num: [1, 2], rows: ranking(vend).map(([n, e]) => [n, e.pedidos, e.pares]) },
     produtos: { titulo: 'Produtos mais repassados (aprovados)', cols: ['Produto', 'Cor', 'Pares'], num: [2], rows: ranking(prods).map(([k, v]) => [...k.split('|'), v]) },
     clientes: { titulo: 'Clientes atendidos', cols: ['Cliente', 'Pedidos', 'Pares'], num: [1, 2], rows: ranking(clis).map(([n, e]) => [n, e.pedidos, e.pares]) },
     saldo: { titulo: 'Saldo atual em repasse', cols: ['Produto', 'Cor', 'Lote', 'Prev. fat.', 'Pares'], num: [4], rows: lotes.slice().sort((x, y) => y.l.saldo - x.l.saldo).map(x => [x.o.nome, x.o.cor, x.l.num, x.l.data, x.l.saldo]) },
@@ -3031,7 +3040,9 @@ async function agResumoRepasses(a) {
     `Resumo de repasses (${filtros.join('; ')}).`,
     `Pares ${fam === 'gtm' ? 'pedidos do GTM - 1S27' : 'repassados'}: ${fmt(total)} em ${fmt(vivos.length)} pedido(s) (${fmt(aprov.length)} aprovados, ${fmt(pend)} pendentes). Cancelados, fora da conta: ${fmt(cancelados)} pedido(s).`,
     linhaFam,
-    soUm ? '' : `Vendedores: ${topo(ranking(vend), ([n, e]) => `${n} ${fmt(e.pares)}`, 20)}.`,
+    soUm ? '' : fam === 'ambos'
+      ? `Vendedores, SEMPRE com as duas abas separadas (este ranking NÃO é do GTM nem dos Repasses: é a soma dos dois, e nunca pode ser apresentado como de uma aba só; se ele perguntou por uma aba, chame de novo com "familia" e refaça o ranking): ${topo(ranking(vend), ([n, e]) => `${n} GTM - 1S27 ${fmt(e.gtm)} + Repasses ${fmt(e.rep)} = ${fmt(e.pares)} no total`, 20)}.`
+      : `Vendedores (${fam === 'gtm' ? 'só o GTM - 1S27' : 'só os Repasses'}): ${topo(ranking(vend), ([n, e]) => `${n} ${fmt(e.pares)}`, 20)}.`,
     `Produtos mais repassados (só aprovados): ${topo(ranking(prods), ([k, v]) => `${k.replace('|', ' ')} ${fmt(v)}`)}.`,
     `Clientes: ${topo(ranking(clis), ([n, e]) => `${n} ${fmt(e.pares)}`)}.`,
     baseOk ? `Saldo atual em repasse (foto de agora, não depende do período${APP.veTudo ? '' : ', já com a cota dele'}): ${fmt(saldo)} pares em ${fmt(lotes.length)} lote(s).` : '',
@@ -6339,7 +6350,11 @@ function corrigeFerramenta(texto, r, passo) {
     } }
   // "Quanto o Jorge pediu de GTM / do bolsão": são os PEDIDOS do Showroom sobre o bolsão GTM - 1S27 (resumo_repasses
   // com familia gtm), não a carteira da Detalhada nem uma cliente chamada "Bols…". Desmembramento tem a própria ferramenta.
-  if (passo === 1 && /\bgtm\b|\bbols[aã]o\b/i.test(texto) && !/desmembr/i.test(texto) && ['consultar', 'pedido', 'clientes_sem_pedido', 'resumo_repasses'].includes(r.nome)) {
+  /* "1S27" sozinho, sem a palavra GTM, nao acionava a trava: a IA escolhia sozinha
+     e caia em "ambos", e o ranking saia somando as duas abas debaixo do titulo do
+     GTM (16/12/2026). So vale quando a ferramenta JA e o resumo de repasses: uma
+     pergunta sobre a "colecao 1S27" noutro lugar nao e o bolsao. */
+  if (passo === 1 && (/\bgtm\b|\bbols[aã]o\b/i.test(texto) || (r.nome === 'resumo_repasses' && /\b1s27\b/i.test(texto))) && !/desmembr/i.test(texto) && ['consultar', 'pedido', 'clientes_sem_pedido', 'resumo_repasses'].includes(r.nome)) {
     const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
     const vend = um(a.vendedor) || um(f.vendedor), cli = um(a.cliente) || um(f.cliente), prod = um(a.produto) || um(f.produto);
     const limpo = v => v && !/bols|gtm|1s27/i.test(String(v)) ? v : undefined;
