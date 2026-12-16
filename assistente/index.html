@@ -1593,6 +1593,8 @@ function tabelaHtml(res, limite) {
   const cel = (v, j) => {
     if (res.data.includes(j)) return `<td>${v != null && v >= 0 ? dataDe(v) : ''}</td>`;
     if (res.num.includes(j)) return `<td class="n">${fmt(v)}</td>`;
+    // res.direita: coluna de texto alinhada como número (o "R$" já formatado da tabela de rede, 16/12/2026).
+    if ((res.direita || []).includes(j)) return `<td class="n">${esc(v == null ? '' : v)}</td>`;
     // Tabela compacta: ano curto na tela; o Excel e o PDF continuam com a data inteira.
     const ano = String(new Date().getFullYear());
     const txt = res.detalhe ? String(v == null ? '' : v).replace(/^(\d{2}\/\d{2})\/(\d{2})(\d{2})$/, (m, dm, a1, a2) => a1 + a2 === ano ? dm : `${dm}/${a2}`) : v;
@@ -1615,8 +1617,8 @@ function tabelaHtml(res, limite) {
     return res.detalhe ? `<tr class="tem-det ${cls}" onclick="if (!event.target.closest('button')) { const d = this.nextElementSibling; d.hidden = !d.hidden; this.classList.toggle('aberto', !d.hidden); if (!d.hidden) fotosDoDetalhe(d); }">${tds}</tr><tr class="det" hidden><td colspan="${mostra.length + 1 + (res.pdfLinha ? 1 : 0)}">${txt ? esc(txt) : ''}${res.detalheHtml ? res.detalheHtml(r) : ''}</td></tr>` : `<tr>${tds}</tr>`;
   };
   const corpo = res.rows.slice(0, limite).map(linha).join('');
-  const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${fmt(v)}</td>`; }).join('')}${res.detalhe ? '<td></td>' : ''}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
-  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.detalhe ? '<th class="vd"></th>' : ''}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table></div>`;
+  const tot = res.totais ? `<tr class="total">${mostra.map((j, i) => { const v = res.totais[j]; return i === 0 ? '<td>Total</td>' : v === '' || v == null ? '<td></td>' : `<td class="n">${typeof v === 'string' ? esc(v) : fmt(v)}</td>`; }).join('')}${res.detalhe ? '<td></td>' : ''}${res.pdfLinha ? '<td></td>' : ''}</tr>` : '';
+  return `<div class="tabela-wrap${res.detalhe ? ' compacta' : ''}"><table><thead><tr>${mostra.map(j => `<th class="${res.num.includes(j) || (res.direita || []).includes(j) ? 'n' : ''}">${esc((res.curtos && res.curtos[res.cols[j]]) || res.cols[j])}</th>`).join('')}${res.detalhe ? '<th class="vd"></th>' : ''}${res.pdfLinha ? '<th></th>' : ''}</tr></thead><tbody>${corpo}${limite >= res.rows.length ? tot : ''}</tbody></table></div>`;
 }
 
 /* ── planilha e PDF ────────────────────────────────────
@@ -2024,6 +2026,7 @@ function agSistema(ctx) {
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
+    '- rede_lojas: TABELA DE REDE, uma linha por LOJA (código e cidade), uma coluna por MÊS, total de pares e VALOR em R$, para cliente com várias lojas (Ideal Magazine, Degraus…). Use para "tabela com loja, cidade, meses e total", "carteira da Ideal por loja e mês", "faturado de cada loja da Degraus por mês", "resume por loja e cidade". args: {"cliente","situacao":"carteira|faturado","de","ate":"AAAA-MM-DD","marca"}. Sem a situação clara, deixe de fora: a ferramenta pergunta. Se o cliente veio da conversa (ele disse "resume em uma tabela…" logo depois de falar da Ideal), passe esse cliente e o período que já estava valendo.',
     '- meta_produtiva: RANKING do que a fábrica ainda vai PRODUZIR (o filtro "Meta produtiva" do Showroom), do maior para o menor, em pares que montam grade de 12 (nunca número quebrado). Use para "quais produtos têm meta produtiva", "o que tem mais meta produtiva", "ranking da produção prevista", "meta produtiva de corrida da UA". Traz a meta da cor e a do artigo inteiro (essa vale para qualquer cor e NUNCA se soma). A lista abre na aba TÊNIS (o que o vendedor quase sempre quer) e traz abas de Chinelos, Meias, Acessórios e Vestuário; se ele citar o tipo, ponha a palavra em busca ("ranking de meias" → busca: "meias"). NÃO é a meta de vendas do vendedor (essa é metas) nem a produção de um produto só (essa é disponivel). args: {"busca": as palavras do tipo (corrida, feminino, chinelo…), "produto", "marca":"OLY|UA"}.',
     '- mais_estoque: RANKING do ESTOQUE (pronta entrega) do Showroom, do maior para o menor, com a grade de cada produto, em abas: abre em TÊNIS, com Chinelos, Meias, Acessórios e Vestuário ao lado (o tipo citado vai em busca e abre na aba dele). Use para "o que tem mais estoque na casa", "maiores estoques", "ranking do estoque", "o que tem mais pronta entrega de corrida". Para UM produto específico ("tem estoque do Bruma?") use disponivel. args: {"busca","produto","marca":"OLY|UA"}.',
     '- campanhas_ativas: as CAMPANHAS DE INCENTIVO que valem hoje (prêmio por par ou caixa repassado), como a seta de campanhas do Showroom: quanto paga, quanto ele já fez e ganhou, o que espera aprovação, quantos dias faltam e quais produtos dela têm repasse no Showroom. Use para "quais campanhas estão ativas", "tem campanha valendo", "quanto eu já ganhei na campanha". O ranking de vendedores da campanha continua em resumo_repasses (ver: campanha). "Carta campanha" NÃO é daqui: é metas/carta. args: {}.',
@@ -2459,6 +2462,7 @@ const FERRAMENTAS = {
   metas: a => agMetas(a),
   meta_showroom: a => agMetaShowroom(a),
   meta_produtiva: a => agMetaProdutiva(a),
+  rede_lojas: a => agRedeLojas(a),
   mais_estoque: a => agMaisEstoque(a),
   campanhas_ativas: () => agCampanhasAtivas(),
   carta: a => agCarta(a),
@@ -2487,7 +2491,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { fazer_pedido: 'Montando o pedido', consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  meta_produtiva: 'Olhando a meta produtiva', mais_estoque: 'Somando o estoque do Showroom', campanhas_ativas: 'Olhando as campanhas', ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', pdf_pedido: 'Procurando os pedidos do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  meta_produtiva: 'Olhando a meta produtiva', rede_lojas: 'Montando a tabela por loja', mais_estoque: 'Somando o estoque do Showroom', campanhas_ativas: 'Olhando as campanhas', ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', pdf_pedido: 'Procurando os pedidos do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -4710,6 +4714,57 @@ const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 's
 const mesDoDia = dia => { const d = new Date(dia * 86400000); return { k: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, rot: `${MESES_CURTOS[d.getUTCMonth()]}/${String(d.getUTCFullYear()).slice(2)}` }; };
 
 // 1. Carteira em R$: o saldo em pares de cada linha × o preço do par do pedido.
+/* rede_lojas (16/12/2026): a tabela de REDE que ele montou à mão para a Ideal Magazine — uma linha por loja
+   (código e cidade), uma coluna por mês, os pares e o valor em R$, da maior loja para a menor. Carteira
+   pelo mês da previsão, faturado pelo mês da nota. Sem cliente, ou sem saber se é carteira ou faturado,
+   pergunta com botões em vez de adivinhar. O R$ só existe nos pedidos com detalhe (os antigos ficam fora,
+   e a ferramenta diz quantos pares). */
+const tituloCidade = s => String(s || '').toLowerCase().replace(/(^|\s|-)(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
+async function agRedeLojas(a) {
+  a = separaMarca(a || {});
+  if (!a.cliente) return { respostaPronta: 'De qual cliente (rede)? Pode ser o nome ou o código de uma das lojas.' };
+  const sit = /fatur/i.test(a.situacao || '') ? 'faturado' : /cart|a faturar/i.test(a.situacao || '') ? 'carteira' : '';
+  if (!sit) {
+    const c = String(a.cliente).trim();
+    return { respostaPronta: `Quer a tabela por loja e mês de ${c} com a carteira (o que vai faturar) ou com o faturado?`,
+      opcoes: [{ rotulo: 'Carteira por loja e mês (Recomendada)', valor: `tabela da carteira de ${c} por loja, cidade e mês` },
+               { rotulo: 'Faturado por loja e mês', valor: `tabela do faturado de ${c} por loja, cidade e mês` }] };
+  }
+  try { await detalhesBase(); } catch (e) {}
+  const E = detEscopo(a); if (E.erro) return { erro: E.erro };
+  const D = APP.dic, cart = sit === 'carteira', hoje = diaDe(hojeIso());
+  // Período: o que ele disse; sem isso, a carteira inteira ou o faturado dos últimos 6 meses.
+  const dH = new Date(hoje * 86400000);
+  const de = a.de ? diaDe(a.de) : cart ? -Infinity : Date.UTC(dH.getUTCFullYear(), dH.getUTCMonth() - 5, 1) / 86400000;
+  const ate = a.ate ? diaDe(a.ate) : cart ? Infinity : hoje;
+  const lojas = new Map(), meses = new Map(); let semR = 0;
+  for (const r of APP.L) {
+    if (!E.ok(r)) continue;
+    const q = cart ? r[C.CART] : r[C.FAT], dia = cart ? r[C.PREV] : r[C.DFAT];
+    if (!(q > 0) || dia < de || dia > ate) continue;
+    const m = mesDoDia(dia); meses.set(m.k, m.rot);
+    const l = lojas.get(r[C.CLI]) || { i: r[C.CLI], m: new Map(), pares: 0, valor: 0 };
+    l.m.set(m.k, (l.m.get(m.k) || 0) + q); l.pares += q;
+    const its = detItensDaLinha(r);
+    if (its) { const pp = its.reduce((n, it) => n + it.pares, 0), tt = its.reduce((n, it) => n + it.total, 0); if (pp) l.valor += q * tt / pp; } else semR += q;
+    lojas.set(r[C.CLI], l);
+  }
+  if (!lojas.size) return { texto: `Nada ${cart ? 'em carteira' : 'faturado'} para ${E.quem}${a.de || a.ate ? ' nesse período' : ''}. Diga isso.` };
+  const cols = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0]));
+  const lista = [...lojas.values()].sort((x, y) => y.pares - x.pares || y.valor - x.valor);
+  const cid = i => { const c = APP.cad?.get(String(D.cli[i][0])) || {}; return tituloCidade(c.cidade || ''); };
+  const din = v => v ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  const rows = lista.map(l => [String(D.cli[l.i][0]), cid(l.i), ...cols.map(([k]) => l.m.get(k) || 0), l.pares, din(l.valor), D.cli[l.i][1]]);
+  const nM = cols.length, totV = lista.reduce((s, l) => s + l.valor, 0), totP = lista.reduce((s, l) => s + l.pares, 0);
+  const res = { entendi: [`<b>${cart ? 'Carteira' : 'Faturado'} por loja e mês</b>`, esc(E.quem), esc(`${fmt(lista.length)} loja${lista.length > 1 ? 's' : ''}`),
+      ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : [])],
+    cols: ['Loja', 'Cidade', ...cols.map(([, rot]) => rot), 'Pares', 'Valor (R$)', 'Razão social'], num: [...cols.map((_, k) => 2 + k), 2 + nM], data: [], resumo: '', rows,
+    totais: ['Total', '', ...cols.map(([k]) => lista.reduce((s, l) => s + (l.m.get(k) || 0), 0)), totP, din(totV), ''], oculta: [3 + nM + 1], direita: [3 + nM] };
+  const sem = semR ? ` ${fmt(semR)} pares são de pedidos antigos, sem detalhe: entram nos pares, mas não no R$ (diga isso).` : '';
+  return { res, texto: `${cart ? 'Carteira' : 'Faturado'} de ${E.quem} por loja e mês: ${lista.length} loja(s), ${fmt(totP)} pares, R$ ${din(totV)}.${sem} Meses: ${cols.map(([, r]) => r).join(', ')}.\n` +
+    rows.slice(0, 12).map(r => `${r[0]} ${r[1]}: ${fmt(r[2 + nM])} pares, R$ ${r[3 + nM] || '—'}`).join('\n') +
+    '\nA tabela (loja, cidade, um mês por coluna, pares e valor, com o total embaixo) já apareceu, com Excel e PDF. Diga o total e as maiores lojas em uma ou duas frases; não copie a tabela.' };
+}
 async function agCarteiraValor(a) {
   a = separaMarca(a);
   try { await detalhesBase(); } catch (e) { return { erro: 'Não consegui ler os detalhes dos pedidos agora: ' + (e.message || e) }; }
@@ -6670,6 +6725,17 @@ function corrigeFerramenta(texto, r, passo) {
     const vend = um(a.vendedor) || um(f.vendedor), cli = um(a.cliente) || um(f.cliente), prod = um(a.produto) || um(f.produto);
     const limpo = v => v && !/bols|gtm|1s27/i.test(String(v)) ? v : undefined;
     return { ...r, nome: 'resumo_repasses', args: { ...(r.nome === 'resumo_repasses' ? a : {}), vendedor: limpo(vend), cliente: limpo(cli), produto: limpo(prod), familia: 'gtm', periodo: a.periodo || 'tudo' } };
+  }
+  /* Tabela de rede (16/12/2026): "loja" junto com "cidade" ou "mês" e um "tabela/resumo/por loja" é a tabela
+     loja × mês, qualquer que seja a escolha da IA entre as de carteira e faturado. Cliente e período vêm do que
+     a IA mandou (ela traz da conversa); a situação, da frase ou do que a IA mandou. */
+  if (passo === 1 && /\blojas?\b|\bfiliais\b|\bfilial\b/i.test(texto) && /\bcidades?\b|\bm[eê]s(es)?\b|\bmensal\b/i.test(texto) && /\btabela|\bresum|\bpor\s+loja|\bcolunas?\b|\bplanilha/i.test(texto)
+      && ['consultar', 'carteira_valor', 'pedido', 'resumo_cliente', 'detalhe_pedido', 'rede_lojas', 'clientes', 'ficha'].includes(r.nome)) {
+    const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
+    const cliente = a.cliente || um(f.cliente) || undefined;
+    const sit = /fatur/i.test(texto) ? 'faturado' : /\bcarteira\b|a faturar/i.test(texto) ? 'carteira'
+      : r.nome === 'carteira_valor' ? 'carteira' : (a.situacao && a.situacao !== 'tudo' ? a.situacao : (r.nome === 'rede_lojas' ? a.situacao : undefined));
+    return { ...r, nome: 'rede_lojas', args: { cliente, situacao: sit, de: a.de, ate: a.ate, marca: a.marca || um(f.marca) || undefined } };
   }
   /* Mais jeitos de pedir o resumo da visita (16/12/2026, pedido dele, "sem atrapalhar outro pedido"):
      "histórico da X", "o que a X comprou e o que tem pra chegar", "raio-x do cliente X" e só o nome (ou o
