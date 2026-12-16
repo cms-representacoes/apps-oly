@@ -381,6 +381,7 @@ header .buscar-conversa:not([hidden]){ order:2; margin-left:auto; }
 .nx-caixa p{ margin:0 0 14px; font-size:14px; color:var(--tinta-2); line-height:1.45; }
 .nx-bts{ display:flex; gap:8px; justify-content:flex-end; }
 .nx-voz-ops{ display:flex; flex-direction:column; gap:8px; margin:0 0 14px; }
+.nx-caixa p.nx-voz-em{ font-size:11.5px; color:var(--tinta-3); margin:-6px 0 12px; }
 .nx-voz-op{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; border:1.5px solid var(--linha); background:#fff; border-radius:12px; padding:11px 12px; font:inherit; color:var(--tinta); cursor:pointer; min-height:48px; }
 .nx-voz-op b{ display:block; font-size:15px; }
 .nx-voz-op small{ display:block; font-size:12px; color:var(--tinta-3); margin-top:2px; }
@@ -8380,7 +8381,11 @@ function vozTrocar() {
   d.className = 'nx-modal';
   d.innerHTML = `<div class="nx-caixa" role="dialog" aria-modal="true"><h3>Voz das respostas</h3><p>Quando você pergunta falando, o Nexo responde com esta voz. Toque para ouvir.</p>
     <div class="nx-voz-ops">${op('antonio', 'Antônio <span class="pad">padrão</span>', so('antonio'))}${op('thalita', 'Thalita', so('thalita'))}${op('nao', 'Desligada', 'Responde só escrito.')}</div>
+    <p class="nx-voz-em" data-voz-em></p>
     <div class="nx-bts"><button type="button" class="btn-sec" data-fechar>Fechar</button></div></div>`;
+  // Qual voz o aparelho está entregando de fato (para conferir quando a voz sair diferente da escolhida).
+  const pintaEm = () => { const el = d.querySelector('[data-voz-em]'); if (!el) return; const v = vozPt(); const pt = (FALA ? FALA.getVoices() : []).filter(x => /^pt/i.test(x.lang)).length;
+    el.textContent = `Voz em uso neste aparelho: ${v ? v.name.replace(/^Microsoft /, '') : 'a padrão do aparelho'} · ${pt} voz(es) em português`; };
   const fim = () => { d.remove(); falaParar(); };
   d.addEventListener('click', ev => {
     const b = ev.target.closest('[data-voz]');
@@ -8388,14 +8393,15 @@ function vozTrocar() {
       const v = b.dataset.voz;
       try { localStorage.setItem('nexo_voz_fala', v === 'nao' ? 'nao' : 'sim'); if (v !== 'nao') localStorage.setItem('nexo_voz_nome', v); } catch (e) {}
       d.querySelectorAll('[data-voz]').forEach(x => x.classList.toggle('on', x === b));
-      vozPintar();
+      vozPintar(); pintaEm();
       if (v === 'nao') falaParar(); else falar(v === 'thalita' ? 'Oi, eu sou a Thalita. Vou ler as respostas do Nexo.' : 'Oi, eu sou o Nexo. Vou ler as respostas para você.');
       return;
     }
     if (ev.target.closest('[data-fechar]') || ev.target === d) fim();
   });
   document.addEventListener('keydown', function esc1(ev) { if (ev.key === 'Escape') { document.removeEventListener('keydown', esc1); if (d.isConnected) fim(); } });
-  document.body.appendChild(d);
+  document.body.appendChild(d); pintaEm();
+  if (FALA) FALA.addEventListener('voiceschanged', pintaEm);
   d.querySelector('.nx-voz-op.on')?.focus();
 }
 function falaParar() { try { if (FALA) FALA.cancel(); } catch (e) {} }
