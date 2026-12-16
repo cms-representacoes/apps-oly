@@ -975,6 +975,29 @@ function trocarTermo(texto, termo, nome) {
   return texto.slice(0, ws[em].index) + nome + texto.slice(ult.index + ult[0].length);
 }
 
+/* Família Corre (16/12/2026, pedido dele): a CMS administra a Corre à parte. "Corre", "família Corre", "linha Corre"
+   ou "tênis Corre" é SÓ o tênis da linha CORRE da base (Corre 4, 5, Max, Turbo, Trilha, Vento, Start, Supra…).
+   Fica de fora o que só tem "Corre" no nome: meias, Pós Corre (chinelo), roupas (linha VESTUARIO CORRE) e bonés.
+   Um modelo ("Corre 5", "Corre Max 2") continua sendo o modelo. */
+const CORRE_FAMILIA_RX = /^(?:(?:TENIS|FAMILIA|LINHA|DA|DO|DE|DOS|DAS|OS|AS)\s+)*CORRE$/;
+const ehFamiliaCorre = v => !!v && CORRE_FAMILIA_RX.test(norm(String(v)).replace(/\s+/g, ' '));
+const CORRE_DA_FRASE_RX = /\bfam[ií]lia\s+(d[aoe]\s+)?corre\b|\blinha\s+(d[aoe]\s+)?corre\b(?!\s*(\d|max|turbo|trilha|vento|start|supra))|\bt[eê]nis\s+(d[aoe]\s+)?(fam[ií]lia\s+)?corre\b(?!\s*(\d|max|turbo|trilha|vento|start|supra))/i;
+const ROT_CORRE = 'família Corre (só tênis)';
+// A IA insiste em "corrida" para a família Corre: na resposta de uma busca da família, a palavra vira "família Corre".
+// "Corrida/Treino" e "corrida e treino" (a outra linha) ficam como estão.
+const semCorrida = t => t
+  .replace(/\b(d[ae])\s+corrida\s*\(\s*fam[ií]lia\s+Corre[^)]*\)/gi, 'da família Corre (só tênis)')
+  .replace(/\bcorrida\s*\(\s*fam[ií]lia\s+Corre[^)]*\)/gi, 'família Corre (só tênis)')
+  .replace(/\b(d[ae])\s+corrida\b(?!\s*\/|\s+e\s+treino)/gi, 'da família Corre')
+  .replace(/\bcorrida\b(?!\s*\/|\s+e\s+treino)/gi, 'família Corre');
+// Filtro de produto de uma linha da base: a família Corre pela linha; o resto pelo nome ou código.
+function filtroProduto(prod) {
+  if (!prod) return () => true;
+  const D = APP.dic;
+  if (ehFamiliaCorre(prod)) return r => D.faixa[r[C.FAIXA]] === 'CORRE';
+  const n = norm(prod);
+  return r => norm(D.ref[r[C.REF]][1]).includes(n) || norm(D.ref[r[C.REF]][0]) === n;
+}
 function indices() {
   if (APP.idx) return APP.idx;
   const D = APP.dic;
@@ -2038,7 +2061,7 @@ function agSistema(ctx) {
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
-    '- rede_lojas: TABELA DE REDE, uma linha por LOJA (código e cidade), uma coluna por MÊS, total de pares e VALOR em R$, para cliente com várias lojas (Ideal Magazine, Degraus…). Use para "tabela com loja, cidade, meses e total", "carteira da Ideal por loja e mês", "faturado de cada loja da Degraus por mês", "resume por loja e cidade". args: {"cliente","situacao":"carteira|faturado","de","ate":"AAAA-MM-DD","marca"}. Sem a situação clara, deixe de fora: a ferramenta pergunta. Se o cliente veio da conversa (ele disse "resume em uma tabela…" logo depois de falar da Ideal), passe esse cliente e o período que já estava valendo.',
+    '- rede_lojas: TABELA DE REDE, uma linha por LOJA (código e cidade), uma coluna por MÊS, total de pares e VALOR em R$, para cliente com várias lojas (Ideal Magazine, Degraus…). Use para "resume a carteira de 2027 do grupo Ideal Magazine" (o jeito curto), "tabela com loja, cidade, meses e total", "carteira da Ideal por loja e mês", "faturado de cada loja da Degraus por mês", "resume por loja e cidade". args: {"cliente","situacao":"carteira|faturado|tudo","de","ate":"AAAA-MM-DD","marca","produto"}. "Comprado"/"compraram" = situacao "tudo" (faturado + carteira). Sem a situação clara, deixe de fora: a ferramenta pergunta. Se o cliente veio da conversa (ele disse "resume em uma tabela…" logo depois de falar da Ideal), passe esse cliente e o período que já estava valendo.',
     '- meta_produtiva: RANKING do que a fábrica ainda vai PRODUZIR (o filtro "Meta produtiva" do Showroom), do maior para o menor, em pares que montam grade de 12 (nunca número quebrado). Use para "quais produtos têm meta produtiva", "o que tem mais meta produtiva", "ranking da produção prevista", "meta produtiva de corrida da UA". Traz a meta da cor e a do artigo inteiro (essa vale para qualquer cor e NUNCA se soma). A lista abre na aba TÊNIS (o que o vendedor quase sempre quer) e traz abas de Chinelos, Meias, Acessórios e Vestuário; se ele citar o tipo, ponha a palavra em busca ("ranking de meias" → busca: "meias"). NÃO é a meta de vendas do vendedor (essa é metas) nem a produção de um produto só (essa é disponivel). args: {"busca": as palavras do tipo (corrida, feminino, chinelo…), "produto", "marca":"OLY|UA"}.',
     '- mais_estoque: RANKING do ESTOQUE (pronta entrega) do Showroom, do maior para o menor, com a grade de cada produto, em abas: abre em TÊNIS, com Chinelos, Meias, Acessórios e Vestuário ao lado (o tipo citado vai em busca e abre na aba dele). Use para "o que tem mais estoque na casa", "maiores estoques", "ranking do estoque", "o que tem mais pronta entrega de corrida". Para UM produto específico ("tem estoque do Bruma?") use disponivel. args: {"busca","produto","marca":"OLY|UA"}.',
     '- campanhas_ativas: as CAMPANHAS DE INCENTIVO que valem hoje (prêmio por par ou caixa repassado), como a seta de campanhas do Showroom: quanto paga, quanto ele já fez e ganhou, o que espera aprovação, quantos dias faltam e quais produtos dela têm repasse no Showroom. Use para "quais campanhas estão ativas", "tem campanha valendo", "quanto eu já ganhei na campanha". O ranking de vendedores da campanha continua em resumo_repasses (ver: campanha). "Carta campanha" NÃO é daqui: é metas/carta. args: {}.',
@@ -2069,6 +2092,7 @@ function agSistema(ctx) {
     '- desmembramento: o DESMEMBRAMENTO do admin do Repasses (lotes da DISPO): quanto veio, quanto JÁ TEM PEDIDO (aprovado + pendente), quanto já foi DESMEMBRADO (digitado no EBM), quanto falta desmembrar, o que está sem pedido, e os lotes desmembrados por inteiro, parciais e sem começar. Use para "quanto já foi desmembrado", "quantos pares já têm pedido no GTM", "como está o desmembramento", "o que falta desmembrar de março", "desmembramento do Esfera", "desmembramento por vendedor". args: {"familia":"gtm|repasse|ambos" (Repasses e GTM - 1S27 são ABAS DIFERENTES do admin e nunca se somam; sem dizer qual, vêm as duas separadas), "mes":"AAAA-MM" (previsão de faturamento), "produto","vendedor","cliente","agrupar":"mes|produto|vendedor|cliente|lote"}. QUANTO FOI DESMEMBRADO NUM DIA OU PERÍODO ("quantos pares foram desmembrados hoje", "ontem", "nesta semana", "por dia", "no dia 03/12", "de 01/12 a 05/12"): mande "de":"AAAA-MM-DD" e "ate":"AAAA-MM-DD" (um dia só: de = ate; até 31 dias) — vem o total do período, o dia a dia e os maiores por produto (ou "agrupar":"vendedor|cliente"). Só a CMS vê.',
     '- Quando há um vendedor ativo (o vendedor logado, ou o "Ver como" da CMS), TODO número é só dele: "eu", "meu", "minha" são ele. Se a frase citar outro vendedor, diga que a tela está filtrada em quem está ativo e mostre os dele. Sem vendedor ativo (CMS/DEV em "Todos"), vale o time inteiro.',
     'PALAVRAS QUE PARECEM IGUAIS (escolha pela frase inteira):',
+    '- FAMÍLIA CORRE: "Corre", "família Corre", "linha Corre" ou "tênis Corre" (sem número nem nome de modelo) é SÓ o tênis da linha CORRE, administrado à parte; meias, Pós Corre, roupas e bonés NÃO entram. Passe produto "família Corre". Na resposta, chame de "família Corre" (nunca "corrida": Corrida/Treino é OUTRA linha). E o contrário: "corrida" ou "corrida e treino" é só a linha CORRIDA/TREINO, SEM a família Corre (filtros.linha "CORRIDA/TREINO"). "Corre 5", "Corre Max 2" etc. são modelos: passe o nome do modelo.',
     '- "Quanto GANHA": o VENDEDOR ("quanto eu ganho se bater a meta", "quanto recebo da carta") = carta. O CLIENTE ("quanto a Fit Store ganha no Corre", "margem", "markup") = margem.',
     '- "NÃO COMPROU": quais CLIENTES num período ou de um produto ("quem não comprou em 2027", "quem não comprou Esfera") = clientes_sem_pedido. Semestre do RFV ("não comprou no 2º semestre", "situação no RFV") = rfv. Quem PAROU e o que oferecer ("quem parou de comprar", "reativar") = reativar. Quais PRODUTOS um cliente ainda não tem ("o que a Degraus ainda não comprou da coleção") = colecao_falta.',
     '- "GRADE": mostrar a grade de um pedido ou GCI = detalhe_pedido. Quantos pares por grade de um cliente ("detalha as grades") = detalhe_pedido com "ver":"grades". Grade diferente da de costume ("grade estranha", "fora do padrão") = grade_fora_padrao. Pedido que veio sem grade ("falta grade", "sem grade") = sem_grade. Grade do que TEM para vender no Showroom = disponivel.',
@@ -2135,11 +2159,30 @@ function agFiltro(lista, termo, rotulo, mostra) {
 
 // Para os números: se o nome casou com quem tem pedido e também com quem só está no cadastro, valem os
 // primeiros. Sem isso, "Degraus" perguntava de qual loja por causa de uma filial que nunca teve pedido.
-function agFiltroPed(lista, termo, rotulo, mostra) {
-  const r = agFiltro(lista, termo, rotulo, mostra), so = APP.soCad;
-  if (rotulo !== 'cliente' || !so || !r.set) return r;
-  const v = [...r.set];
-  return v.some(i => so.has(i)) && v.some(i => !so.has(i)) ? agFiltro(lista.filter(x => !so.has(x.i)), termo, rotulo, mostra) : r;
+function agFiltroPed(lista, termo, rotulo, mostra, soma) {
+  let r = agFiltro(lista, termo, rotulo, mostra);
+  const so = APP.soCad;
+  if (rotulo === 'cliente' && so && r.set) {
+    const v = [...r.set];
+    if (v.some(i => so.has(i)) && v.some(i => !so.has(i))) r = agFiltro(lista.filter(x => !so.has(x.i)), termo, rotulo, mostra);
+  }
+  return rotulo === 'cliente' && !soma && r.set ? umCliente(r, termo, mostra) : r;
+}
+/* Um nome que casa com clientes DIFERENTES ("luar" → LUAR SPORT e BALUARTE CALCADOS) não soma os dois
+   (16/12/2026, pedido dele): vira botões com cada nome, para ele escolher. A rede (o mesmo nome em vários
+   códigos) é um cliente só e passa direto. O nome tocado no botão volta exato e não casa de novo com o outro.
+   O pedido e o DAE ficam de fora (soma = true): já mostram as lojas em botões do jeito deles. */
+function umCliente(r, termo, mostra) {
+  const porNome = new Map();
+  for (const i of r.set) { const n = String(mostra(i) || '').trim(); porNome.set(n, (porNome.get(n) || []).concat(i)); }
+  if (porNome.size < 2) return r;
+  const t = norm(termo);
+  if (AG.cliEscolha && AG.cliEscolha.has(t)) for (const [n, is] of porNome) if (norm(n) === t) return { set: new Set(is), texto: 'cliente: ' + n };
+  const nomes = [...porNome.keys()].sort();
+  if (nomes.length > 8) return { erro: `"${termo}" casou com ${nomes.length} clientes diferentes (${nomes.slice(0, 8).join(', ')} e mais). Peça o nome mais completo, a razão social ou o código.` };
+  AG.cliEscolha = new Set(nomes.map(norm));
+  AG.parecidos = { termo, nomes };
+  return { erro: `"${termo}" casou com ${nomes.length} clientes diferentes: ${nomes.join(', ')}. Pergunte qual é.`, ambiguo: true };
 }
 // O vendedor carrega só o cadastro dele: quem está lá é dele, mesmo sem pedido.
 const soCadDele = () => APP.veTudo ? [] : [...(APP.soCad || [])];
@@ -2170,7 +2213,7 @@ function agConsultar(a) {
         // A IA às vezes manda cliente como produto ("degras", "Talentus"):
         // diz em que campo o nome existe, para ela refazer sozinha.
         const outro = rotulo === 'produto' ? ['cliente', meus ? X.cli.filter(x => meus.has(x.i)) : X.cli] : rotulo === 'cliente' ? ['produto', X.ref] : null;
-        if (outro && agFiltro(outro[1], t, outro[0], () => '').set) return `${r.erro} Mas "${t}" existe como ${outro[0]}: refaça a consulta com filtros.${outro[0]}.`;
+        if (outro && !r.ambiguo && agFiltro(outro[1], t, outro[0], () => '').set) return `${r.erro} Mas "${t}" existe como ${outro[0]}: refaça a consulta com filtros.${outro[0]}.`;
         return r.erro;
       }
       aplicados.push(r.texto); r.set.forEach(i => set.add(i));
@@ -3323,7 +3366,7 @@ function agPedido(a) {
   } else {
     const dono = new Map();
     for (const r of APP.L) if (!dono.has(r[C.CLI])) dono.set(r[C.CLI], r[C.PREP]);
-    const f = agFiltroPed(p < 0 ? X.cli : X.cli.filter(x => dono.get(x.i) === p || (!APP.veTudo && APP.soCad?.has(x.i))), String(a.cliente), 'cliente', i => D.cli[i][1]);
+    const f = agFiltroPed(p < 0 ? X.cli : X.cli.filter(x => dono.get(x.i) === p || (!APP.veTudo && APP.soCad?.has(x.i))), String(a.cliente), 'cliente', i => D.cli[i][1], true);
     if (f.erro) return { erro: f.erro };
     // Nomes diferentes no mesmo termo: pergunta antes, com os botões. Filiais do mesmo nome seguem juntas.
     const nomes = [...new Set([...f.set].map(i => D.cli[i][1]))];
@@ -3341,7 +3384,7 @@ function agPedido(a) {
   const naCor = a.cor ? (() => { const n = norm(a.cor); return r => norm(D.cor[r[C.COR]]).includes(n); })() : () => true;
   // Período como no consultar: a carteira conta pela previsão, o faturado pela data da nota.
   const de = a.de ? diaDe(a.de) : -Infinity, ate = a.ate ? diaDe(a.ate) : Infinity, noPeriodo = d => d >= de && d <= ate;
-  const noProduto = a.produto ? (() => { const n = norm(a.produto); return r => norm(D.ref[r[C.REF]][1]).includes(n) || norm(D.ref[r[C.REF]][0]) === n; })() : () => true;
+  const noProduto = filtroProduto(a.produto);
   // A trava é a mesma frase de "não existe": ele não fica sabendo de nota de outro vendedor.
   const achadas = APP.L.filter(r => (p < 0 || r[C.PREP] === p) && filtro(r) && noProduto(r) && naCor(r) && daMarca(r));
   if (!achadas.length) return { texto: sCli ? `${pedido}: nada na Detalhada${a.produto ? ' desse produto' : ''}${a.marca ? ' da ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus') : ''}.` : `Não achei a ${pedido} na Detalhada${p >= 0 ? ' entre os clientes dele' : ''}. Pode ser número errado ou nota muito antiga: peça para conferir.` };
@@ -3719,7 +3762,7 @@ async function agDae(a) {
   } else if (a.cliente) {
     const dono = new Map();
     for (const r of APP.L) if (!dono.has(r[C.CLI])) dono.set(r[C.CLI], r[C.PREP]);
-    const f = agFiltroPed(p < 0 ? X.cli : X.cli.filter(x => dono.get(x.i) === p || (!APP.veTudo && APP.soCad?.has(x.i))), String(a.cliente), 'cliente', i => D.cli[i][1]);
+    const f = agFiltroPed(p < 0 ? X.cli : X.cli.filter(x => dono.get(x.i) === p || (!APP.veTudo && APP.soCad?.has(x.i))), String(a.cliente), 'cliente', i => D.cli[i][1], true);
     if (f.erro) return { erro: f.erro };
     if (f.set.size > 1) {
       const lojas = [...f.set].sort((x, y) => rotuloLoja(x).localeCompare(rotuloLoja(y)));
@@ -4709,10 +4752,9 @@ function detEscopo(a) {
     if (f.erro) return { erro: f.erro };
     sCli = f.set; quem = f.texto.replace(/\s*\[ATENÇÃO:[^\]]*\]/, '').replace(/^cliente:\s*/, '');
   }
-  const gciQ = soNumero(a.gci), daMarca = naMarca(a.marca), prod = a.produto ? norm(a.produto) : '';
+  const gciQ = soNumero(a.gci), daMarca = naMarca(a.marca), doProd = filtroProduto(a.produto);
   return { p, sCli, quem: quem || (gciQ ? 'GCI ' + a.gci : p >= 0 ? D.prep[p] : 'todo o time'),
-    ok: r => (p < 0 || r[C.PREP] === p) && (!sCli || sCli.has(r[C.CLI])) && (!gciQ || soNumero(r[C.GCI]) === gciQ) && daMarca(r) &&
-      (!prod || norm(D.ref[r[C.REF]][1]).includes(prod) || norm(D.ref[r[C.REF]][0]) === prod) };
+    ok: r => (p < 0 || r[C.PREP] === p) && (!sCli || sCli.has(r[C.CLI])) && (!gciQ || soNumero(r[C.GCI]) === gciQ) && daMarca(r) && doProd(r) };
 }
 // Os itens do detalhe que são a linha da base (mesmo GCI, artigo e cor).
 function detItensDaLinha(r) {
@@ -4731,28 +4773,35 @@ const mesDoDia = dia => { const d = new Date(dia * 86400000); return { k: `${d.g
    pelo mês da previsão, faturado pelo mês da nota. Sem cliente, ou sem saber se é carteira ou faturado,
    pergunta com botões em vez de adivinhar. O R$ só existe nos pedidos com detalhe (os antigos ficam fora,
    e a ferramenta diz quantos pares). */
+// "grupo Ideal Magazine", "rede Degraus": o nome do cliente é o que vem depois.
+const semGrupo = c => String(c || '').replace(/^\s*(?:(?:o|a|do|da|de)\s+)?(?:grupo|rede)\s+(?:(?:do|da|de)\s+)?/i, '').trim();
 const tituloCidade = s => String(s || '').toLowerCase().replace(/(^|\s|-)(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
 async function agRedeLojas(a) {
   a = separaMarca(a || {});
+  if (a.cliente) a.cliente = semGrupo(a.cliente);
   if (!a.cliente) return { respostaPronta: 'De qual cliente (rede)? Pode ser o nome ou o código de uma das lojas.' };
-  const sit = /fatur/i.test(a.situacao || '') ? 'faturado' : /cart|a faturar/i.test(a.situacao || '') ? 'carteira' : '';
+  const sit = /tud|compr|ambos/i.test(a.situacao || '') ? 'tudo' : /fatur/i.test(a.situacao || '') ? 'faturado' : /cart|a faturar/i.test(a.situacao || '') ? 'carteira' : '';
+  const qual = a.produto ? (ehFamiliaCorre(a.produto) ? ' da família Corre' : ' de ' + a.produto) : '';
   if (!sit) {
     const c = String(a.cliente).trim();
-    return { respostaPronta: `Quer a tabela por loja e mês de ${c} com a carteira (o que vai faturar) ou com o faturado?`,
-      opcoes: [{ rotulo: 'Carteira por loja e mês (Recomendada)', valor: `tabela da carteira de ${c} por loja, cidade e mês` },
-               { rotulo: 'Faturado por loja e mês', valor: `tabela do faturado de ${c} por loja, cidade e mês` }] };
+    return { respostaPronta: `Quer a tabela por loja e mês${qual} de ${c} com a carteira (o que vai faturar), com o faturado ou com tudo o que foi comprado (faturado + carteira)?`,
+      opcoes: [{ rotulo: 'Carteira por loja e mês (Recomendada)', valor: `tabela da carteira${qual} de ${c} por loja, cidade e mês` },
+               { rotulo: 'Faturado por loja e mês', valor: `tabela do faturado${qual} de ${c} por loja, cidade e mês` },
+               { rotulo: 'Tudo comprado (faturado + carteira)', valor: `tabela de tudo que foi comprado${qual} de ${c} por loja, cidade e mês` }] };
   }
   try { await detalhesBase(); } catch (e) {}
   const E = detEscopo(a); if (E.erro) return { erro: E.erro };
-  const D = APP.dic, cart = sit === 'carteira', hoje = diaDe(hojeIso());
-  // Período: o que ele disse; sem isso, a carteira inteira ou o faturado dos últimos 6 meses.
+  const D = APP.dic, cart = sit === 'carteira', tudo = sit === 'tudo', hoje = diaDe(hojeIso());
+  // Período: o que ele disse; sem isso, a carteira inteira, o faturado dos últimos 6 meses, ou tudo (comprado).
   const dH = new Date(hoje * 86400000);
-  const de = a.de ? diaDe(a.de) : cart ? -Infinity : Date.UTC(dH.getUTCFullYear(), dH.getUTCMonth() - 5, 1) / 86400000;
-  const ate = a.ate ? diaDe(a.ate) : cart ? Infinity : hoje;
+  const de = a.de ? diaDe(a.de) : cart || tudo ? -Infinity : Date.UTC(dH.getUTCFullYear(), dH.getUTCMonth() - 5, 1) / 86400000;
+  const ate = a.ate ? diaDe(a.ate) : cart || tudo ? Infinity : hoje;
   const lojas = new Map(), meses = new Map(); let semR = 0;
+  // "Comprado" = faturado (no mês da nota) + carteira (no mês da previsão), como nos planos de contas.
+  const partes = r => tudo ? [[r[C.FAT], r[C.DFAT]], [r[C.CART], r[C.PREV]]] : [cart ? [r[C.CART], r[C.PREV]] : [r[C.FAT], r[C.DFAT]]];
   for (const r of APP.L) {
     if (!E.ok(r)) continue;
-    const q = cart ? r[C.CART] : r[C.FAT], dia = cart ? r[C.PREV] : r[C.DFAT];
+    for (const [q, dia] of partes(r)) {
     if (!(q > 0) || dia < de || dia > ate) continue;
     const m = mesDoDia(dia); meses.set(m.k, m.rot);
     const l = lojas.get(r[C.CLI]) || { i: r[C.CLI], m: new Map(), pares: 0, valor: 0 };
@@ -4760,20 +4809,22 @@ async function agRedeLojas(a) {
     const its = detItensDaLinha(r);
     if (its) { const pp = its.reduce((n, it) => n + it.pares, 0), tt = its.reduce((n, it) => n + it.total, 0); if (pp) l.valor += q * tt / pp; } else semR += q;
     lojas.set(r[C.CLI], l);
+    }
   }
-  if (!lojas.size) return { texto: `Nada ${cart ? 'em carteira' : 'faturado'} para ${E.quem}${a.de || a.ate ? ' nesse período' : ''}. Diga isso.` };
+  const oQue = cart ? 'Carteira' : tudo ? 'Comprado (faturado + carteira)' : 'Faturado';
+  if (!lojas.size) return { texto: `Nada ${cart ? 'em carteira' : tudo ? 'comprado' : 'faturado'}${qual} para ${E.quem}${a.de || a.ate ? ' nesse período' : ''}. Diga isso.` };
   const cols = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0]));
   const lista = [...lojas.values()].sort((x, y) => y.pares - x.pares || y.valor - x.valor);
   const cid = i => { const c = APP.cad?.get(String(D.cli[i][0])) || {}; return tituloCidade(c.cidade || ''); };
   const din = v => v ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
   const rows = lista.map(l => [String(D.cli[l.i][0]), cid(l.i), ...cols.map(([k]) => l.m.get(k) || 0), l.pares, din(l.valor), D.cli[l.i][1]]);
   const nM = cols.length, totV = lista.reduce((s, l) => s + l.valor, 0), totP = lista.reduce((s, l) => s + l.pares, 0);
-  const res = { entendi: [`<b>${cart ? 'Carteira' : 'Faturado'} por loja e mês</b>`, esc(E.quem), esc(`${fmt(lista.length)} loja${lista.length > 1 ? 's' : ''}`),
-      ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : [])],
+  const res = { entendi: [`<b>${oQue} por loja e mês</b>`, esc(E.quem), ...(a.produto ? [esc(ehFamiliaCorre(a.produto) ? ROT_CORRE : 'produto: ' + a.produto)] : []), esc(`${fmt(lista.length)} loja${lista.length > 1 ? 's' : ''}`),
+      ...(a.marca ? [esc('marca: ' + (a.marca === 'UA' ? 'Under Armour' : 'Olympikus'))] : []), ...(a.de || a.ate ? [esc(`período: ${a.de ? dataIso(a.de) : 'início'} a ${a.ate ? dataIso(a.ate) : 'fim'}`)] : !cart && !tudo ? [esc('período: últimos 6 meses')] : [])],
     cols: ['Loja', 'Cidade', ...cols.map(([, rot]) => rot), 'Pares', 'Valor (R$)', 'Razão social'], num: [...cols.map((_, k) => 2 + k), 2 + nM], data: [], resumo: '', rows,
     totais: ['Total', '', ...cols.map(([k]) => lista.reduce((s, l) => s + (l.m.get(k) || 0), 0)), totP, din(totV), ''], oculta: [3 + nM + 1], direita: [3 + nM] };
   const sem = semR ? ` ${fmt(semR)} pares são de pedidos antigos, sem detalhe: entram nos pares, mas não no R$ (diga isso).` : '';
-  return { res, texto: `${cart ? 'Carteira' : 'Faturado'} de ${E.quem} por loja e mês: ${lista.length} loja(s), ${fmt(totP)} pares, R$ ${din(totV)}.${sem} Meses: ${cols.map(([, r]) => r).join(', ')}.\n` +
+  return { res, texto: `${oQue}${qual} de ${E.quem} por loja e mês${!cart && !tudo && !a.de && !a.ate ? ' nos últimos 6 meses (ele não disse o período; diga "nos últimos 6 meses", nunca "no ano")' : ''}${tudo ? ' (o faturado entra no mês da nota e a carteira no mês da previsão)' : ''}${a.produto && ehFamiliaCorre(a.produto) ? ' — só os tênis da linha Corre, sem meias, Pós Corre, roupas e bonés' : ''}: ${lista.length} loja(s), ${fmt(totP)} pares, R$ ${din(totV)}.${sem} Meses: ${cols.map(([, r]) => r).join(', ')}.\n` +
     rows.slice(0, 12).map(r => `${r[0]} ${r[1]}: ${fmt(r[2 + nM])} pares, R$ ${r[3 + nM] || '—'}`).join('\n') +
     '\nA tabela (loja, cidade, um mês por coluna, pares e valor, com o total embaixo) já apareceu, com Excel e PDF. Diga o total e as maiores lojas em uma ou duas frases; não copie a tabela.' };
 }
@@ -6738,6 +6789,23 @@ function corrigeFerramenta(texto, r, passo) {
     const limpo = v => v && !/bols|gtm|1s27/i.test(String(v)) ? v : undefined;
     return { ...r, nome: 'resumo_repasses', args: { ...(r.nome === 'resumo_repasses' ? a : {}), vendedor: limpo(vend), cliente: limpo(cli), produto: limpo(prod), familia: 'gtm', periodo: a.periodo || 'tudo' } };
   }
+  /* Jeito curto, para pedir por voz (16/12/2026): "resume a carteira de 2027 do grupo Ideal Magazine" já é a
+     tabela loja × mês, sem falar de loja, cidade nem mês. Vale quando a frase tem "resum" + carteira, faturado ou
+     comprado + um cliente. Rede (várias lojas) sai com uma linha por loja; cliente de uma loja só, com a linha dele.
+     "Resumo da Talentus" (sem carteira/faturado) continua sendo o resumo da visita. */
+  if (passo === 1 && /\bresum/i.test(texto) && /\bcarteira\b|\bfatur|\bcomprad|\bcompraram\b|\bcompras?\b/i.test(texto)
+      && ['consultar', 'carteira_valor', 'pedido', 'resumo_cliente', 'detalhe_pedido', 'rede_lojas', 'clientes', 'ficha'].includes(r.nome)) {
+    const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
+    const cliente = semGrupo(a.cliente || um(f.cliente) || '');
+    if (cliente) {
+      const sit = /\bcomprad|\bcompraram\b|\bcompras?\b|faturad\w*\s+(e|\+)\s+(em\s+)?carteira|carteira\s+(e|\+)\s+faturad/i.test(texto) ? 'tudo'
+        : /fatur/i.test(texto) ? 'faturado' : 'carteira';
+      const produto = a.produto || um(f.produto) || (ehFamiliaCorre(um(f.linha)) || CORRE_DA_FRASE_RX.test(texto) ? 'família Corre' : undefined);
+      const ano = /\b(20\d\d)\b/.exec(texto);
+      const de = a.de || f.de || (ano ? ano[1] + '-01-01' : undefined), ate = a.ate || f.ate || (ano ? ano[1] + '-12-31' : undefined);
+      return { ...r, nome: 'rede_lojas', args: { cliente, situacao: sit, de, ate, marca: a.marca || um(f.marca) || undefined, produto } };
+    }
+  }
   /* Tabela de rede (16/12/2026): "loja" junto com "cidade" ou "mês" e um "tabela/resumo/por loja" é a tabela
      loja × mês, qualquer que seja a escolha da IA entre as de carteira e faturado. Cliente e período vêm do que
      a IA mandou (ela traz da conversa); a situação, da frase ou do que a IA mandou. */
@@ -6745,9 +6813,16 @@ function corrigeFerramenta(texto, r, passo) {
       && ['consultar', 'carteira_valor', 'pedido', 'resumo_cliente', 'detalhe_pedido', 'rede_lojas', 'clientes', 'ficha'].includes(r.nome)) {
     const a = r.args || {}, f = a.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
     const cliente = a.cliente || um(f.cliente) || undefined;
-    const sit = /fatur/i.test(texto) ? 'faturado' : /\bcarteira\b|a faturar/i.test(texto) ? 'carteira'
+    const sit = /\bcomprad|\bcompraram\b|\bcompras?\b|\bpedid[oa]s?\b.*\btud|faturad\w*\s+(e|\+)\s+(em\s+)?carteira|carteira\s+(e|\+)\s+faturad/i.test(texto) ? 'tudo'
+      : /fatur/i.test(texto) ? 'faturado' : /\bcarteira\b|a faturar/i.test(texto) ? 'carteira'
       : r.nome === 'carteira_valor' ? 'carteira' : (a.situacao && a.situacao !== 'tudo' ? a.situacao : (r.nome === 'rede_lojas' ? a.situacao : undefined));
-    return { ...r, nome: 'rede_lojas', args: { cliente, situacao: sit, de: a.de, ate: a.ate, marca: a.marca || um(f.marca) || undefined } };
+    const produto = a.produto || um(f.produto) || (ehFamiliaCorre(um(f.linha)) || CORRE_DA_FRASE_RX.test(texto) ? 'família Corre' : undefined);
+    return { ...r, nome: 'rede_lojas', args: { cliente, situacao: sit, de: a.de, ate: a.ate, marca: a.marca || um(f.marca) || undefined, produto } };
+  }
+  // A tabela de rede só quando a frase fala de loja, mês, cidade ou tabela: "carteira da Ideal em 2027" é o pedido de sempre.
+  if (passo === 1 && r.nome === 'rede_lojas' && !/\blojas?\b|\bfilia(l|is)\b|\bcidades?\b|\bm[eê]s(es)?\b|\bmensal\b|\btabela|\bresum|\brede\b|\bplanilha|\bcolunas?\b/i.test(texto)) {
+    const a = r.args || {};
+    return { ...r, nome: 'pedido', args: { cliente: a.cliente, situacao: a.situacao === 'tudo' ? undefined : a.situacao, de: a.de, ate: a.ate, marca: a.marca, produto: a.produto } };
   }
   /* Mais jeitos de pedir o resumo da visita (16/12/2026, pedido dele, "sem atrapalhar outro pedido"):
      "histórico da X", "o que a X comprou e o que tem pra chegar", "raio-x do cliente X" e só o nome (ou o
@@ -7580,6 +7655,7 @@ async function agRodar(texto, aoPasso) {
     linhas: APP.dic.faixa || [], movMes: APP.base.mov && APP.base.mov.mes, periodo: agPeriodo(),
   };
   const sistema = agSistema(contexto);
+  let soCorre = false;   // a busca foi da família Corre: a resposta não pode chamar de "corrida"
   try {
     for (let passo = 1; ; passo++) {
       // O gpt-oss às vezes trava e devolve "!!!!!!…": pede de novo e, na
@@ -7594,6 +7670,7 @@ async function agRodar(texto, aoPasso) {
       if (r.acao !== 'ferramenta' && iaEmbaralhou(r.texto)) throw new Error('a IA devolveu texto embaralhado');
       r = corrigeFerramenta(texto, r, passo);
       if (r.acao !== 'ferramenta') {
+        if (soCorre && typeof r.texto === 'string') r.texto = semCorrida(r.texto);
         AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: r.texto }) });
         return { texto: r.texto, tabelas, extras, usadas, modelo: r.modelo, entendi };
       }
@@ -7611,6 +7688,24 @@ async function agRodar(texto, aoPasso) {
         if (mFrase && r.args && typeof r.args === 'object') {
           if ((r.nome === 'pedido' || r.nome === 'detalhe_pedido') && !r.args.marca) r.args.marca = mFrase;
           if (r.nome === 'consultar') { r.args.filtros = r.args.filtros || {}; if (!r.args.filtros.marca) r.args.filtros.marca = mFrase; }
+        }
+        // Família Corre: só o tênis da linha CORRE. O consultar filtra pela linha exata (senão "CORRE" casava
+        // também com VESTUARIO CORRE); as outras ferramentas recebem produto "família Corre" (filtroProduto).
+        if (r.args && typeof r.args === 'object') {
+          const pelaFrase = CORRE_DA_FRASE_RX.test(texto);
+          if (r.nome === 'consultar') {
+            const f = r.args.filtros = r.args.filtros || {}, um = v => Array.isArray(v) ? (v.length === 1 ? v[0] : '') : v;
+            if (ehFamiliaCorre(um(f.produto)) || ehFamiliaCorre(um(f.linha)) || (pelaFrase && (!f.produto || /corre/i.test(String(um(f.produto)))))) {
+              delete f.produto; f.linha = 'CORRE'; f._exato = { ...(f._exato || {}), linha: 'CORRE' };
+            }
+            // "Corrida" é a linha CORRIDA/TREINO: a família Corre não entra junto (a IA mandava as duas).
+            else if (/\bcorrida\b/i.test(texto) && !/\bcorre\b/i.test(texto) && f.linha) {
+              const ls = (Array.isArray(f.linha) ? f.linha : [f.linha]).filter(x => norm(String(x)) !== 'CORRE');
+              f.linha = ls.length ? (ls.length === 1 ? ls[0] : ls) : 'CORRIDA/TREINO';
+            }
+          } else if (ehFamiliaCorre(r.args.produto) || ehFamiliaCorre(r.args.linha) || (pelaFrase && (!r.args.produto || /corre/i.test(String(r.args.produto))) && !/^(meta|metas|carta|meta_produtiva|mais_estoque|disponivel|catalogo_produtos)$/.test(r.nome))) {
+            r.args.produto = 'família Corre'; delete r.args.linha;
+          }
         }
         // "Pedido da mochila Prime da Degraus, resumido": soma tudo num cartão (pedidoResumido).
         // E só com a palavra dele: a IA marcava "resumido" por conta própria.
@@ -7641,6 +7736,15 @@ async function agRodar(texto, aoPasso) {
         await APP.catPronto;   // cadastro e nomes fantasia: qualquer ferramenta acha o cliente por eles
         AG.parecidos = null;
         try { out = await fn(r.args || {}); } catch (e) { out = { erro: 'A ferramenta falhou: ' + (e.message || e) }; }
+        // Família Corre no consultar: o rótulo e o aviso dizem "família Corre" (a IA chamava de "corrida", que é outra linha).
+        if ((r.nome === 'consultar' && r.args?.filtros?.linha === 'CORRE') || ehFamiliaCorre(r.args?.produto)) soCorre = true;
+        if (r.nome === 'consultar' && r.args?.filtros?.linha === 'CORRE' && out && typeof out === 'object') {
+          const nota = 'Filtro: FAMÍLIA CORRE = só os tênis da linha Corre (sem meias, Pós Corre, roupas e bonés). Na resposta diga "família Corre"; NUNCA "corrida" (Corrida/Treino é outra linha). ';
+          const troca = l => Array.isArray(l) ? l.map(x => typeof x === 'string' ? x.replace(/linha:\s*CORRE\b/, esc(ROT_CORRE)) : x) : l;
+          out.entendi = troca(out.entendi);
+          if (out.res) out.res.entendi = troca(out.res.entendi);  // o resumo aparece na tela: a nota fica só no que a IA lê
+          if (typeof out.texto === 'string') out.texto = nota + out.texto;
+        }
         // "Ver como" ligado e a frase citou OUTRO vendedor: os números são de quem está ativo, e a IA tem de dizer isso.
         { const pa = APP.veTudo ? prepAtivo() : -1, pedido = r.args && (r.args.vendedor || (r.args.filtros && r.args.filtros.vendedor));
           const outro = pa >= 0 && pedido && typeof pedido === 'string' && norm(pedido).split(/\s+/)[0] !== norm(APP.dic.prep[pa]).split(/\s+/)[0];
@@ -7675,6 +7779,9 @@ async function agRodar(texto, aoPasso) {
         const btn = (gerar, fotos, rot) => `<a class="sug" target="_blank" rel="noopener" href="${esc(link(gerar, fotos))}">${rot}</a>`;
         extras.push(`<div class="acoes">${c.formato !== 'xlsx' ? btn('pdf', null, 'Catálogo em PDF') : ''}${c.formato !== 'pdf' ? btn('xlsx', c.imagens !== false, `Catálogo em Excel${c.imagens === false ? ' sem imagens' : ' com imagens'}`) : ''}</div>`);
       }
+      // Nome que casou com clientes diferentes: os botões já apareceram; a rodada para aqui, com uma frase curta
+      // (boa para a voz), em vez de a IA tentar de novo e somar botões de outra coisa.
+      if (out.ambiguo && out.opcoes && out.opcoes.length && !out.respostaPronta) out.respostaPronta = `Achei ${out.opcoes.length} clientes com esse nome. Qual deles?`;
       AG.msgs.push({ role: 'user', content: paraIA(r.nome, out) });
       // Frase combinada com ele (ex.: "De qual produto?" do alerta): vai como está, sem a IA reescrever (08/12/2026).
       if (out.respostaPronta) { AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: out.respostaPronta }) }); return { texto: out.respostaPronta, tabelas, extras, usadas, entendi }; }
