@@ -8373,7 +8373,7 @@ const vozEscolhida = () => { try { return localStorage.getItem('nexo_voz_nome') 
 function vozPintar() { const r = $('rotVoz'); if (r) r.textContent = 'Voz das respostas: ' + (!falaLigada() ? 'desligada' : vozEscolhida() === 'thalita' ? 'Thalita' : 'Antônio'); }
 function vozTrocar() {
   const atual = !falaLigada() ? 'nao' : vozEscolhida();
-  const tem = nome => !!(FALA && FALA.getVoices().some(v => new RegExp(nome, 'i').test(v.name)));
+  const tem = nome => !!(FALA && FALA.getVoices().some(v => v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(nome)));
   const op = (val, rot, sub) => `<button type="button" class="nx-voz-op${atual === val ? ' on' : ''}" data-voz="${val}"><span class="bola"></span><span><b>${rot}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const so = n => tem(n) ? '' : 'Só no Edge do computador; aqui o Nexo usa a voz do aparelho.';
   const d = document.createElement('div');
@@ -8401,12 +8401,17 @@ function vozTrocar() {
 function falaParar() { try { if (FALA) FALA.cancel(); } catch (e) {} }
 function vozPt() {
   const vs = (FALA && FALA.getVoices()) || [], pt = vs.filter(v => /^pt[-_]BR/i.test(v.lang));
-  // Nexo é masculino (16/12, escolha dele): Antônio (Natural do Edge) > outra Natural masculina > outras Natural >
-  // Google > a que houver. O Daniel do Windows é masculino, mas robótico: fica atrás do Google.
-  const natural = v => /natural|online/i.test(v.name);
-  if (vozEscolhida() === 'thalita') { const t = pt.find(v => /thalita/i.test(v.name)) || pt.find(v => natural(v) && /francisca|thalita|brenda|elza|giovanna|leila|leticia|manuela|yara/i.test(v.name)) || pt.find(v => /google|maria|luciana/i.test(v.name)); if (t) return t; }
-  return pt.find(v => /antonio/i.test(v.name)) || pt.find(v => natural(v) && /donato|fabio|humberto|julio|nicolau|valerio/i.test(v.name)) ||
-    pt.find(natural) || pt.find(v => /google/i.test(v.name)) || pt[0] || vs.find(v => /^pt/i.test(v.lang)) || null;
+  // Nome sem acento: no Edge a voz se chama "Antônio", e procurar "antonio" falhava (caía numa voz de mulher).
+  const nm = v => v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const natural = v => /natural|online/.test(nm(v));
+  // Nexo é masculino (16/12, escolha dele): Antônio > outra Natural masculina > Google > a que houver.
+  // A Thalita é opção do menu; sem ela, uma voz feminina do aparelho.
+  if (vozEscolhida() === 'thalita') {
+    const t = pt.find(v => /thalita/.test(nm(v))) || pt.find(v => natural(v) && /francisca|brenda|elza|giovanna|leila|leticia|manuela|yara/.test(nm(v))) || pt.find(v => /google|maria|luciana/.test(nm(v)));
+    if (t) return t;
+  }
+  return pt.find(v => /antonio/.test(nm(v))) || pt.find(v => natural(v) && /donato|fabio|humberto|julio|nicolau|valerio/.test(nm(v))) ||
+    pt.find(v => /google/.test(nm(v))) || pt[0] || vs.find(v => /^pt/i.test(v.lang)) || null;
 }
 if (FALA) { try { FALA.getVoices(); FALA.addEventListener('voiceschanged', () => {}); } catch (e) {} }
 function falar(txt) {
