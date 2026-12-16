@@ -1,0 +1,35 @@
+# Aviso do Nexo "ranking da meta produtiva dos tênis" (16/12/2026).
+# Todo dia de manhã, depois da importação das 05h30: os tênis com mais produção prevista,
+# a produção do artigo primeiro. Quem monta o ranking é scripts/nexo_meta_produtiva.mjs.
+name: Nexo - ranking da meta produtiva
+
+on:
+  schedule:
+    # 10h40 UTC = 07h40 em Brasília. O GitHub pode atrasar alguns minutos.
+    - cron: '40 10 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nexo-meta-produtiva
+  cancel-in-progress: false
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout: |
+            data
+            js
+            scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Monta o ranking e avisa
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: node scripts/nexo_meta_produtiva.mjs

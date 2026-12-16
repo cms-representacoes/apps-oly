@@ -266,6 +266,15 @@ a.sug{ text-decoration:none; display:inline-block; }
 .ag-tab summary .ver::after{ content:' ▾'; }
 .ag-tab[open] summary .ver::after{ content:' ▴'; }
 .ag-tab summary .sobre{ display:block; font-size:11.5px; margin-top:2px; }
+/* Abas dos rankings do Showroom: rolam para o lado no celular, nunca quebram linha. */
+.ag-abas{ display:flex; gap:6px; overflow-x:auto; flex-wrap:nowrap; padding:2px 0 8px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.ag-abas::-webkit-scrollbar{ display:none; }
+.ag-aba{ flex:none; display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:6px 12px; border-radius:999px; border:1px solid var(--linha);
+  background:transparent; color:var(--tinta-3); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.ag-aba .q{ font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px; background:var(--linha); color:inherit; font-variant-numeric:tabular-nums; }
+.ag-aba.on{ background:var(--oliva-escuro); border-color:var(--oliva-escuro); color:#fff; }
+.ag-aba.on .q{ background:rgba(255,255,255,.22); }
+.ag-aba:focus-visible{ outline:2px solid var(--oliva-escuro); outline-offset:2px; }
 .det-item{ margin-top:6px; white-space:normal; }
 .det-item .det-ref{ color:var(--tinta-3); font-size:11.5px; }
 .p-grade{ margin:4px 0 8px; overflow-x:auto; }
@@ -453,6 +462,13 @@ html.escuro .nc-sw:checked{ background:#7FB800; }
 .rc-s{ font-size:12px; color:var(--tinta-2); margin-top:2px; }
 .rc-l{ display:flex; justify-content:space-between; gap:10px; font-size:13px; font-weight:600; line-height:1.5; }
 .rc-l span{ color:var(--tinta-2); font-weight:600; }
+/* Tabelas produto × mês do resumo (16/12/2026): rolam para o lado no celular, com o produto fixo. */
+.rc-tab-wrap{ overflow-x:auto; margin-top:4px; -webkit-overflow-scrolling:touch; }
+.rc-tab th, .rc-tab td{ min-width:44px; }
+.rc-tab .prod{ text-align:left; position:sticky; left:0; z-index:1; background:#fff; min-width:120px; max-width:190px; white-space:normal; }
+.rc-tab th.prod{ background:#f4f9ea; }
+.rc-tab tr.soma td{ background:#f4f9ea; font-weight:800; }
+.rc-tab tr.outros td{ color:var(--tinta-2); font-weight:600; }
 .det-sem-foto{ color:var(--tinta-3); font-size:12.5px; font-weight:700; letter-spacing:.02em; }
 .det-foto img{ max-width:92%; max-height:92%; object-fit:contain; }
 .det-foto.carregando{ background:linear-gradient(90deg,#fff,#f4f9ea,#fff); background-size:200% 100%; animation:detBrilho 1.2s linear infinite; }
@@ -558,6 +574,8 @@ html.escuro td{ border-bottom-color:#26333b; }
 html.escuro .det-grade{ background:#1f2c34; }
 html.escuro .det-grade th, html.escuro .det-grade td{ border-color:#3a4a2a; }
 html.escuro .det-grade th{ background:#2c4314; color:var(--tinta); }
+html.escuro .rc-tab .prod{ background:#1f2c34; }
+html.escuro .rc-tab th.prod, html.escuro .rc-tab tr.soma td{ background:#2c4314; }
 html.escuro .gr-bloco, html.escuro .cat-linha, html.escuro .pr-item, html.escuro .resumo-cli, html.escuro .nx-menu, html.escuro .nx-caixa,
 html.escuro .btn-sec, html.escuro .aj, html.escuro .ver-det, html.escuro .ebm-wrap, html.escuro .ebm-tab .dt, html.escuro .cartao-link .lk-url,
 html.escuro .cartao-tri .ct-m, html.escuro .arq, html.escuro .visor-planilha{ background:#1f2c34; border-color:#2f3d45; color:var(--tinta); }
@@ -2006,6 +2024,9 @@ function agSistema(ctx) {
     '- clientes: lista do cadastro, uma linha por loja: código, nome fantasia, razão social, CNPJ, cidade, telefone, e-mails. Para "CNPJs do grupo X", "e-mails das lojas X", "meus clientes de tal cidade", "quem é o código N", "qual o código da X". args: {"nome","codigo","cnpj","cidade","uf"} (pelo menos um).',
     'Cliente pode ser dito pelo nome que o vendedor usa, pelo nome fantasia, pela razão social, pelo código ou pelo CNPJ: passe do jeito que ele escreveu, as ferramentas acham.',
     '- disponivel: o que TEM para vender agora no Showroom: estoque (pronta entrega), lotes de repasse (saldo, data de entrega, grade) e produção (pares e mês de previsão, ainda sem grade). "Dispo" e "disponibilidade" significam esta ferramenta: "tem dispo de X?" é a pergunta padrão. Use também para "tem tal produto?", "qual a grade?", "quando chega?". Sem ele citar uma origem, deixe "origem" de fora: ela olha tudo. Na resposta, comece SEMPRE pelo repasse, depois estoque, depois produção, e diga em qual ABA do Showroom cada coisa está (Repasse, Estoque, Oportunidades, Produção), para o vendedor achar lá. O que está em Oportunidades se chama "oportunidade", NUNCA "fora de linha". args: {"produto","cor","origem":"estoque|repasse|producao|oportunidade","busca","tabela"}. "tabela" = o código da tabela de preço (E4880, E4867…): "o que tem na dispo com a tabela E4880", "produtos da E4807" (filtra só os dessa tabela e oferece o catálogo em PDF). "origem":"oportunidade" é a aba OPORTUNIDADES do Showroom (produtos fora de linha): "tem oportunidade de corrida?", "o que tem nas oportunidades de UA?", "oportunidade de chinelo feminino" (ponha as palavras do tipo em "busca"; produto é opcional). Diferente de consultar, que é o que o cliente JÁ pediu. Diga que é o saldo de agora, sem reserva. Só o saldo que vier aqui pode ser afirmado; sem saldo, diga que não tem. Mostre estoque, repasse e produção separados e NUNCA some um com o outro.',
+    '- meta_produtiva: RANKING do que a fábrica ainda vai PRODUZIR (o filtro "Meta produtiva" do Showroom), do maior para o menor, em pares que montam grade de 12 (nunca número quebrado). Use para "quais produtos têm meta produtiva", "o que tem mais meta produtiva", "ranking da produção prevista", "meta produtiva de corrida da UA". Traz a meta da cor e a do artigo inteiro (essa vale para qualquer cor e NUNCA se soma). A lista abre na aba TÊNIS (o que o vendedor quase sempre quer) e traz abas de Chinelos, Meias, Acessórios e Vestuário; se ele citar o tipo, ponha a palavra em busca ("ranking de meias" → busca: "meias"). NÃO é a meta de vendas do vendedor (essa é metas) nem a produção de um produto só (essa é disponivel). args: {"busca": as palavras do tipo (corrida, feminino, chinelo…), "produto", "marca":"OLY|UA"}.',
+    '- mais_estoque: RANKING do ESTOQUE (pronta entrega) do Showroom, do maior para o menor, com a grade de cada produto, em abas: abre em TÊNIS, com Chinelos, Meias, Acessórios e Vestuário ao lado (o tipo citado vai em busca e abre na aba dele). Use para "o que tem mais estoque na casa", "maiores estoques", "ranking do estoque", "o que tem mais pronta entrega de corrida". Para UM produto específico ("tem estoque do Bruma?") use disponivel. args: {"busca","produto","marca":"OLY|UA"}.',
+    '- campanhas_ativas: as CAMPANHAS DE INCENTIVO que valem hoje (prêmio por par ou caixa repassado), como a seta de campanhas do Showroom: quanto paga, quanto ele já fez e ganhou, o que espera aprovação, quantos dias faltam e quais produtos dela têm repasse no Showroom. Use para "quais campanhas estão ativas", "tem campanha valendo", "quanto eu já ganhei na campanha". O ranking de vendedores da campanha continua em resumo_repasses (ver: campanha). "Carta campanha" NÃO é daqui: é metas/carta. args: {}.',
     '- novidades_showroom: o que ENTROU de novo no Showroom (lote novo de repasse, produto novo no estoque e nas oportunidades), com o saldo de agora. Use para "o que entrou no Showroom", "o que chegou de novo", "novidades da dispo", "o que entrou essa semana". É o que o aviso (notificação) do Nexo avisou. args: {"dias": número (opcional; sem ele, a última leva de novidades; "hoje" = 1, "essa semana" = 7)}.',
     '- alertas: alertas de produto que o vendedor espera aparecer no Showroom. "criar um alerta", "novo alerta", "me avisa quando chegar X" → {"acao":"criar","produto":"X ou vazio"}; "meus alertas" → {"acao":"listar"}; "o que chegou dos meus alertas" → {"acao":"chegaram"}.',
     '- carteira_dia: resumo de UM dia da carteira: quanto ENTROU (pedidos novos) e quanto FATUROU (com nota), em pares de tênis/chinelo e peças de vestuário/acessórios, por cliente. Use para "o que entrou e faturou na minha carteira", "como foi ontem na carteira". args: {"dia":"AAAA-MM-DD" (sem ele, o último dia com movimento)}. Para período ou só entradas/saídas detalhadas, use movimento.',
@@ -2437,6 +2458,9 @@ const FERRAMENTAS = {
   fazer_pedido: a => agFazerPedido(a),
   metas: a => agMetas(a),
   meta_showroom: a => agMetaShowroom(a),
+  meta_produtiva: a => agMetaProdutiva(a),
+  mais_estoque: a => agMaisEstoque(a),
+  campanhas_ativas: () => agCampanhasAtivas(),
   carta: a => agCarta(a),
   reativar: a => agReativar(a),
   rfv: a => agRfv(a),
@@ -2463,7 +2487,7 @@ const FERRAMENTAS = {
   },
 };
 const ROTULO_FERRAMENTA = { fazer_pedido: 'Montando o pedido', consultar: 'Consultando a carteira', clientes_sem_pedido: 'Procurando quem não comprou', movimento: 'Olhando entradas e saídas',
-  ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', pdf_pedido: 'Procurando os pedidos do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
+  meta_produtiva: 'Olhando a meta produtiva', mais_estoque: 'Somando o estoque do Showroom', campanhas_ativas: 'Olhando as campanhas', ficha: 'Abrindo a ficha', clientes: 'Procurando no cadastro', disponivel: 'Olhando o Showroom', ebm_disponivel: 'Procurando o produto', repasses_cliente: 'Olhando os repasses do cliente', pdf_pedido: 'Procurando os pedidos do cliente', resumo_repasses: 'Montando o resumo de repasses', pedido: 'Procurando o pedido', dae: 'Procurando a nota', metas: 'Olhando as metas', catalogo: 'Preparando o catálogo', meta_showroom: 'Procurando no Showroom', carta: 'Calculando a carta', reativar: 'Procurando quem parou de comprar', rfv: 'Olhando quem comprou em cada semestre', problemas: 'Procurando pedidos com problema', detalhe_pedido: 'Abrindo o detalhe dos pedidos', carteira_valor: 'Somando a carteira em R$', margem: 'Calculando a margem', grade_fora_padrao: 'Comparando as grades', sem_grade: 'Procurando pedido sem grade', resumo_cliente: 'Montando o resumo do cliente', desmembramento: 'Olhando o desmembramento', novidades_showroom: 'Vendo o que entrou no Showroom', clientes_ebm: 'Olhando os clientes no EBM', carteira_dia: 'Olhando o dia da carteira', alertas: 'Olhando os alertas', colecao_falta: 'Comparando com a coleção', preco_comparado: 'Comparando os preços', link_cliente: 'Montando o link', catalogo_produtos: 'Procurando no catálogo', foto_produto: 'Procurando a foto', baixar: 'Gerando o arquivo', boleto: 'Buscando os boletos no EBM (pode levar 1 minuto)' };
 
 /* disponivel: "tem tal produto?". Varre o Showroom com a MESMA conta da tela
    (js/disponivel.js): saldo menos o que já foi pedido, cota do rateio, ocultos,
@@ -2486,6 +2510,9 @@ async function baseDisponivel() {
     .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { sensitivity: 'base' }));
   // A pronta entrega fatura na próxima quinzena que ainda não começou, não no mês de hoje: vem pronto na base.
   lista.prevFat = String((disponib.find(x => x.prevFat) || {}).prevFat || '').trim();
+  // Tudo o que a montagem achou, inclusive o que só tem meta produtiva (da cor ou do artigo), que não é
+  // saldo e por isso fica fora da lista acima. O ranking de meta produtiva lê daqui (16/12/2026).
+  lista.todos = [...mapa.values()];
   _dispBase = { em: Date.now(), lista };
   return lista;
 }
@@ -2707,6 +2734,168 @@ async function agDisponivel(a) {
   const outDisp = { res, texto: avisoCor + 'Saldo de agora (não é reserva; muda a cada pedido):\n' + linhas.slice(0, 25).join('\n') + corte };
   // A cor que ele pediu não tem: oferece o alerta já com essa cor (08/12/2026).
   return avisoCor ? alertaOferta(outDisp, termo, a.cor) : outDisp;
+}
+
+/* ── Rankings do Showroom (16/12/2026) ────────────────────────────────────────────────────
+   O que ele pediu ao ver o filtro "Meta produtiva" e a seta de campanhas da vitrine nova:
+   "quais produtos têm meta produtiva?", "o que tem mais estoque na casa?" e "quais campanhas
+   estão ativas?". Os números saem da MESMA montagem da tela (js/disponivel.js), com a visão
+   de cada vendedor. */
+const RANK_VAZIAS = new Set([...OPORT_VAZIAS, 'META', 'METAS', 'PRODUTIVA', 'PRODUTIVAS', 'PRODUCAO', 'PREVISTA', 'PREVISAO', 'ESTOQUE', 'ESTOQUES',
+  'MAIS', 'MAIOR', 'MAIORES', 'MENOR', 'MENOS', 'CASA', 'RANKING', 'GRADE', 'GRADES', 'PARES', 'PAR', 'LISTAR', 'QUANTO', 'QUANTOS', 'TODOS', 'TODAS',
+  'MOSTRAR', 'PRONTA', 'ENTREGA', 'QUEM', 'SAO', 'ESSES', 'ESSAS', 'TEMOS', 'TEM', 'MARCA', 'GERAL']);
+// Filtro comum dos rankings: marca e as palavras que sobram da frase (corrida, feminino, chinelo, o nome do produto).
+async function filtroRanking(L, a) {
+  let cat = []; try { cat = await catCarregar(); } catch (e) {}
+  const segDe = o => { const c = cat.find(r => String(r.codigo) === String(o.artigo)); return c ? `${c.segmento} ${c.categoria} ${CAT_CATEGORIAS[c.categoria] || ''} ${c.genero}` : ''; };
+  a = separaMarca({ ...a });
+  if (!a.marca) a.marca = marcaPedida(a.busca) || undefined;
+  const alvoDe = o => norm(`${o.nome} ${o.artigo} ${o.categoria} ${o.genero} ${segDe(o)}`);
+  const alvos = L.map(alvoDe);
+  const pals = norm([a.produto, a.busca].filter(Boolean).join(' ')).split(/[^A-Z0-9]+/)
+    .filter(w => w.length >= 3 && !RANK_VAZIAS.has(w) && !MARCA_UA_RX.test(w) && !MARCA_OLY_RX.test(w))
+    // O tipo (meias, chinelo, vestuário…) escolhe a ABA em que a lista abre; não filtra, senão as outras abas sumiam.
+    .filter(w => abaPedida(w) === 'tenis' && !/^TENIS$/.test(w))
+    // Palavra que não está em produto nenhum é da frase ("vendedor", "cliente"), não da busca.
+    .filter(w => CAT_PALAVRA_CATEGORIA[w] || alvos.some(t => t.includes(w) || t.includes(w.replace(/S$/, ''))));
+  const casaPal = o => pals.every(w => { const cod = CAT_PALAVRA_CATEGORIA[w]; const alvo = alvoDe(o);
+    if (cod) return alvo.includes(norm(CAT_CATEGORIAS[cod] || cod)) || new RegExp('(^|[^A-Z0-9])' + cod.replace(/[^A-Z0-9]/g, '') + '([^A-Z0-9]|$)').test(alvo) || alvo.includes(w);
+    return alvo.includes(w) || alvo.includes(w.replace(/S$/, '')) || (w.endsWith('A') && alvo.includes(w.slice(0, -1) + 'O')); });
+  const quem = [a.marca ? (a.marca === 'UA' ? 'Under Armour' : 'Olympikus') : '', pals.join(' ').toLowerCase()].filter(Boolean).join(' · ');
+  return { quem, aba: abaPedida([a.produto, a.busca].filter(Boolean).join(' ')),
+    casa: o => (!a.marca || (a.marca === 'UA') === /ua|under/i.test(o.marca)) && casaPal(o) };
+}
+/* Abas dos rankings (16/12/2026, pedido dele): "geralmente os vendedores querem de tênis". A lista abre
+   em Tênis e as outras ficam em abas ao lado — sem isso as meias (meta do artigo de 750 mil pares) e as
+   camisetas UA tomavam o topo. Citou o tipo na frase ("ranking de meias"), abre nessa aba. As meias
+   vêm como ACESSORIO na base: separa pelo nome. */
+const ABAS_RANK = [['tenis', 'Tênis'], ['chinelo', 'Chinelos'], ['meia', 'Meias'], ['acessorio', 'Acessórios'], ['vestuario', 'Vestuário']];
+const tipoRank = o => { const c = String(o.categoria || '').toUpperCase(), n = norm(o.nome);
+  return c === 'MEIA' || /\bMEIAS?\b/.test(n) ? 'meia' : c === 'CHINELO' ? 'chinelo' : c === 'ACESSORIO' ? 'acessorio' : c === 'VESTUARIO' ? 'vestuario' : 'tenis'; };
+function abaPedida(frase) {
+  const t = norm(frase);
+  if (/\bMEIAS?\b/.test(t)) return 'meia';
+  if (/\b(CHINELOS?|SANDALIAS?|SLIDES?)\b/.test(t)) return 'chinelo';
+  if (/\b(ACESSORIOS?|MOCHILAS?|BONES?|BOLSAS?|NECESSAIRES?|VISEIRAS?)\b/.test(t)) return 'acessorio';
+  if (/\b(VESTUARIOS?|ROUPAS?|CAMISETAS?|CAMISAS?|BERMUDAS?|SHORTS?|JAQUETAS?|CALCAS?|REGATAS?|TOPS?|LEGGINGS?)\b/.test(t)) return 'vestuario';
+  return 'tenis';
+}
+// Divide as linhas do ranking em abas (só as que têm linha). A aba ativa vira o res principal, que é o
+// que a IA lê, o "Baixar" exporta e o "manda em PDF" pega depois.
+function rankEmAbas(rows, tipoDe, base, pedida) {
+  const abas = ABAS_RANK.map(([id, nome]) => ({ id, nome, res: { ...base, rows: rows.filter(r => tipoDe(r) === id) } })).filter(x => x.res.rows.length);
+  let ativa = abas.findIndex(x => x.id === pedida); if (ativa < 0) ativa = 0;
+  const act = abas[ativa];
+  const res = { ...act.res, entendi: [...base.entendi, esc(act.nome.toLowerCase())], abas: abas.length > 1 ? abas : null, abaAtiva: ativa };
+  abas.forEach(x => { x.res.entendi = [...base.entendi, esc(x.nome.toLowerCase())]; });
+  return { res, act, abas, pedidaVazia: pedida !== 'tenis' && act.id !== pedida };
+}
+const fotoLado = (art, cor) => `<div class="det-lado"><div class="det-foto" data-foto-art="${esc(art)}" data-foto-cor="${esc(cor)}"></div><div class="det-pdv"></div></div>`;
+
+/* meta_produtiva: o que a fábrica ainda vai produzir (o filtro "Meta produtiva" do Showroom).
+   Regra dele (16/12/2026): do maior para o menor, e só número que monta grade de 12 — nada de
+   número quebrado. Por isso cada meta desce para o múltiplo de 12 de baixo, e o que não chega
+   a 12 nem aparece. Vale a meta da COR e a do ARTIGO (coluna T. ART), como no filtro da tela;
+   a do artigo é o mesmo bolo para todas as cores, então entra UMA vez por artigo e nunca se soma. */
+const GRADE_DE = 12;
+const emGrades = v => Math.floor((Number(v) || 0) / GRADE_DE) * GRADE_DE;
+async function agMetaProdutiva(a) {
+  let L; try { L = await baseDisponivel(); } catch (e) { return { erro: 'Não consegui ler o Showroom agora: ' + (e.message || e) }; }
+  const todos = L.todos || L, f = await filtroRanking(todos, a), daqui = todos.filter(f.casa);
+  const janTxt = js => (js || []).filter(j => emGrades(j.v) >= GRADE_DE).map(j => `${j.rot}: ${fmt(emGrades(j.v))}`).join(' · ');
+  const rows = [];
+  for (const o of daqui) if (emGrades(o.metaProdutiva) >= GRADE_DE) {
+    const p = emGrades(o.metaProdutiva);
+    rows.push([o.nome, o.cor, 'Desta cor', p, p / GRADE_DE, o.metaInicio ? o.metaInicio.rot : '', o.pdv ? detMoeda(o.pdv) : '', o.artigo, janTxt(o.metaJanelas), o.cor, tipoRank(o)]);
+  }
+  const porArt = new Map();
+  for (const o of daqui) if (o.metaArtigo && emGrades(o.metaArtigo.total) >= GRADE_DE) {
+    const x = porArt.get(o.artigo) || { o, cores: [] }; x.cores.push(o.cor); porArt.set(o.artigo, x);
+  }
+  for (const { o, cores } of porArt.values()) {
+    const p = emGrades(o.metaArtigo.total), j0 = o.metaArtigo.janelas[0];
+    rows.push([o.nome, cores.length === 1 ? 'Qualquer cor' : `Qualquer cor (${cores.length})`, 'Do artigo', p, p / GRADE_DE, j0 ? j0.rot : '', o.pdv ? detMoeda(o.pdv) : '', o.artigo, janTxt(o.metaArtigo.janelas), cores.join(', '), tipoRank(o)]);
+  }
+  rows.sort((x, y) => y[3] - x[3] || x[0].localeCompare(y[0], 'pt-BR'));
+  if (!rows.length) return { texto: `Nenhum produto${f.quem ? ' com ' + f.quem : ''} tem meta produtiva que monte uma grade de ${GRADE_DE} pares hoje no Showroom. Diga isso.` };
+  const base = { entendi: ['<b>Meta produtiva no Showroom</b>', ...(f.quem ? [esc(f.quem)] : []), esc(`do maior para o menor · em grades de ${GRADE_DE}`)],
+    cols: ['Produto', 'Cor', 'Meta', 'Pares', `Grades de ${GRADE_DE}`, 'A partir de', 'PDV', 'Referência', 'Janelas', 'Cores', 'Tipo'], num: [3, 4], data: [], totais: null, resumo: '',
+    curtos: { [`Grades de ${GRADE_DE}`]: 'Grades', 'A partir de': 'Desde' },
+    oculta: [2, 6, 7, 8, 9, 10], detalhe: () => '',
+    detalheHtml: r => `<div class="det-com-foto"><div class="det-dados">${fichaHtml([['Referência', esc(r[7])],
+      ['Meta', esc(r[2] === 'Do artigo' ? 'Do artigo inteiro: a cor se escolhe no pedido. Não é saldo de cada cor.' : 'Desta cor')],
+      ['Pares', esc(`${fmt(r[3])} (${fmt(r[4])} grade${r[4] === 1 ? '' : 's'} de ${GRADE_DE})`)], ['Janelas', esc(r[8])],
+      ...(r[2] === 'Do artigo' ? [['Cores no Showroom', esc(r[9])]] : []), ['PDV', esc(r[6])]])}` +
+      `<div class="pr-sub">Produção prevista: a grade quem monta é o vendedor, no pedido.</div></div>${fotoLado(r[7], r[9].split(', ')[0])}</div>` };
+  const { res, act, abas, pedidaVazia } = rankEmAbas(rows, r => r[10], base, f.aba);
+  const lin = act.res.rows, nArt = lin.filter(r => r[2] === 'Do artigo').length, nCor = lin.length - nArt;
+  const outras = abas.filter(x => x !== act).map(x => `${x.nome} ${x.res.rows.length}`).join(', ');
+  return { res, texto: `Meta produtiva no Showroom${f.quem ? ' (' + f.quem + ')' : ''}, aba ${act.nome.toUpperCase()}: ${lin.length} linha(s), do maior para o menor` +
+    `${nArt ? ` (${nCor} com meta da cor, ${nArt} com meta do artigo inteiro)` : ''}. Os pares já estão arredondados para baixo em grades de ${GRADE_DE}; o que não monta uma grade de ${GRADE_DE} ficou de fora.` +
+    `${pedidaVazia ? ' O tipo que ele pediu não tem meta produtiva agora: diga isso antes.' : ''}${outras ? ` As outras abas da lista: ${outras} (ele toca para trocar; cite que existem, sem listar).` : ''}\n` +
+    lin.slice(0, 15).map((r, i) => `${i + 1}. ${r[0]} ${r[2] === 'Do artigo' ? '(meta do ARTIGO, qualquer cor)' : r[1]}: ${fmt(r[3])} pares = ${fmt(r[4])} grades de ${GRADE_DE}${r[5] ? ', a partir de ' + r[5] : ''}`).join('\n') +
+    `\nÉ produção prevista na fábrica, não estoque: sem grade fechada, quem monta é o vendedor no pedido. A meta do ARTIGO é o mesmo número para todas as cores dele: nunca some com a da cor nem multiplique pelas cores. Fale sempre em pares múltiplos de ${GRADE_DE}, como está acima, e nunca em número quebrado. A lista já apareceu (tocando na linha, a foto e as janelas); cite os maiores em ordem e não copie a lista.` };
+}
+
+/* mais_estoque: o ranking da pronta entrega (abas Estoque e Oportunidades do Showroom), do maior para o
+   menor, com a grade de cada um no formato de sempre (tamanhos em cima, pares embaixo). */
+async function agMaisEstoque(a) {
+  let L; try { L = await baseDisponivel(); } catch (e) { return { erro: 'Não consegui ler o Showroom agora: ' + (e.message || e) }; }
+  const f = await filtroRanking(L, a);
+  const rows = L.filter(o => o.pronta && f.casa(o)).map(o => [o.nome, o.cor, o.foraDeLinha ? 'Oportunidades' : 'Estoque', o.pronta.total,
+    DISPONIVEL.faixaDeGrade(Object.keys(o.pronta.grade)), o.pdv ? detMoeda(o.pdv) : '', o.artigo, gradeTexto(o.pronta.grade),
+    (o.campanhas || []).map(c => c.codigoTabela).filter(Boolean).join('/'), tipoRank(o)]);
+  rows.sort((x, y) => y[3] - x[3] || x[0].localeCompare(y[0], 'pt-BR'));
+  if (!rows.length) return { texto: `Nada em estoque (pronta entrega)${f.quem ? ' com ' + f.quem : ''} no Showroom agora. Diga isso.` };
+  const fat = L.prevFat ? `fatura ${L.prevFat.toLowerCase()}` : 'pronta entrega';
+  const base = { entendi: ['<b>Mais estoque no Showroom</b>', ...(f.quem ? [esc(f.quem)] : []), esc(`do maior para o menor · ${fat}`)],
+    cols: ['Produto', 'Cor', 'Aba', 'Pares', 'Grade', 'PDV', 'Referência', 'Grade completa', 'Tabela', 'Tipo'], num: [3], data: [], totais: null, resumo: '',
+    oculta: [5, 6, 7, 8, 9], detalhe: () => '',
+    detalheHtml: r => `<div class="det-com-foto"><div class="det-dados">${fichaHtml([['Referência', esc(r[6])], ['Aba', esc(r[2] + ' · ' + fat)], ['Tabela', esc(r[8])], ['PDV', esc(r[5])]])}` +
+      `${gradeTabela(gradeDoTexto(r[7]))}</div>${fotoLado(r[6], r[1])}</div>` };
+  const { res, act, abas, pedidaVazia } = rankEmAbas(rows, r => r[9], base, f.aba);
+  const lin = act.res.rows, un = ['vestuario', 'acessorio'].includes(act.id) ? 'peças' : 'pares';
+  const outras = abas.filter(x => x !== act).map(x => `${x.nome} ${x.res.rows.length}`).join(', ');
+  return { res, texto: `Estoque (pronta entrega) no Showroom${f.quem ? ' (' + f.quem + ')' : ''}, aba ${act.nome.toUpperCase()}: ${lin.length} produto(s)/cor(es), do maior para o menor, ${fat}.` +
+    `${pedidaVazia ? ' O tipo que ele pediu não tem estoque agora: diga isso antes.' : ''}${outras ? ` As outras abas da lista: ${outras} (ele toca para trocar; cite que existem, sem listar).` : ''}\n` +
+    lin.slice(0, 15).map((r, i) => `${i + 1}. ${r[0]} ${r[1]} (aba ${r[2]}): ${fmt(r[3])} ${un}, grade ${r[7]}`).join('\n') +
+    '\nÉ o saldo de agora (muda a cada pedido). A grade de cada um aparece ao tocar na linha, com os tamanhos em cima e as quantidades embaixo. Cite os maiores em ordem e não copie a lista. Oportunidades é "oportunidade", nunca "fora de linha".' };
+}
+
+/* campanhas_ativas: a seta de campanhas do Showroom, no chat. Cada campanha de incentivo que vale
+   hoje para quem pergunta: quanto paga, quanto ele já fez, o que espera aprovação, quantos dias
+   faltam e quais produtos dela têm repasse no Showroom agora. Vendedor vê a parte dele; CMS vê o total. */
+async function agCampanhasAtivas() {
+  if (typeof INCENTIVO === 'undefined') return { erro: 'O módulo de campanhas não carregou.' };
+  const pedidosAgora = async () => { try { const r = await fetch(WORKER_URL, { cache: 'no-store' }); if (r.ok) return await r.json(); } catch (_) {}
+    try { const r = await fetch('../data/pedidos.json', { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch (_) {} return null; };
+  const [camps, pedidos] = await Promise.all([chamarWorker('getCampanhas', {}, 10000).then(x => Array.isArray(x) ? x : null).catch(() => null), pedidosAgora()]);
+  if (!camps) return { erro: 'Não consegui ler as campanhas agora.' };
+  const cod = String(APP.sessao.codigo || '').trim();
+  const vale = camps.filter(c => INCENTIVO.campanhaVale(c) && (APP.veTudo || INCENTIVO.campanhaDoVendedor(c, cod)));
+  if (!vale.length) return { texto: `Nenhuma campanha de incentivo ativa agora${APP.veTudo ? '' : ' para este vendedor'}. Diga isso.` };
+  let L = []; try { L = await baseDisponivel(); } catch (_) {}
+  const ped = Array.isArray(pedidos) ? pedidos : [];
+  const rows = vale.map(c => {
+    const ap = APP.veTudo ? INCENTIVO.apurarCampanha(c, ped) : INCENTIVO.minhaParteNaCampanha(c, ped, cod);
+    const qtd = ap.qtd || 0, espera = (ap.qtdPendentes != null ? ap.qtdPendentes : ap.pendentes) || 0, dias = INCENTIVO.diasRestantes(c);
+    const naVitrine = L.filter(o => o.repasse && INCENTIVO.itemDaCampanha(c, { produto: o.nome || o.artigo, cor: o.cor }));
+    const fim = c.fim ? String(c.fim).slice(0, 10).split('-').reverse().join('/') : '';
+    return [c.nome || 'Campanha', `${INCENTIVO.dinheiro(c.valor)}/${INCENTIVO.unidadeCurta(c)}`, INCENTIVO.dinheiro(ap.premio || 0), qtd,
+      dias ? `${dias} dia${dias === 1 ? '' : 's'}` : 'último dia', naVitrine.length, (c.produtos || []).join(', '), espera, fim,
+      naVitrine.map(o => `${o.nome} ${o.cor}: ${fmt(o.repasse.total || o.repasse.lotes.reduce((n, l) => n + (l.saldo || 0), 0))} pares`).join(' · '),
+      INCENTIVO.rotuloUnidade(c, qtd), !APP.veTudo && ap.posicao ? `${ap.posicao}º de ${ap.participantes}` : ''];
+  });
+  const res = { entendi: ['<b>Campanhas de incentivo ativas</b>', esc(APP.veTudo ? 'o escritório todo' : 'a parte deste vendedor')],
+    cols: ['Campanha', 'Paga', 'Prêmio até agora', 'Feito', 'Faltam', 'No Showroom', 'Produtos', 'Esperando aprovação', 'Termina', 'Repasse agora', 'Unidade', 'Posição'],
+    num: [3, 5, 7], data: [], totais: null, resumo: '', curtos: { 'Prêmio até agora': 'Prêmio', 'No Showroom': 'Produtos aqui' },
+    rows, oculta: [6, 7, 8, 9, 10, 11], detalhe: () => '',
+    detalheHtml: r => fichaHtml([['Paga', esc(r[1])], ['Termina', esc(r[8] + ' · faltam ' + r[4])], ['Feito', esc(`${fmt(r[3])} ${r[10]}${r[7] ? ` · +${fmt(r[7])} esperando aprovação` : ''}`)],
+      ['Posição', esc(r[11])], ['Produtos da campanha', esc(r[6])], ['Com repasse no Showroom agora', esc(r[9] || 'nenhum')]]) };
+  return { res, texto: `${vale.length} campanha(s) de incentivo ativa(s)${APP.veTudo ? ' (números do escritório todo)' : ' para ele (números só dele)'}:\n` +
+    rows.map(r => `${r[0]}: paga ${r[1]}, termina ${r[8]} (faltam ${r[4]}); ${APP.veTudo ? 'o time fez' : 'ele fez'} ${fmt(r[3])} ${r[10]}, prêmio ${r[2]}` +
+      `${r[7] ? `, mais ${fmt(r[7])} esperando aprovação` : ''}${r[11] ? `, posição ${r[11]}` : ''}; produtos: ${r[6] || '—'}; com repasse no Showroom agora: ${r[9] || 'nenhum'}`).join('\n') +
+    '\nA campanha paga por par (ou caixa) REPASSADO; produto de coleção (bolsão) não conta. A lista já apareceu; resuma cada campanha em uma frase e, se houver repasse no Showroom dos produtos dela, diga quais para ele oferecer.' };
 }
 
 /* repasses_cliente: o que foi repassado para um cliente. A mesma leitura da aba Repasses da
@@ -5206,9 +5395,19 @@ async function agResumoCliente(a) {
   const D = APP.dic, hoje = diaDe(hojeIso()), sAtual = semestreDe(hoje), sAnt = semestreDe(sAtual.de - 1);
   let cartP = 0, cartR = 0, semValor = 0, fatAtual = 0, fatAnt = 0, ultima = -1;
   const meses = new Map(), lojas = new Set(), vend = new Set();
+  /* O que faturou nos últimos 6 meses (o mês de hoje e os 5 de trás) e o que tem em carteira, por
+     produto e mês: pedido dele em 16/12/2026, para chegar na visita sabendo o que o cliente comprou
+     e o que ainda vai receber. */
+  const dHoje = new Date(hoje * 86400000), ini6 = Date.UTC(dHoje.getUTCFullYear(), dHoje.getUTCMonth() - 5, 1) / 86400000;
+  const meses6 = Array.from({ length: 6 }, (_, i) => mesDoDia(Date.UTC(dHoje.getUTCFullYear(), dHoje.getUTCMonth() - 5 + i, 1) / 86400000));
+  const nomeProd = r => { const x = D.ref[r[C.REF]] || []; return String(x[1] || x[0] || '?').trim(); };
+  const somaEm = (mapa, nome, k, q) => { const m = mapa.get(nome) || new Map(); m.set(k, (m.get(k) || 0) + q); mapa.set(nome, m); };
+  const fatProd = new Map(), cartProd = new Map();
   for (const r of APP.L) {
     if (!E.ok(r)) continue;
     lojas.add(r[C.CLI]); vend.add(D.prep[r[C.PREP]]);
+    if (r[C.FAT] > 0 && r[C.DFAT] >= ini6 && r[C.DFAT] <= hoje) somaEm(fatProd, nomeProd(r), mesDoDia(r[C.DFAT]).k, r[C.FAT]);
+    if (r[C.CART] > 0) somaEm(cartProd, nomeProd(r), mesDoDia(r[C.PREV]).k, r[C.CART]);
     if (r[C.FAT] > 0) {
       if (r[C.DFAT] >= sAtual.de && r[C.DFAT] <= sAtual.ate) fatAtual += r[C.FAT];
       if (r[C.DFAT] >= sAnt.de && r[C.DFAT] <= sAnt.ate) fatAnt += r[C.FAT];
@@ -5241,19 +5440,43 @@ async function agResumoCliente(a) {
   try { const sg = await agSemGrade({ cliente: a.cliente, vendedor: a.vendedor }); semG = sg.res ? new Set(sg.res.rows.flatMap(r => String(r[4]).split(','))).size : 0; } catch (e) {}
   const prox = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0])).slice(0, 4).map(([, m]) => m);
   const variou = fatAnt ? Math.round((fatAtual / fatAnt - 1) * 100) : null;
+  // Tabela produto × mês: do maior para o menor, 15 produtos e o resto numa linha só, com o total no fim.
+  const tabMes = (titulo, porProd, cols) => {
+    const ln = [...porProd.entries()].map(([n, m]) => ({ n, m, t: cols.reduce((s, c) => s + (m.get(c.k) || 0), 0) })).filter(x => x.t > 0).sort((x, y) => y.t - x.t || x.n.localeCompare(y.n, 'pt-BR'));
+    if (!ln.length) return '';
+    const vis = ln.slice(0, 15), resto = ln.slice(15);
+    if (resto.length) { const m = new Map(); for (const x of resto) for (const [k, q] of x.m) m.set(k, (m.get(k) || 0) + q); vis.push({ n: `Outros ${resto.length} produtos`, m, t: resto.reduce((s, x) => s + x.t, 0), outros: true }); }
+    const cel = q => `<td>${q ? fmt(q) : ''}</td>`;
+    return `<div class="rc-t" style="margin-top:12px">${titulo}</div><div class="rc-tab-wrap"><table class="det-grade rc-tab"><tr><th class="prod">Produto</th>${cols.map(c => `<th>${esc(c.rot)}</th>`).join('')}<th class="tot">Total</th></tr>` +
+      vis.map(x => `<tr${x.outros ? ' class="outros"' : ''}><td class="prod">${esc(x.n)}</td>${cols.map(c => cel(x.m.get(c.k))).join('')}<td class="tot">${fmt(x.t)}</td></tr>`).join('') +
+      `<tr class="soma"><td class="prod">Total</td>${cols.map(c => cel(ln.reduce((s, x) => s + (x.m.get(c.k) || 0), 0))).join('')}<td class="tot">${fmt(ln.reduce((s, x) => s + x.t, 0))}</td></tr></table></div>`;
+  };
+  const fat6 = meses6.map(m => ({ ...m, q: [...fatProd.values()].reduce((s, x) => s + (x.get(m.k) || 0), 0) })), tot6 = fat6.reduce((s, m) => s + m.q, 0);
+  // Carteira: um mês por coluna; mais de 6 meses, os últimos juntam em "depois".
+  const mesesCart = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([k, m]) => ({ k, rot: m.rot }));
+  if (mesesCart.length > 6) { const dep = new Set(mesesCart.slice(5).map(x => x.k)); for (const m of cartProd.values()) for (const k of [...m.keys()]) if (dep.has(k)) { m.set('depois', (m.get('depois') || 0) + m.get(k)); m.delete(k); }
+    mesesCart.splice(5, mesesCart.length, { k: 'depois', rot: 'depois' }); }
+  const topFat = [...fatProd.entries()].map(([n, m]) => [n, [...m.values()].reduce((s, q) => s + q, 0)]).sort((x, y) => y[1] - x[1]).slice(0, 5);
+  const topCart = [...cartProd.entries()].map(([n, m]) => [n, [...m.values()].reduce((s, q) => s + q, 0)]).sort((x, y) => y[1] - x[1]).slice(0, 5);
   const bloco = (t, v, sub) => `<div class="rc-b"><div class="rc-t">${t}</div><div class="rc-v">${v}</div>${sub ? `<div class="rc-s">${sub}</div>` : ''}</div>`;
   const cartao = `<div class="resumo-cli"><div class="rc-nome">${esc(E.quem)}${lojas.size > 1 ? ` <span>${lojas.size} lojas</span>` : ''}</div><div class="rc-grade">` +
     bloco('Carteira', cartR ? esc(detMoeda(cartR)) : `${fmt(cartP)} pares`, `${fmt(cartP)} pares${semValor ? ` · ${fmt(semValor)} sem valor (antigos)` : ''}`) +
     bloco('Próximas previsões', prox.length ? prox.map(m => `<div class="rc-l"><span>${esc(m.rot)}</span><b>${fmt(m.pares)} pares</b></div>`).join('') : 'nada em carteira', '') +
+    bloco('Faturado · últimos 6 meses', fat6.map(m => `<div class="rc-l"><span>${esc(m.rot)}</span><b>${m.q ? fmt(m.q) + ' pares' : '—'}</b></div>`).join(''), `${fmt(tot6)} pares no total`) +
     bloco(`Faturado ${sAtual.rot}`, `${fmt(fatAtual)} pares`, `${sAnt.rot}: ${fmt(fatAnt)} pares${variou != null ? ` (${variou >= 0 ? '+' : ''}${variou}%)` : ''}${ultima >= 0 ? ` · última nota ${dataDe(ultima)}` : ''}`) +
     bloco('Margem (markup)', mk ? `markup ${esc(mk)}` : 'sem dado', '') +
     bloco('Atenção', prob || semG ? [prob && `${prob} pedido(s) com problema`, semG && `${semG} GCI(s) sem grade`].filter(Boolean).join(' · ') : 'nada pendente', '') +
-    `</div>${grades.length ? `<div class="rc-t" style="margin-top:8px">Grade de costume</div>` + grades.map(g => `<div class="rc-s">${esc(g.fx)} · ${g.fatia}% das caixas</div>${gradeTabela(g.pad.split(' ').map(x => x.split(':')).map(([t, q]) => [t, Number(q)]))}`).join('') : ''}</div>`;
+    `</div>${grades.length ? `<div class="rc-t" style="margin-top:8px">Grade de costume</div>` + grades.map(g => `<div class="rc-s">${esc(g.fx)} · ${g.fatia}% das caixas</div>${gradeTabela(g.pad.split(' ').map(x => x.split(':')).map(([t, q]) => [t, Number(q)]))}`).join('') : ''}` +
+    tabMes('Faturado por produto · últimos 6 meses', fatProd, meses6) + tabMes('Carteira por produto · mês da previsão', cartProd, mesesCart) + `</div>`;
   return { cartao, texto: `Resumo de ${E.quem} (${lojas.size} loja(s), vendedor ${[...vend].join('/')}): carteira ${cartR ? detMoeda(cartR) + ' em ' : ''}${fmt(cartP)} pares` +
     (prox.length ? `; próximas previsões ${prox.map(m => `${m.rot} ${fmt(m.pares)} pares`).join(', ')}` : '') +
     `; faturado ${sAtual.rot} ${fmt(fatAtual)} pares (${sAnt.rot}: ${fmt(fatAnt)})${ultima >= 0 ? `, última nota ${dataDe(ultima)}` : ''}` +
     (mk ? `; markup médio ${mk}` : '') + (grades.length ? `; grade de costume ${grades.map(g => `${g.fx}: ${g.pad}`).join(' | ')}` : '') +
     (prob ? `; ${prob} pedido(s) com problema` : '') + (semG ? `; ${semG} GCI(s) sem grade` : '') + '.' +
+    `\nFaturado nos últimos 6 meses: ${fat6.map(m => `${m.rot} ${fmt(m.q)}`).join(', ')} (${fmt(tot6)} pares).` +
+    (topFat.length ? ` Mais faturados nesses 6 meses: ${topFat.map(([n, q]) => `${n} ${fmt(q)}`).join(', ')}.` : '') +
+    (topCart.length ? ` Maiores na carteira: ${topCart.map(([n, q]) => `${n} ${fmt(q)}`).join(', ')}.` : '') +
+    ' As tabelas por produto e mês (faturado e carteira) estão no cartão.' +
     '\nO cartão com tudo isso já apareceu. Responda em 2 ou 3 frases com o que mais importa para a visita (o que vai faturar, se o faturado caiu ou subiu, o que está pendente); não repita o cartão.' };
 }
 
@@ -5868,6 +6091,7 @@ const paraIA = (nome, out) => `[resultado de ${nome}]\n` + (out.erro ? 'ERRO: ' 
 
 // Tabelas que a IA usou ficam embaixo da resposta, fechadas, com Excel e PDF.
 function agTabelaHtml(res, i) {
+  if (res.abas) return agTabelaAbasHtml(res, i);
   const n = res.rows.length;
   return `<details class="ag-tab"><summary><span class="ver">${n ? `Toque para ver a lista (${fmt(n)} ${n === 1 ? 'linha' : 'linhas'})` : 'Lista vazia'}</span>` +
     `<span class="sobre">${esc(textoPlano(res.entendi.join(' · ')))}</span></summary>` +
@@ -5876,6 +6100,26 @@ function agTabelaHtml(res, i) {
     `<div class="acoes">${res.rows.length > MOSTRAR ? `<button class="btn-sec" data-ag="todas" data-i="${i}">Ver todas (${fmt(res.rows.length)})</button>` : ''}` +
     `<button class="btn-sec" data-ag="xlsx" data-i="${i}">Baixar Excel</button><button class="btn-sec" data-ag="pdf" data-i="${i}">${esc(res.rotuloPdf || 'Baixar PDF')}</button></div></details>`;
 }
+
+/* Lista com abas (os rankings do Showroom, 16/12/2026): uma fileira de abas que rola para o lado no
+   celular, e cada aba com a própria tabela, "Ver todas", Excel e PDF. data-aba diz de qual aba é o botão. */
+function agTabelaAbasHtml(res, i) {
+  const at = res.abaAtiva || 0, tot = res.abas.reduce((n, x) => n + x.res.rows.length, 0);
+  const bts = res.abas.map((x, k) => `<button type="button" class="ag-aba${k === at ? ' on' : ''}" data-aba-bt="${k}" aria-pressed="${k === at}">${esc(x.nome)}<span class="q">${fmt(x.res.rows.length)}</span></button>`).join('');
+  const pains = res.abas.map((x, k) => { const r = x.res, n = r.rows.length;
+    return `<div class="ag-aba-painel" data-aba-painel="${k}"${k === at ? '' : ' hidden'}>${tabelaHtml(r, MOSTRAR)}<div class="acoes">` +
+      `${n > MOSTRAR ? `<button class="btn-sec" data-ag="todas" data-i="${i}" data-aba="${k}">Ver todas (${fmt(n)})</button>` : ''}` +
+      `<button class="btn-sec" data-ag="xlsx" data-i="${i}" data-aba="${k}">Baixar Excel</button><button class="btn-sec" data-ag="pdf" data-i="${i}" data-aba="${k}">Baixar PDF</button></div></div>`; }).join('');
+  return `<details class="ag-tab"><summary><span class="ver">Toque para ver a lista (${fmt(tot)} linhas, em ${res.abas.length} abas)</span>` +
+    `<span class="sobre">${esc(textoPlano(res.entendi.slice(0, -1).join(' · ')))}</span></summary><div class="ag-abas" role="group" aria-label="Tipo de produto">${bts}</div>${pains}</details>`;
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-aba-bt]'); if (!b) return;
+  const box = b.closest('.ag-tab'); if (!box) return;
+  box.querySelectorAll('[data-aba-bt]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  box.querySelectorAll('[data-aba-painel]').forEach(p => { p.hidden = p.dataset.abaPainel !== b.dataset.abaBt; });
+  b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+});
 
 // O histórico vai inteiro, mas resultado antigo de ferramenta vai resumido:
 // a IA precisa do que respondeu, não de cada linha de três perguntas atrás.
@@ -6341,6 +6585,17 @@ function corrigeFerramenta(texto, r, passo) {
   // "Oportunidade(s)" é a aba do Showroom: vai para o disponível com essa origem, com a frase como busca.
   if (passo === 1 && /\boportunidades?\b/i.test(texto) && !/tabela|e4867|campanha de/i.test(texto) && ['disponivel', 'consultar', 'catalogo_produtos', 'colecao_falta', 'meta_showroom'].includes(r.nome))
     return { ...r, nome: 'disponivel', args: { origem: 'oportunidade', busca: texto, produto: (r.args && r.args.produto) || undefined } };
+  // Os rankings do Showroom (16/12/2026). "Meta produtiva" é produção prevista, não a meta de vendas;
+  // "mais estoque" é o ranking da pronta entrega; "campanhas ativas" é o incentivo, não a carta.
+  { const vai = ['disponivel', 'consultar', 'catalogo_produtos', 'colecao_falta', 'meta_showroom', 'metas', 'carta', 'resumo_repasses', 'novidades_showroom'];
+    const ag = r.args || {};
+    if (passo === 1 && /\bmetas?\s+produtivas?\b|\bprodu[cç][aã]o\s+prevista\b/i.test(texto) && vai.includes(r.nome))
+      return { ...r, nome: 'meta_produtiva', args: { busca: texto, produto: ag.produto, marca: ag.marca } };
+    if (passo === 1 && /\b(mais|maior(es)?)\s+estoques?\b|\branking\s+d[oe]\s+estoque|\bestoques?\s+maiores\b/i.test(texto) && vai.includes(r.nome))
+      return { ...r, nome: 'mais_estoque', args: { busca: texto, produto: ag.produto, marca: ag.marca } };
+    if (passo === 1 && /\bcampanhas?\b/i.test(texto) && /\b(ativas?|valendo|vigentes?|abertas?|incentivo|quais|ganhei|ganhou)\b/i.test(texto) && !/\bcarta\b|\btabela\b|\bE\d{4}\b/i.test(texto)
+        && !/\b(quem|ranking|vendedores)\b/i.test(texto) && vai.includes(r.nome))
+      return { ...r, nome: 'campanhas_ativas', args: {} }; }
   // "5648390,5648391,5648392": lista de GCI/EBM/NF separados por vírgula. Vai para o pedido com TODOS
   // (a IA às vezes mandava só o primeiro, ou juntava os dígitos num número só).
   { const m = String(texto).match(/\d{5,9}(?:\s*[,;]\s*\d{5,9})+/);
@@ -7419,6 +7674,7 @@ const NOTIF_TIPOS = [
   { tag: 'clientes-ebm', nome: 'Clientes no EBM', desc: 'Cliente seu ficou inativo ou voltou a ativo' },
   { tag: 'carteira-dia', nome: 'Carteira do dia', desc: 'O que entrou e faturou ontem, toda manhã' },
   { tag: 'alerta-produto', nome: 'Produtos que estou esperando', desc: 'Quando aparecer no Showroom um produto dos seus alertas' },
+  { tag: 'meta-produtiva', nome: 'Ranking da meta produtiva', desc: 'Os tênis com mais produção prevista, toda manhã' },
 ];
 async function notifConfig() {
   const cod = String(APP.sessao.codigo || '');
@@ -7619,8 +7875,9 @@ async function perguntarAgente(texto) {
       if (op) { if (!$('enviar').disabled) perguntarAgente(op.dataset.opcao); return; }
       const b = ev.target.closest('[data-ag]');
       if (!b) return;
-      const res = tabelas[Number(b.dataset.i)];
-      if (b.dataset.ag === 'todas') { b.closest('details').querySelector('.tabela-wrap').outerHTML = tabelaHtml(res, Infinity); b.remove(); }
+      let res = tabelas[Number(b.dataset.i)];
+      if (b.dataset.aba != null && res.abas) res = res.abas[Number(b.dataset.aba)].res;
+      if (b.dataset.ag === 'todas') { (b.closest('[data-aba-painel]') || b.closest('details')).querySelector('.tabela-wrap').outerHTML = tabelaHtml(res, Infinity); b.remove(); }
       else baixar(b, res, b.dataset.ag);
     });
     histGravar([{ id: histId(), em: emPergunta, quem: 'eu', html: esc(texto) }, { id: histId(), em: new Date().toISOString(), quem: 'ia', html: histLimpo(bolha) }]);
