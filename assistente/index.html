@@ -380,6 +380,14 @@ header .buscar-conversa:not([hidden]){ order:2; margin-left:auto; }
 .nx-caixa h3{ margin:0 0 6px; font-size:17px; color:var(--tinta); }
 .nx-caixa p{ margin:0 0 14px; font-size:14px; color:var(--tinta-2); line-height:1.45; }
 .nx-bts{ display:flex; gap:8px; justify-content:flex-end; }
+.nx-voz-ops{ display:flex; flex-direction:column; gap:8px; margin:0 0 14px; }
+.nx-voz-op{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; border:1.5px solid var(--linha); background:#fff; border-radius:12px; padding:11px 12px; font:inherit; color:var(--tinta); cursor:pointer; min-height:48px; }
+.nx-voz-op b{ display:block; font-size:15px; }
+.nx-voz-op small{ display:block; font-size:12px; color:var(--tinta-3); margin-top:2px; }
+.nx-voz-op .bola{ flex:none; width:18px; height:18px; border-radius:50%; border:2px solid #9bb36a; }
+.nx-voz-op.on{ border-color:#7DBB00; background:var(--lima-fundo); }
+.nx-voz-op.on .bola{ border-color:#5E8F00; background:radial-gradient(circle, #5E8F00 45%, transparent 50%); }
+.nx-voz-op .pad{ font-size:11px; font-weight:800; background:var(--lima-claro); color:var(--oliva-escuro); border-radius:999px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
 /* Configurações dos avisos (08/12/2026): interruptores, um por aviso, e o "Todas" em cima. */
 .nx-config{ max-width:420px; padding:16px 0 10px; }
 /* Alertas de produto (08/12/2026). */
@@ -579,6 +587,8 @@ html.escuro .rc-tab th.prod, html.escuro .rc-tab tr.soma td{ background:#2c4314;
 html.escuro .gr-bloco, html.escuro .cat-linha, html.escuro .pr-item, html.escuro .resumo-cli, html.escuro .nx-menu, html.escuro .nx-caixa,
 html.escuro .btn-sec, html.escuro .aj, html.escuro .ver-det, html.escuro .ebm-wrap, html.escuro .ebm-tab .dt, html.escuro .cartao-link .lk-url,
 html.escuro .cartao-tri .ct-m, html.escuro .arq, html.escuro .visor-planilha{ background:#1f2c34; border-color:#2f3d45; color:var(--tinta); }
+html.escuro .nx-voz-op{ background:#1f2c34; border-color:#2f3d45; color:var(--tinta); }
+html.escuro .nx-voz-op.on{ background:#2a3a1a; border-color:#7DBB00; }
 html.escuro .busca-conversa{ background:#1f2c34; box-shadow:0 0 0 5px rgba(196,250,40,.12), 0 8px 24px rgba(0,0,0,.5); }
 html.escuro .busca-conversa input{ color:var(--tinta); }
 html.escuro .busca-conversa input::placeholder{ color:#8696a0; }
@@ -8358,11 +8368,35 @@ $('pergunta').addEventListener('input', e => { const t = e.target; t.style.heigh
 let VOZ_PERGUNTA = false;
 const FALA = window.speechSynthesis || null;
 const falaLigada = () => { try { return localStorage.getItem('nexo_voz_fala') !== 'nao'; } catch (e) { return true; } };
-function vozPintar() { const r = $('rotVoz'); if (r) r.textContent = 'Voz das respostas: ' + (falaLigada() ? 'ligada' : 'desligada'); }
+// Qual voz (16/12, pedido dele): Antônio é o padrão (o Nexo é masculino); a Thalita fica como opção.
+const vozEscolhida = () => { try { return localStorage.getItem('nexo_voz_nome') === 'thalita' ? 'thalita' : 'antonio'; } catch (e) { return 'antonio'; } };
+function vozPintar() { const r = $('rotVoz'); if (r) r.textContent = 'Voz das respostas: ' + (!falaLigada() ? 'desligada' : vozEscolhida() === 'thalita' ? 'Thalita' : 'Antônio'); }
 function vozTrocar() {
-  const liga = !falaLigada();
-  try { localStorage.setItem('nexo_voz_fala', liga ? 'sim' : 'nao'); } catch (e) {}
-  vozPintar(); if (!liga) falaParar(); else falar('Voz ligada.');
+  const atual = !falaLigada() ? 'nao' : vozEscolhida();
+  const tem = nome => !!(FALA && FALA.getVoices().some(v => new RegExp(nome, 'i').test(v.name)));
+  const op = (val, rot, sub) => `<button type="button" class="nx-voz-op${atual === val ? ' on' : ''}" data-voz="${val}"><span class="bola"></span><span><b>${rot}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const so = n => tem(n) ? '' : 'Só no Edge do computador; aqui o Nexo usa a voz do aparelho.';
+  const d = document.createElement('div');
+  d.className = 'nx-modal';
+  d.innerHTML = `<div class="nx-caixa" role="dialog" aria-modal="true"><h3>Voz das respostas</h3><p>Quando você pergunta falando, o Nexo responde com esta voz. Toque para ouvir.</p>
+    <div class="nx-voz-ops">${op('antonio', 'Antônio <span class="pad">padrão</span>', so('antonio'))}${op('thalita', 'Thalita', so('thalita'))}${op('nao', 'Desligada', 'Responde só escrito.')}</div>
+    <div class="nx-bts"><button type="button" class="btn-sec" data-fechar>Fechar</button></div></div>`;
+  const fim = () => { d.remove(); falaParar(); };
+  d.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-voz]');
+    if (b) {
+      const v = b.dataset.voz;
+      try { localStorage.setItem('nexo_voz_fala', v === 'nao' ? 'nao' : 'sim'); if (v !== 'nao') localStorage.setItem('nexo_voz_nome', v); } catch (e) {}
+      d.querySelectorAll('[data-voz]').forEach(x => x.classList.toggle('on', x === b));
+      vozPintar();
+      if (v === 'nao') falaParar(); else falar(v === 'thalita' ? 'Oi, eu sou a Thalita. Vou ler as respostas do Nexo.' : 'Oi, eu sou o Nexo. Vou ler as respostas para você.');
+      return;
+    }
+    if (ev.target.closest('[data-fechar]') || ev.target === d) fim();
+  });
+  document.addEventListener('keydown', function esc1(ev) { if (ev.key === 'Escape') { document.removeEventListener('keydown', esc1); if (d.isConnected) fim(); } });
+  document.body.appendChild(d);
+  d.querySelector('.nx-voz-op.on')?.focus();
 }
 function falaParar() { try { if (FALA) FALA.cancel(); } catch (e) {} }
 function vozPt() {
@@ -8370,6 +8404,7 @@ function vozPt() {
   // Nexo é masculino (16/12, escolha dele): Antônio (Natural do Edge) > outra Natural masculina > outras Natural >
   // Google > a que houver. O Daniel do Windows é masculino, mas robótico: fica atrás do Google.
   const natural = v => /natural|online/i.test(v.name);
+  if (vozEscolhida() === 'thalita') { const t = pt.find(v => /thalita/i.test(v.name)) || pt.find(v => natural(v) && /francisca|thalita|brenda|elza|giovanna|leila|leticia|manuela|yara/i.test(v.name)) || pt.find(v => /google|maria|luciana/i.test(v.name)); if (t) return t; }
   return pt.find(v => /antonio/i.test(v.name)) || pt.find(v => natural(v) && /donato|fabio|humberto|julio|nicolau|valerio/i.test(v.name)) ||
     pt.find(natural) || pt.find(v => /google/i.test(v.name)) || pt[0] || vs.find(v => /^pt/i.test(v.lang)) || null;
 }
