@@ -702,6 +702,7 @@ html.escuro #abertura .ab-nome{ color:#E6FF95; } html.escuro #abertura .ab-frase
     <button type="button" role="menuitem" data-menu="alertas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>Meus alertas</button>
     <button type="button" role="menuitem" data-menu="notif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="rotNotif">Notificações</span></button>
     <button type="button" role="menuitem" data-menu="tema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span id="rotTema">Tema escuro</span></button>
+    <button type="button" role="menuitem" data-menu="voz" id="menuVoz" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><span id="rotVoz">Voz das respostas: ligada</span></button>
     <button type="button" role="menuitem" data-menu="portal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Voltar ao Portal</button>
   </div>
   <div id="quem" hidden></div>
@@ -8016,6 +8017,7 @@ $('nxMenu').addEventListener('click', ev => {
   menuFechar();
   if (b.dataset.menu === 'limpar') limparConversa();
   else if (b.dataset.menu === 'tema') temaTrocar();
+  else if (b.dataset.menu === 'voz') vozTrocar();
   else if (b.dataset.menu === 'notif') notifConfig();
   else if (b.dataset.menu === 'alertas') alertasModal();
   else if (b.dataset.menu === 'instalar') instalarNexo();
@@ -8033,6 +8035,8 @@ async function limparConversa() {
 async function perguntarAgente(texto) {
   texto = texto.trim();
   if (!texto) return;
+  const porVoz = VOZ_PERGUNTA; VOZ_PERGUNTA = false; falaParar();
+  if (porVoz) texto = vozEscolheBotao(texto);
   addMsg('eu', esc(texto));
   const emPergunta = new Date().toISOString();
   const bolha = addMsg('ia', digitando());
@@ -8045,6 +8049,7 @@ async function perguntarAgente(texto) {
     bolha.innerHTML = (entendi ? `<div class="entendi">Entendi: “${esc(entendi)}”</div>` : '') + `<div class="ag-texto">${mdSimples(resp)}</div>` + extras.join('') + tabelas.map(agTabelaHtml).join('');
     bolha.querySelectorAll('.ped-resumo').forEach(fotosDoDetalhe);
     alertaFotos(bolha);
+    if (porVoz) falaResposta(bolha, tabelas.length > 0);
     bolha.addEventListener('click', ev => {
       const op = ev.target.closest('[data-opcao]');
       if (op) { if (!$('enviar').disabled) perguntarAgente(op.dataset.opcao); return; }
@@ -8057,6 +8062,7 @@ async function perguntarAgente(texto) {
     });
     histGravar([{ id: histId(), em: emPergunta, quem: 'eu', html: esc(texto) }, { id: histId(), em: new Date().toISOString(), quem: 'ia', html: histLimpo(bolha) }]);
   } catch (e) {
+    if (porVoz) falar('Não consegui responder agora. Tente de novo em instantes.');
     // Cota grátis diária da Cloudflare (10 mil "neurons"). Sem hora de volta: em 30/10
     // o painel já mostrava 0 usados às 9h e a IA ainda recusava.
     bolha.innerHTML = /4006|daily free allocation/i.test(e.message || '')
@@ -8346,6 +8352,63 @@ $('form').addEventListener('submit', e => { e.preventDefault(); const t = $('per
 $('pergunta').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
 $('pergunta').addEventListener('input', e => { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; ajustaBotoes(); });
 
+/* Comandos de voz (16/12): pergunta falada vai sozinha e a resposta volta falada,
+   curta — tabela e lista ficam só na tela. A voz é a do próprio aparelho (de graça,
+   sem passar pela IA). Liga e desliga no menu ⋮; a escolha fica neste aparelho. */
+let VOZ_PERGUNTA = false;
+const FALA = window.speechSynthesis || null;
+const falaLigada = () => { try { return localStorage.getItem('nexo_voz_fala') !== 'nao'; } catch (e) { return true; } };
+function vozPintar() { const r = $('rotVoz'); if (r) r.textContent = 'Voz das respostas: ' + (falaLigada() ? 'ligada' : 'desligada'); }
+function vozTrocar() {
+  const liga = !falaLigada();
+  try { localStorage.setItem('nexo_voz_fala', liga ? 'sim' : 'nao'); } catch (e) {}
+  vozPintar(); if (!liga) falaParar(); else falar('Voz ligada.');
+}
+function falaParar() { try { if (FALA) FALA.cancel(); } catch (e) {} }
+function vozPt() {
+  const vs = (FALA && FALA.getVoices()) || [], pt = vs.filter(v => /^pt[-_]BR/i.test(v.lang));
+  // Preferência (16/12, escolha dele): Thalita (Natural do Edge) > outras Natural da Microsoft > Google > a que houver.
+  return pt.find(v => /thalita/i.test(v.name)) || pt.find(v => /natural|online/i.test(v.name)) || pt.find(v => /google/i.test(v.name)) || pt[0] || vs.find(v => /^pt/i.test(v.lang)) || null;
+}
+if (FALA) { try { FALA.getVoices(); FALA.addEventListener('voiceschanged', () => {}); } catch (e) {} }
+function falar(txt) {
+  if (!FALA || !falaLigada() || !txt) return;
+  falaParar();
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = 'pt-BR'; u.rate = 1.05; const v = vozPt(); if (v) u.voice = v;
+  FALA.speak(u);
+}
+// O que se fala: as primeiras frases do texto da resposta, sem tabela, lista ou link.
+function falaResposta(bolha, temTabela) {
+  const box = bolha.querySelector('.ag-texto'); if (!box) return;
+  const c = box.cloneNode(true);
+  c.querySelectorAll('table, .tabela-wrap, ul, ol, a, button').forEach(x => x.remove());
+  let t = (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim()
+    .replace(/[*_`#>|]/g, '').replace(/https?:\/\/\S+/g, '');
+  const frases = t.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  let dito = '';
+  for (const f of frases) { if (dito && (dito + f).length > 260) break; dito += f; }
+  dito = dito.trim();
+  if ((temTabela || box.querySelector('table, ul, ol') || dito.length < t.length - 5) && !/tabela|na tela|aí embaixo|abaixo/i.test(dito)) dito += ' Os detalhes estão na tela.';
+  falar(dito);
+}
+// Resposta falada a uma pergunta com botões ("Carteira ou faturado?"): "sim", "a primeira",
+// "a segunda" ou o nome do botão viram o toque nele. Se não bater com nada, segue como pergunta.
+function vozEscolheBotao(texto) {
+  const ult = [...document.querySelectorAll('#conversa .msg.ia')].pop();
+  const bts = ult ? [...ult.querySelectorAll('[data-opcao]')].filter(b => !b.disabled) : [];
+  if (!bts.length) return texto;
+  const n = x => norm(String(x || '')).toLowerCase().replace(/\(recomendad[ao]\)/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const f = n(texto);
+  if (f.split(' ').length > 8) return texto;
+  const ord = { primeira: 0, primeiro: 0, '1': 0, um: 0, segunda: 1, segundo: 1, '2': 1, dois: 1, terceira: 2, terceiro: 2, '3': 2, tres: 2, quarta: 3, quarto: 3, '4': 3, ultima: -1, ultimo: -1 };
+  for (const w of f.split(' ')) if (w in ord) { const b = ord[w] < 0 ? bts[bts.length - 1] : bts[ord[w]]; if (b) return b.dataset.opcao; }
+  if (/^(sim|isso|pode|pode ser|claro|ok|beleza|manda|essa|a recomendada)( mesmo| sim)?$/.test(f)) return bts[0].dataset.opcao;
+  const rot = bts.map(b => ({ b, r: n(b.textContent.replace(/·.*$/, '')) }));
+  const achou = rot.filter(x => x.r && (f === x.r || f.includes(x.r) || (f.length >= 4 && x.r.includes(f)) || x.r.split(' ').some(w => w.length >= 5 && f.split(' ').includes(w))));
+  return achou.length === 1 ? achou[0].b.dataset.opcao : texto;
+}
+
 /* Falar em vez de digitar: reconhecimento de fala do próprio navegador
    (Chrome e Safari; o Firefox não tem). O texto cai no campo e quem
    envia é a pessoa, depois de conferir: nome de cliente às vezes sai torto. */
@@ -8353,8 +8416,10 @@ const VOZ = window.SpeechRecognition || window.webkitSpeechRecognition;
 let ouvindo = null;
 if (VOZ) {
   $('mic').hidden = false;
+  if (AGENTE && FALA && $('menuVoz')) { $('menuVoz').hidden = false; vozPintar(); }
   $('mic').addEventListener('click', () => {
     if (ouvindo) { ouvindo.stop(); return; }
+    falaParar();
     const t = $('pergunta'), antes = t.value.trim();
     const rec = new VOZ();
     rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false;
@@ -8367,7 +8432,12 @@ if (VOZ) {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') addMsg('ia', '<span class="aviso">Libere o microfone para esta página (no cadeado ao lado do endereço) e toque de novo.</span>');
       else if (ev.error !== 'no-speech' && ev.error !== 'aborted') addMsg('ia', `<span class="aviso">Não consegui ouvir (${esc(ev.error)}). Tente de novo.</span>`);
     };
-    rec.onend = () => { ouvindo = null; $('mic').classList.remove('ouvindo'); ajustaBotoes(); if (t.value.trim()) t.focus(); };
+    rec.onend = () => {
+      ouvindo = null; $('mic').classList.remove('ouvindo'); ajustaBotoes();
+      // No Nexo, parou de falar = enviar (pedido dele, 16/12). O texto entendido aparece como a mensagem dele.
+      if (AGENTE && t.value.trim() && t.value.trim() !== antes && !$('enviar').disabled) { VOZ_PERGUNTA = true; $('form').requestSubmit(); return; }
+      if (t.value.trim()) t.focus();
+    };
     ouvindo = rec;
     $('mic').classList.add('ouvindo');
     rec.start();
