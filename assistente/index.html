@@ -2047,7 +2047,7 @@ function agSistema(ctx) {
     '- margem: o MARKUP do cliente, PDV do catálogo ÷ preço do par que ele paga: "quanto a Fit Store ganha no Corre Max 2", "margem da Degraus", "markup do pedido 8005276". args: {"cliente","produto","cor","gci","vendedor","marca"}.',
     '- grade_fora_padrao: pedidos em carteira com a grade (caixa) diferente da que o cliente costuma comprar na mesma faixa de tamanhos, para conferir antes de faturar: "tem grade estranha?", "alguma grade fora do padrão da Degraus?". args: {"cliente","vendedor","produto"}.',
     '- sem_grade: pedidos em carteira SEM GRADE/detalhe (a planilha COM GRADE não trouxe), com o botão para copiar a lista de GCIs: "quais GCIs estão sem grade", "falta grade de quem?", "tem pedido de 2027 sem grade?". args: {"ano":2027,"vendedor","cliente"}. Sem ano = o ano que vem.',
-    '- resumo_cliente: o RESUMO DO CLIENTE para a visita, num cartão só (carteira em R$ e próximas previsões, faturado do semestre x o anterior, markup, grade de costume, pedidos com problema e sem grade): "me prepara para visitar a Degraus", "resumo da Talentus", "como está a Fit Store". args: {"cliente","vendedor"}.',
+    '- resumo_cliente: o RESUMO DO CLIENTE para a visita, num cartão só (carteira em R$ e próximas previsões, faturado do semestre x o anterior, markup, grade de costume, pedidos com problema e sem grade): "me prepara para visitar a Degraus", "resumo da Talentus", "como está a Fit Store", "histórico da Talentus", "o que a Degraus comprou e o que tem pra chegar", "raio-x do cliente Talentus", "visão geral", "panorama", "situação", "tudo sobre", ou só o nome/código do cliente. Traz também o faturado dos últimos 6 meses e tabelas produto × mês do faturado e da carteira, e botões para o próximo passo (o que falta da coleção, pedidos com problema, PDF do resumo, cada loja). args: {"cliente","vendedor"}.',
     '- colecao_falta: o que o cliente AINDA NÃO COMPROU da coleção (modelos do catálogo sem nenhum pedido dele), com foto e PDV, como sugestão de venda: "o que a Degraus ainda não tem de corrida", "o que falta a Talentus comprar da 1S27", "modelos UA que a Fit Store não comprou". args: {"cliente","busca": as palavras do que ele quer (corrida, feminino, tênis, vestuário…), "colecao":"1S27","marca":"OLY|UA"}. Sem coleção = a mais nova do catálogo.',
     '- preco_comparado: o MESMO PRODUTO com PREÇO DIFERENTE entre clientes: o preço do par de cada um, com tabela, campanha e pagamento: "quem paga mais barato o Corre Max 2", "preço do Tube LT por cliente". args: {"produto","cor","vendedor","marca"}.',
     '- Pedido RESUMIDO: quando ele disser "resumido", "resumo", "resume", "consolida", "consolidado" ou "só o total" ("me passa o pedido da mochila Prime da Degraus, resumido"), use pedido com "resumido":true: sai um cartão por produto e cor, com a quantidade somada de todas as lojas, o valor e a foto. Sem "resumido", a lista loja por loja continua. Cliente com várias lojas: o resumo pergunta antes, com botões, se é uma loja ou todas; "todas as lojas" / "junta as lojas" = "todas":true (e mantenha "resumido":true se era resumo).',
@@ -5441,15 +5441,20 @@ async function agResumoCliente(a) {
   const prox = [...meses.entries()].sort((x, y) => x[0].localeCompare(y[0])).slice(0, 4).map(([, m]) => m);
   const variou = fatAnt ? Math.round((fatAtual / fatAnt - 1) * 100) : null;
   // Tabela produto × mês: do maior para o menor, 15 produtos e o resto numa linha só, com o total no fim.
-  const tabMes = (titulo, porProd, cols) => {
+  // Os números saem de dadosTab, que o cartão e o PDF do resumo usam igual.
+  const dadosTab = (porProd, cols) => {
     const ln = [...porProd.entries()].map(([n, m]) => ({ n, m, t: cols.reduce((s, c) => s + (m.get(c.k) || 0), 0) })).filter(x => x.t > 0).sort((x, y) => y.t - x.t || x.n.localeCompare(y.n, 'pt-BR'));
-    if (!ln.length) return '';
+    if (!ln.length) return null;
     const vis = ln.slice(0, 15), resto = ln.slice(15);
     if (resto.length) { const m = new Map(); for (const x of resto) for (const [k, q] of x.m) m.set(k, (m.get(k) || 0) + q); vis.push({ n: `Outros ${resto.length} produtos`, m, t: resto.reduce((s, x) => s + x.t, 0), outros: true }); }
-    const cel = q => `<td>${q ? fmt(q) : ''}</td>`;
-    return `<div class="rc-t" style="margin-top:12px">${titulo}</div><div class="rc-tab-wrap"><table class="det-grade rc-tab"><tr><th class="prod">Produto</th>${cols.map(c => `<th>${esc(c.rot)}</th>`).join('')}<th class="tot">Total</th></tr>` +
-      vis.map(x => `<tr${x.outros ? ' class="outros"' : ''}><td class="prod">${esc(x.n)}</td>${cols.map(c => cel(x.m.get(c.k))).join('')}<td class="tot">${fmt(x.t)}</td></tr>`).join('') +
-      `<tr class="soma"><td class="prod">Total</td>${cols.map(c => cel(ln.reduce((s, x) => s + (x.m.get(c.k) || 0), 0))).join('')}<td class="tot">${fmt(ln.reduce((s, x) => s + x.t, 0))}</td></tr></table></div>`;
+    return { cab: ['Produto', ...cols.map(c => c.rot), 'Total'], linhas: vis.map(x => ({ outros: !!x.outros, v: [x.n, ...cols.map(c => x.m.get(c.k) || 0), x.t] })),
+      tot: ['Total', ...cols.map(c => ln.reduce((s, x) => s + (x.m.get(c.k) || 0), 0)), ln.reduce((s, x) => s + x.t, 0)] };
+  };
+  const tabMes = (titulo, d) => {
+    if (!d) return '';
+    const cel = (q, k) => k === 0 ? `<td class="prod">${esc(q)}</td>` : k === d.cab.length - 1 ? `<td class="tot">${fmt(q)}</td>` : `<td>${q ? fmt(q) : ''}</td>`;
+    return `<div class="rc-t" style="margin-top:12px">${titulo}</div><div class="rc-tab-wrap"><table class="det-grade rc-tab"><tr>${d.cab.map((c, k) => `<th class="${k === 0 ? 'prod' : k === d.cab.length - 1 ? 'tot' : ''}">${esc(c)}</th>`).join('')}</tr>` +
+      d.linhas.map(l => `<tr${l.outros ? ' class="outros"' : ''}>${l.v.map(cel).join('')}</tr>`).join('') + `<tr class="soma">${d.tot.map(cel).join('')}</tr></table></div>`;
   };
   const fat6 = meses6.map(m => ({ ...m, q: [...fatProd.values()].reduce((s, x) => s + (x.get(m.k) || 0), 0) })), tot6 = fat6.reduce((s, m) => s + m.q, 0);
   // Carteira: um mês por coluna; mais de 6 meses, os últimos juntam em "depois".
@@ -5459,6 +5464,22 @@ async function agResumoCliente(a) {
   const topFat = [...fatProd.entries()].map(([n, m]) => [n, [...m.values()].reduce((s, q) => s + q, 0)]).sort((x, y) => y[1] - x[1]).slice(0, 5);
   const topCart = [...cartProd.entries()].map(([n, m]) => [n, [...m.values()].reduce((s, q) => s + q, 0)]).sort((x, y) => y[1] - x[1]).slice(0, 5);
   const bloco = (t, v, sub) => `<div class="rc-b"><div class="rc-t">${t}</div><div class="rc-v">${v}</div>${sub ? `<div class="rc-s">${sub}</div>` : ''}</div>`;
+  const tabFat = dadosTab(fatProd, meses6), tabCart = dadosTab(cartProd, mesesCart);
+  /* O próximo passo da visita, em botão (16/12/2026): o que falta da coleção, os pedidos com problema, o PDF
+     para levar e, quando o nome junta mais de uma loja, cada loja sozinha (pelo código, que é exato). */
+  const ref = String(a.cliente).trim(), pdfId = 'rv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const lojasLista = [...lojas].map(i => D.cli[i]).filter(Boolean);
+  RESUMO_PDF.set(pdfId, { quem: E.quem, vend: [...vend].join('/'), lojas: lojasLista.map(x => `${x[1]} (${x[0]})`),
+    fatos: [['Carteira', `${cartR ? detMoeda(cartR) + ' · ' : ''}${fmt(cartP)} pares`], ['Próximas previsões', prox.map(m => `${m.rot}: ${fmt(m.pares)}`).join(' · ') || 'nada em carteira'],
+      ['Faturado últimos 6 meses', `${fat6.map(m => `${m.rot}: ${fmt(m.q)}`).join(' · ')} (total ${fmt(tot6)})`],
+      [`Faturado ${sAtual.rot}`, `${fmt(fatAtual)} pares · ${sAnt.rot}: ${fmt(fatAnt)}${variou != null ? ` (${variou >= 0 ? '+' : ''}${variou}%)` : ''}${ultima >= 0 ? ` · última nota ${dataDe(ultima)}` : ''}`],
+      ['Markup médio', mk || 'sem dado'], ['Atenção', [prob && `${prob} pedido(s) com problema`, semG && `${semG} GCI(s) sem grade`].filter(Boolean).join(' · ') || 'nada pendente'],
+      ...grades.map(g => [`Grade de costume ${g.fx}`, `${g.pad} (${g.fatia}% das caixas)`])],
+    tabFat, tabCart });
+  const botoesVisita = `<div class="acoes rc-acoes"><button class="sug" data-opcao="${esc(`o que falta ${ref} comprar da coleção`)}">O que falta da coleção</button>` +
+    (prob ? `<button class="sug" data-opcao="${esc(`pedidos com problema da ${ref}`)}">Pedidos com problema</button>` : '') +
+    `<button class="sug" data-resumo-pdf="${pdfId}">PDF do resumo</button>` +
+    (lojasLista.length > 1 ? lojasLista.map(x => `<button class="sug" data-opcao="${esc(`resumo da visita do cliente ${x[0]}`)}">Só ${esc(x[1])}</button>`).join('') : '') + `</div>`;
   const cartao = `<div class="resumo-cli"><div class="rc-nome">${esc(E.quem)}${lojas.size > 1 ? ` <span>${lojas.size} lojas</span>` : ''}</div><div class="rc-grade">` +
     bloco('Carteira', cartR ? esc(detMoeda(cartR)) : `${fmt(cartP)} pares`, `${fmt(cartP)} pares${semValor ? ` · ${fmt(semValor)} sem valor (antigos)` : ''}`) +
     bloco('Próximas previsões', prox.length ? prox.map(m => `<div class="rc-l"><span>${esc(m.rot)}</span><b>${fmt(m.pares)} pares</b></div>`).join('') : 'nada em carteira', '') +
@@ -5467,7 +5488,7 @@ async function agResumoCliente(a) {
     bloco('Margem (markup)', mk ? `markup ${esc(mk)}` : 'sem dado', '') +
     bloco('Atenção', prob || semG ? [prob && `${prob} pedido(s) com problema`, semG && `${semG} GCI(s) sem grade`].filter(Boolean).join(' · ') : 'nada pendente', '') +
     `</div>${grades.length ? `<div class="rc-t" style="margin-top:8px">Grade de costume</div>` + grades.map(g => `<div class="rc-s">${esc(g.fx)} · ${g.fatia}% das caixas</div>${gradeTabela(g.pad.split(' ').map(x => x.split(':')).map(([t, q]) => [t, Number(q)]))}`).join('') : ''}` +
-    tabMes('Faturado por produto · últimos 6 meses', fatProd, meses6) + tabMes('Carteira por produto · mês da previsão', cartProd, mesesCart) + `</div>`;
+    tabMes('Faturado por produto · últimos 6 meses', tabFat) + tabMes('Carteira por produto · mês da previsão', tabCart) + botoesVisita + `</div>`;
   return { cartao, texto: `Resumo de ${E.quem} (${lojas.size} loja(s), vendedor ${[...vend].join('/')}): carteira ${cartR ? detMoeda(cartR) + ' em ' : ''}${fmt(cartP)} pares` +
     (prox.length ? `; próximas previsões ${prox.map(m => `${m.rot} ${fmt(m.pares)} pares`).join(', ')}` : '') +
     `; faturado ${sAtual.rot} ${fmt(fatAtual)} pares (${sAnt.rot}: ${fmt(fatAnt)})${ultima >= 0 ? `, última nota ${dataDe(ultima)}` : ''}` +
@@ -5479,6 +5500,41 @@ async function agResumoCliente(a) {
     ' As tabelas por produto e mês (faturado e carteira) estão no cartão.' +
     '\nO cartão com tudo isso já apareceu. Responda em 2 ou 3 frases com o que mais importa para a visita (o que vai faturar, se o faturado caiu ou subiu, o que está pendente); não repita o cartão.' };
 }
+
+/* PDF do resumo da visita (16/12/2026): o mesmo cartão, para mandar ou levar impresso. Os dados ficam na
+   memória da página; botão de uma conversa antiga (o histórico) pede para gerar o resumo de novo. */
+const RESUMO_PDF = new Map();
+const VISITA_DEPOIS = new Set(['pedido', 'detalhe_pedido', 'consultar', 'boleto', 'repasses_cliente', 'carteira_valor', 'margem', 'problemas', 'sem_grade', 'colecao_falta', 'dae', 'pdf_pedido']);
+async function pdfResumoVisita(d) {
+  if (!(window.jspdf && window.jspdf.jsPDF && typeof window.jspdf.jsPDF.API.autoTable === 'function')) {
+    await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  }
+  const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth();
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(15, 118, 110);
+  doc.text(`Resumo da visita · ${d.quem}`, 40, 46);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
+  doc.text(`${d.lojas.length > 1 ? d.lojas.join(' · ') + ' · ' : ''}Vendedor ${d.vend} · gerado em ${new Date().toLocaleString('pt-BR')}`, 40, 62, { maxWidth: W - 80 });
+  doc.autoTable({ startY: 76, body: d.fatos, theme: 'plain', styles: { fontSize: 9.5, cellPadding: 3 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 150, textColor: [60, 60, 60] } } });
+  const tab = (titulo, t) => { if (!t) return;
+    const y = doc.lastAutoTable.finalY + 22; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(15, 118, 110); doc.text(titulo, 40, y);
+    const n = v => typeof v === 'number' ? (v ? v.toLocaleString('pt-BR') : '') : v;
+    doc.autoTable({ startY: y + 6, head: [t.cab], body: t.linhas.map(l => l.v.map(n)), foot: [t.tot.map(n)], theme: 'grid',
+      styles: { fontSize: 8.5, cellPadding: 3, halign: 'center' }, columnStyles: { 0: { halign: 'left', cellWidth: 150 } },
+      headStyles: { fillColor: [15, 118, 110] }, footStyles: { fillColor: [236, 245, 222], textColor: 20, fontStyle: 'bold' } }); };
+  tab('Faturado por produto · últimos 6 meses', d.tabFat);
+  tab('Carteira por produto · mês da previsão', d.tabCart);
+  const nome = `Resumo da visita - ${d.quem} - ${hojeIso().split('-').reverse().join('-')}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+  return { blob: doc.output('blob'), nome, rotulo: 'Resumo da visita' };
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-resumo-pdf]'); if (!b) return;
+  const d = RESUMO_PDF.get(b.dataset.resumoPdf), box = b.closest('.acoes');
+  if (!d) { if (box && !box.querySelector('.hist-nota')) box.insertAdjacentHTML('beforeend', '<div class="hist-nota">Este resumo é de uma conversa anterior: peça o resumo de novo para gerar o PDF.</div>'); return; }
+  b.disabled = true; const rot = b.textContent; b.textContent = 'Gerando…';
+  try { const arq = await pdfResumoVisita(d); (box || b).insertAdjacentHTML('afterend', `<div class="acoes">${cartaoArquivo(arq)}</div>`); b.textContent = rot; }
+  catch (e) { b.textContent = rot; b.disabled = false; (box || b).insertAdjacentHTML('afterend', `<span class="aviso">Não consegui gerar o PDF (${esc((e && e.message) || 'falha de rede')}).</span>`); }
+});
 
 // 2. O que o cliente ainda não comprou da coleção: modelos do catálogo sem nenhum pedido dele.
 async function agColecaoFalta(a) {
@@ -6615,6 +6671,27 @@ function corrigeFerramenta(texto, r, passo) {
     const limpo = v => v && !/bols|gtm|1s27/i.test(String(v)) ? v : undefined;
     return { ...r, nome: 'resumo_repasses', args: { ...(r.nome === 'resumo_repasses' ? a : {}), vendedor: limpo(vend), cliente: limpo(cli), produto: limpo(prod), familia: 'gtm', periodo: a.periodo || 'tudo' } };
   }
+  /* Mais jeitos de pedir o resumo da visita (16/12/2026, pedido dele, "sem atrapalhar outro pedido"):
+     "histórico da X", "o que a X comprou e o que tem pra chegar", "raio-x do cliente X" e só o nome (ou o
+     código) do cliente. Nenhum vale se a frase falar de outra coisa (pedido, nota, boleto, produto…): aí
+     a escolha da IA fica. "Raio-x da X", sem "cliente", continua o raio-x dos pedidos (detalhe_pedido). */
+  if (passo === 1) {
+    const a = r.args || {}, f = a.filtros || {};
+    const cli = String(a.cliente || (typeof f.cliente === 'string' ? f.cliente : Array.isArray(f.cliente) && f.cliente.length === 1 ? f.cliente[0] : '') || '').trim();
+    const outro = /\b(pedidos?|notas?|nf|nfs|gci|ebm|oc|boletos?|repasses?|dae|pdf|planilhas?|excel|grades?|metas?|carta|campanhas?|showroom|estoque|dispo|produtos?|cor|cores|cat[aá]logo|link|fatur\w*|cancel\w*|atras\w*|problemas?|desmembr\w*|pre[cç]os?|margem|markup|rfv|semestre|tabela|reativ\w*)\b/i.test(texto);
+    const vira = c => ({ ...r, nome: 'resumo_cliente', args: { cliente: c } });
+    const sobre = ['pedido', 'consultar', 'detalhe_pedido', 'ficha', 'clientes', 'resumo_cliente', 'carteira_valor'];
+    if (cli && !outro && sobre.includes(r.nome)) {
+      if (/\bhist[oó]ric\w*/i.test(texto)) return vira(cli);
+      if (/\bcompr\w*/i.test(texto) && /\b(chegar|chega|receber|vem|vai vir|a entregar|falta entregar)\b/i.test(texto)) return vira(cli);
+      // Só o nome (ou o código) do cliente: quem digita só isso quer ver tudo dele. Código só se for de cliente do cadastro.
+      const so = s => norm(s).replace(/[^A-Z0-9]+/g, ' ').replace(/\b(CLIENTE|LOJA|O|A|DA|DO|DE)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const t = so(texto);
+      if (t && t === so(cli) && (!/^\d+$/.test(t) || (APP.cad && APP.cad.get && APP.cad.get(t)))) return vira(cli);
+    }
+    const rx = /\braio[\s-]?x\s+d[oa]s?\s+cliente\s+(.+?)\s*\??$/i.exec(texto);
+    if (rx && !/\bpedidos?\b/i.test(texto)) return vira(cli || rx[1]);
+  }
   // "Resumo" tem dois sentidos: com "pedido" (ou produto, carteira) é o pedido resumido; sem, é o cartão
   // de visita do cliente. A frase decide, não a escolha da IA.
   // "Resume o que a Fit Store faturou": o resumo do faturado é o mesmo cartão do pedido resumido, com situação faturado.
@@ -7379,6 +7456,31 @@ async function agRodar(texto, aoPasso) {
     }
   }
   if (pend) AG.linkPend = null;
+  /* "Preparar visita" (o botão da saudação ou a frase sem cliente): pergunta de qual, e a próxima resposta
+     curta é o cliente — direto no resumo, sem IA. Qualquer outra pergunta segue o caminho normal (16/12/2026). */
+  const vPend = AG.visitaPend; AG.visitaPend = false;
+  if (/^\s*(me\s+)?(prepar\w*|preparo)\s+(a\s+|uma\s+|minha\s+)?visita\s*[?.!]*\s*$/i.test(texto)) {
+    AG.visitaPend = true;
+    const resp = 'De qual cliente? Pode ser o nome ou o código.';
+    AG.msgs.push({ role: 'user', content: texto }, { role: 'assistant', content: JSON.stringify({ resposta: resp }) });
+    return { texto: resp, tabelas: [], extras: [], usadas: [] };
+  }
+  /* Só o código do cliente ("18529"): a IA não escolhia nada e respondia "não entendi". Vale quando é código
+     do cadastro e NÃO é também GCI ou nota na base: aí é o resumo da visita, direto (16/12/2026). */
+  const soCod = texto.trim().replace(/[?.!]+$/, '');
+  const ehCodCliente = /^\d{3,8}$/.test(soCod) && APP.cad && APP.cad.get && APP.cad.get(soCod) && !APP.L.some(r => soNumero(r[C.GCI]) === soCod || soNumero(r[C.NF]) === soCod);
+  if (ehCodCliente || (vPend && texto.trim().split(/\s+/).length <= 6 && !/\b(pedidos?|nota|gci|boletos?|repasses?|showroom|estoque|metas?|carta|cat[aá]logo|fatur\w*|carteira|produtos?|link|dae)\b/i.test(texto))) {
+    AG.msgs.push({ role: 'user', content: texto });
+    aoPasso && aoPasso('resumo_cliente', 1);
+    const out = await agResumoCliente({ cliente: texto.trim().replace(/[?.!]+$/, '') });
+    if (!out.erro && out.cartao) {
+      AG.msgs.push({ role: 'user', content: paraIA('resumo_cliente', out) });
+      const resp = 'Aqui está o resumo para a visita. Os botões embaixo levam ao próximo passo.';
+      AG.msgs.push({ role: 'assistant', content: JSON.stringify({ resposta: resp }) });
+      return { texto: resp, tabelas: [], extras: [out.cartao], usadas: [{ nome: 'resumo_cliente', args: {} }] };
+    }
+    AG.msgs.pop();   // não era um cliente: segue como pergunta normal
+  }
   const cf = corrigirFrase(texto);
   // Uma palavra que pode ser duas coisas: pergunta antes de gastar consulta. Cada botão é a frase já certa.
   if (cf.duvidas.length) {
@@ -7393,6 +7495,7 @@ async function agRodar(texto, aoPasso) {
   const entendi = cf.trocas.length ? texto : '';
   AG.msgs.push({ role: 'user', content: texto });
   const tabelas = [], extras = [], usadas = [];
+  let jaVisita = false;
   const p = prepAtivo();
   const contexto = {
     vendedor: p >= 0 ? APP.dic.prep[p] : '', vendedores: APP.veTudo && p < 0 ? APP.dic.prep : [],
@@ -7481,6 +7584,10 @@ async function agRodar(texto, aoPasso) {
         extras.push(`<div class="acoes">${out.opcoes.map(o => `<button class="sug" data-opcao="${esc(o.valor)}">${esc(o.rotulo)}</button>`).join('')}</div>`);
       }
       if (out.cartaoArq) extras.push(out.cartaoArq);
+      // Respondeu sobre UM cliente (pedido, raio-x, boleto, repasse…): o resumo da visita fica a um toque (16/12/2026).
+      { const cl = r && r.args && typeof r.args.cliente === 'string' ? r.args.cliente.trim() : '';
+        if (!jaVisita && cl && !out.erro && !(out.opcoes && out.opcoes.length) && (out.res || out.cartao || out.pdf) && VISITA_DEPOIS.has(r.nome)) {
+          jaVisita = true; extras.push(`<div class="acoes"><button class="sug" data-opcao="${esc('me prepara pra visita do cliente ' + cl)}">Resumo da visita</button></div>`); } }
       if (out.links && out.links.length) {
         extras.push(`<div class="acoes">${out.links.map(l => linkPdf(l.url, l.nome, l.rotulo)).join('')}</div>`);
       }
@@ -7560,6 +7667,8 @@ async function histCarregar() {
   return itens.length;
 }
 function histSeparadorAgora() { const sep = document.createElement('div'); sep.className = 'hist-dia agora'; sep.textContent = 'agora'; $('conversa').appendChild(sep); }
+// O botão da saudação ("Preparar visita"): a saudação não passa por perguntarAgente, então o toque é ouvido aqui.
+document.addEventListener('click', ev => { const op = ev.target.closest('.ag-ini [data-opcao]'); if (op && !op.closest('.bolha.hist') && !$('enviar').disabled) perguntarAgente(op.dataset.opcao); });
 // Os botões dos balões guardados: as escolhas perguntam de novo; o que dependia da tabela viva pede para refazer.
 document.addEventListener('click', ev => {
   const h = ev.target.closest('.bolha.hist');
@@ -8106,7 +8215,7 @@ async function iniciar() {
     // Saudação curta e só uma vez por dia: abrir o Nexo várias vezes seguidas não repete o "Oi".
     if (!antes || Date.now() - (HIST.ultima || 0) > 24 * 3600 * 1000) {
       if (antes) histSeparadorAgora();
-      addMsg('ia', `<div class="ag-texto">Oi${primeiro ? ', ' + esc(primeiro) : ''}! Em que posso ajudar hoje?</div>`);
+      addMsg('ia', `<div class="ag-texto">Oi${primeiro ? ', ' + esc(primeiro) : ''}! Em que posso ajudar hoje?</div><div class="acoes ag-ini"><button class="sug" data-opcao="preparar visita">Preparar visita</button></div>`);
     }
     convitesDoApp();
     notifConferirDono();
