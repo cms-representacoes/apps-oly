@@ -8,6 +8,13 @@ window.DISPONIVEL = (() => {
   const norm = v => String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
   const corArquivo = c => norm(c).replace(/[\/\-]+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
   const chave = (artigo, cor) => norm(artigo) + '|' + corArquivo(cor);
+  /* A marca pelo código do artigo. A Under Armour tem 7 dígitos (12…, 13…,
+     30…, 60…); a Olympikus tem 8 dígitos (43…, 54…) ou começa com letra
+     (OB…, OI…, OF…). Medido em 16/12/2026 contra as 3.192 linhas da DISPO do
+     EBM, que trazem a marca declarada: zero exceções. Serve de rede para o
+     repasse, que chega sem marca nenhuma — nunca para sobrepor a marca que
+     veio na linha. */
+  const marcaDoCodigo = c => /^\d{7}$/.test(String(c || '').trim()) ? 'ua' : 'oly';
   const SELO_PADRAO = 'Forecast';
 
   // Algumas planilhas chegam com Código e Produto trocados: o código traz o nome
@@ -361,9 +368,13 @@ window.DISPONIVEL = (() => {
       // A foto sai SÓ da cor exata. Nome e preço podem vir de outra cor do mesmo
       // artigo sem prejuízo; a foto não — ela passaria a cor errada pro cliente.
       o.imagem    = o.imagem    || String(pc && pc.imagem || '').trim();
-      // Sem marca no dispo.json: se o produto não veio das disponibilidades,
-      // assume Olympikus — hoje o repasse é todo Oly.
-      o.marca = o.marca || 'oly';
+      /* Sem marca no dispo.json: quem diz é o código do artigo. Até
+         16/12/2026 isto assumia Olympikus, com o motivo "hoje o repasse é
+         todo Oly" — e deixou de ser verdade: seis artigos da Under Armour
+         entraram no repasse, e as cores que não existem também na DISPO do
+         EBM (que traz a marca) nasciam Oly e apareciam na tela errada.
+         A régua está em marcaDoCodigo, lá em cima. */
+      o.marca = o.marca || marcaDoCodigo(cod);
 
       const num   = String(r.num || '').trim();
       let saldo = Math.max(0, Number(r.saldo || 0) - (reservas.get(num) || 0));
