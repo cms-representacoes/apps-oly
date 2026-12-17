@@ -3790,6 +3790,32 @@ export default {
               const g = await getFile(GITHUB_CLI_GTM);
               doGtm = (g.content && g.content.lideres) || {};
             } catch (e) { /* o GTM só existe depois de uma importação */ }
+            /* O cadastro do EBM responde a única pergunta que nem a Detalhada
+               nem o GTM respondem: o cliente está ATIVO. É por ele que entram
+               aqui os clientes que o GTM conhece e que nunca compraram — sem
+               ele não dá para separar quem está de porta aberta de quem só
+               ficou no cadastro. Se não vier, ninguém é acrescentado: a base
+               fica como sempre foi, só com quem tem movimento. */
+            let doEbm = {};
+            try {
+              const x = await getFile(GITHUB_CLIENTES_EBM);
+              doEbm = (x.content && x.content.clientes) || {};
+            } catch (e) { console.log("clientes-ebm nao veio:", e && e.message); }
+
+            /* O GTM é indexado pelo LÍDER, mas nem toda loja chega aqui com o
+               líder que ele usa: há porta cadastrada com código próprio no GTM
+               (a GLAMOUR 106022, cujo líder no EBM é o 2939017) e há quem só
+               case pelo código legado. Procurar pelas quatro chaves ganhou 12
+               tiers e 12 clusters, medido em 17/12/2026. */
+            const gtmDe = (cod, lider) => {
+              const eb = doEbm[cod] || {};
+              const chaves = [lider, cod, eb.lider, eb.legado];
+              for (const c of chaves) {
+                const k = String(c || "").trim();
+                if (k && doGtm[k]) return doGtm[k];
+              }
+              return null;
+            };
 
             const lojas = new Map();
             for (const l of base.l) {
@@ -3813,17 +3839,55 @@ export default {
             let comTier = 0;
             for (const [cod, r] of lojas) {
               const L = lideres[r.lider] || {};
-              const G = doGtm[r.lider] || {};
+              const G = gtmDe(cod, r.lider) || {};
+              /* comTier conta SÓ o tier do RFV, de propósito: é ele que a
+                 trava lá embaixo compara para não regravar uma base vazia por
+                 cima de uma boa. Contar também o do GTM afrouxaria a trava. */
               if (L.canal) comTier++;
               const reg = {
                 nome: r.nome, prep: r.prep, lider: r.lider,
-                liderNome: L.nome || "", tier: L.canal || "", abc: L.abc || "",
+                liderNome: L.nome || "", tier: L.canal || G.tierGtm || "", abc: L.abc || "",
                 cidade: L.cidade || G.cidade || "", uf: L.uf || G.uf || "",
               };
               if (G.cluster) reg.cluster = G.cluster;
               if (G.canalLoja) reg.canalLoja = G.canalLoja;
               if (G.metas) reg.metas = G.metas;
               clientes[cod] = reg;
+            }
+
+            /* Os que o GTM conhece e a Detalhada não: cliente ATIVO no EBM que
+               nunca fez pedido. Até 17/12/2026 eles simplesmente não existiam
+               para nós — a base nasce da Detalhada, que só enxerga quem tem
+               nota ou carteira. São 85, e a meta de calçado que o GTM já
+               atribuiu a eles não aparecia em conta nenhuma.
+
+               Entram marcados com semMovimento: quem ler a base sabe que ali
+               não há histórico, e pode deixá-los de fora de qualquer média
+               sem precisar cruzar com a Detalhada de novo.
+
+               Só os ATIVOS. Os inativos do GTM ficam de fora porque a porta
+               está fechada, e os que nem constam no EBM, porque não há cadastro
+               para faturar. */
+            let semMov = 0;
+            const conhecidos = new Set(Object.keys(clientes));
+            for (const [, r] of lojas) if (r.lider) conhecidos.add(String(r.lider));
+            for (const [cod, G] of Object.entries(doGtm)) {
+              const eb = doEbm[cod];
+              if (!eb || !eb.ativo) continue;
+              const chaves = [cod, eb.lider, eb.legado]
+                .map(c => String(c || "").trim()).filter(Boolean);
+              if (chaves.some(k => conhecidos.has(k))) continue;
+              clientes[cod] = {
+                nome: G.nome || eb.razao || "", 
+                // o GTM escreve o nome inteiro do vendedor; a casa usa o primeiro
+                prep: String(G.vendedor || "").trim().split(/\s+/)[0] || "",
+                lider: cod, liderNome: G.nome || "",
+                tier: G.tierGtm || "", abc: "",
+                cidade: G.cidade || "", uf: G.uf || "",
+                cluster: G.cluster || "", canalLoja: G.canalLoja || "",
+                metas: G.metas || {}, semMovimento: true,
+              };
+              semMov++;
             }
             /* Trava: sem os líderes do RFV a base sai inteira sem tier, e
                gravá-la apagaria o que já estava certo. Nesse caso é melhor
@@ -3838,8 +3902,10 @@ export default {
             } else {
               await saveFile(GITHUB_CLI_RESUMO, {
                 v: 1, gerado: new Date().toISOString(),
-                lojas: lojas.size, comTier, clientes,
-              }, anterior.sha, `clientes: ${lojas.size} lojas, ${comTier} com tier`, true);
+                lojas: lojas.size, comTier, semMovimento: semMov, clientes,
+              }, anterior.sha,
+                `clientes: ${lojas.size} lojas, ${comTier} com tier`
+                + (semMov ? `, ${semMov} ativos sem movimento` : ""), true);
             }
           } catch (e) {
             console.log("clientes-base nao foi gerada:", e && e.message);
