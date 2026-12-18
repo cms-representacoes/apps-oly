@@ -3702,6 +3702,16 @@ function montarPacoteDesm(nums, incluirIrmaos){
       }
       if(caixas === null) avisos.push({ t:'erro', txt:
         `${rot} · ${cod}: ${pares} pares não fecham caixa de ${porCaixa || '?'}. O EBM recusa.` });
+      /* Tamanho que não tem coluna na planilha do EBM (2GG, G1/G2/G3,
+         45/46, P/M, 38REG...): esses pares não teriam para onde ir e o
+         arquivo sairia incompleto, sem ninguém notar - foi exatamente
+         assim que o chinelo saiu zerado até 18/12/2026. Ordem dele nesse
+         dia: travar com aviso. Como é `erro`, o botão da planilha fica
+         desligado (temErro) em vez de sumir. */
+      const semColuna = tamForaDoLayout(item.grade || []);
+      if(semColuna.length) avisos.push({ t:'erro', txt:
+        `${rot} · ${cod}: o tamanho ${semColuna.join(', ')} não tem coluna na `
+        + `planilha do EBM. Este lote precisa ser digitado à mão.` });
       if(!prazo) avisos.push({ t:'alerta', txt:
         `${rot} · ${cod}: sem prazo no pedido — o "manter itens" não terá o que preencher.` });
 
@@ -4308,6 +4318,37 @@ function iniciarDesmembramento(){
    vitrine só se pede caixa fechada, a conta sempre fecha — mas é por
    isso que aqui vai a grade da caixa, e não o que o cliente levou. */
 const TAMS_ROBO = Array.from({ length: 21 }, (_, i) => String(28 + i));   // 28..48
+/* Chinelo e vestuario nao cabem em 28..48. O chinelo vem de dois em dois
+   ("33/34", "35/36"), o vestuario em letra ("PP".."GG", "U") e as pecas
+   que servem duas faixas em "33/38" e "39/44" - e assim que o relatorio
+   do EBM separa (abas OLY CHI, UA CHI e VEST & ACC) e e assim que o robo
+   monta o arquivo que sobe (COLS_EBM, em CMS_DESMEMBRA.py).
+
+   Ate 18/12/2026 esta lista era so 28..48 e o filtro la embaixo
+   descartava o resto SEM AVISAR: a planilha do chinelo saia com QTD
+   PARES preenchido e as colunas de tamanho vazias, e o robo pulava a
+   linha calado (`if not grade: continue`). Quem viu foi o Chris,
+   exportando chinelos. Na base daquele dia eram 2.352 dos 3.200 itens
+   com grade nao numerica - so calcado numerado atravessava inteiro.
+
+   A ORDEM e a do robo: os numeros primeiro, depois os pares e as letras.
+   Ele le por nome, mas quem abre o arquivo compara com o dele. */
+const TAMS_PAR = ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44',
+                  'PP', 'P', 'M', 'G', 'GG', 'U', '33/38', '39/44'];
+const COLS_TAM = [...TAMS_ROBO, ...TAMS_PAR];
+
+/* Os tamanhos da grade que nao tem coluna nem no EBM: 2GG, G1/G2/G3,
+   45/46, P/M, 38REG e companhia - 229 itens na base de 18/12/2026.
+   Ordem dele nesse dia: travar o lote com aviso, nunca deixar sair
+   planilha incompleta. Tamanho zerado nao conta - nao leva par nenhum. */
+function tamForaDoLayout(grade){
+  const fora = [];
+  for(const g of (grade || [])){
+    const t = String(g.size);
+    if(Number(g.qty || 0) > 0 && !COLS_TAM.includes(t) && !fora.includes(t)) fora.push(t);
+  }
+  return fora;
+}
 /* A ordem das colunas é escrita à mão de propósito. Montando a linha como
    objeto, o JavaScript joga as chaves numéricas ("28".."48") para o
    começo — a planilha saía com os tamanhos antes do CÓD REPASSE. O robô
@@ -4325,7 +4366,7 @@ const TAMS_ROBO = Array.from({ length: 21 }, (_, i) => String(28 + i));   // 28.
 const COLUNAS_ROBO = ['CÓD REPASSE', 'VENDEDOR', 'CÓD CLIENTE', 'CLIENTE', 'PRAZO',
                       'CAMPANHA', 'SIGLA', 'QTD PARES', 'STATUS', 'EBM', 'GCI',
                       'REFERENCIA', 'DESCRICAO', 'COR', 'DATA ENTREGA',
-                      ...TAMS_ROBO, 'CHAVE CMS'];
+                      ...COLS_TAM, 'CHAVE CMS'];
 
 function linhasDaPlanilhaRobo(p){
   const linhas = [];
@@ -4336,7 +4377,7 @@ function linhasDaPlanilhaRobo(p){
         const porTam = {};
         for(const g of (L.grade || [])){
           const t = String(g.size);
-          if(TAMS_ROBO.includes(t)) porTam[t] = Number(g.qty || 0);
+          if(COLS_TAM.includes(t)) porTam[t] = Number(g.qty || 0);
         }
         linhas.push({
           'CÓD REPASSE': L.num,
@@ -4354,7 +4395,7 @@ function linhasDaPlanilhaRobo(p){
           'DESCRICAO': L.produto || '',
           'COR': L.cor || '',
           'DATA ENTREGA': L.dataEntrega || '',
-          ...Object.fromEntries(TAMS_ROBO.map(t => [t, porTam[t] || ''])),
+          ...Object.fromEntries(COLS_TAM.map(t => [t, porTam[t] || ''])),
           'CHAVE CMS': L.chaveCms || '',
         });
       }
@@ -4379,7 +4420,8 @@ function gerarPlanilhaRobo(){
   ws['!cols'] = colunas.map(c => ({ wch: c === 'CLIENTE' ? 34
                                        : c === 'DESCRICAO' ? 22
                                        : c === 'CHAVE CMS' ? 30
-                                       : c.length <= 2 ? 4 : 13 }));
+                                       : c.length <= 2 ? 4
+                                       : c.includes('/') ? 6 : 13 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'DESMEMBRAMENTO');
   const lotes = [...new Set(p.pedidos.flatMap(P => P.lotes))].join('-').slice(0, 40);
