@@ -6427,6 +6427,11 @@ async function detFoto(artigo, cor) {
   try {
     const rows = await catCarregar(), ck = corChave(cor);
     const r = rows.find(x => String(x.codigo) === String(artigo) && corChave(x.cor) === ck);
+    // PDV da coleção mais recente da referência, qualquer cor (18/12/2026: a ALGCHB do Challenger 6 só existe na
+    // linha da 1S26, a R$ 329,99, e a ficha dizia R$ 349,99). Dentro da coleção o PDV é o mesmo em todas as cores.
+    const novo = rows.filter(x => String(x.codigo) === String(artigo) && x.preco > 0)
+      .sort((a, b) => catOrdemColecao(a.colecao) - catOrdemColecao(b.colecao))[0];
+    const pdv = novo ? novo.preco : (r ? r.preco : 0);
     const base = r ? catFotoBase(r) : CATALOGO_URL + 'imagens_olympikus/' + encodeURI(`${artigo}_${cor}`.replace(/[\/\\\s]+/g, '_'));
     for (const ext of ['jpg', 'jpeg', 'png', 'webp']) {
       const img = await new Promise(ok => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${base}.${ext}`; });
@@ -6449,10 +6454,10 @@ async function detFoto(artigo, cor) {
           const oc = out.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0, 0, cw, ch);
           oc.drawImage(cv, Math.max(0, x0 - m), Math.max(0, y0 - m), cw, ch, 0, 0, cw, ch);
         }
-        return { url: out.toDataURL('image/jpeg', 0.92), w: out.width, h: out.height, seg: r ? r.segmento : '', pdv: r ? r.preco : 0 };
+        return { url: out.toDataURL('image/jpeg', 0.92), w: out.width, h: out.height, seg: r ? r.segmento : '', pdv };
       }
     }
-    return { url: null, seg: r ? r.segmento : '', pdv: r ? r.preco : 0 };
+    return { url: null, seg: r ? r.segmento : '', pdv };
   } catch (e) { return { url: null, seg: '' }; }
 }
 // so = { artigo, cor }: só as linhas daquele produto (o botão PDF de cada produto do pedido resumido).
