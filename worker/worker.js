@@ -5739,6 +5739,26 @@ export default {
     } catch (error) {
       return new Response(JSON.stringify({ success: false, error: error.message || "Erro interno" }), { status: 500, headers: corsHeaders });
     }
+  },
+
+  // Despertador (18/12/2026): o agendamento do GitHub atrasava o aviso das 07h40 para a tarde.
+  // A Cloudflare dispara na hora certa e manda o GitHub rodar o workflow (disparo manual não entra
+  // na fila). O horário fica nos Cron Triggers do painel; o horário do próprio workflow é a reserva.
+  async scheduled(event, env, ctx) {
+    const PELO_HORARIO = {
+      "0 11 * * *": ["nexo-meta-produtiva.yml"],   // 08h00 em Brasília
+    };
+    const fluxos = PELO_HORARIO[event.cron] || [];
+    const dono = String(env.GITHUB_OWNER || "").trim(), repo = String(env.GITHUB_REPO || "").trim();
+    for (const fluxo of fluxos) {
+      const r = await fetch(`https://api.github.com/repos/${dono}/${repo}/actions/workflows/${fluxo}/dispatches`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json",
+                   "User-Agent": "repasse-worker", "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: "main" }),
+      });
+      console.log(`despertador ${event.cron} → ${fluxo}: HTTP ${r.status}${r.ok ? "" : " " + (await r.text()).slice(0, 200)}`);
+    }
   }
 };
 // Senha dos avisos (08/12/2026): o segredo NOTIF_TOKEN do Cloudflare. O ADMIN_TOKEN também

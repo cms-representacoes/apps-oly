@@ -5,20 +5,37 @@ name: Nexo - ranking da meta produtiva
 
 on:
   schedule:
-    # 10h40 UTC = 07h40 em Brasília. O GitHub pode atrasar alguns minutos.
-    - cron: '40 10 * * *'
+    # Reserva. Quem dispara às 08h00 é o despertador do worker na Cloudflare (o horário do GitHub
+    # chegou a atrasar 6 horas). 11h30 UTC = 08h30 em Brasília; se o despertador já mandou, este pula.
+    - cron: '30 11 * * *'
   workflow_dispatch:
 
 concurrency:
   group: nexo-meta-produtiva
   cancel-in-progress: false
 
+permissions:
+  actions: read
+  contents: read
+
 jobs:
   aviso:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # Um aviso por dia: se outra rodada deste workflow já terminou bem hoje (dia de Brasília), pula.
+      - name: Já saiu hoje?
+        id: hoje
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          desde=$(TZ=America/Sao_Paulo date +%Y-%m-%d)T03:00:00Z
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/nexo-meta-produtiva.yml/runs?status=success&created=>=$desde" \
+                --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }})] | length")
+          echo "rodadas que já saíram hoje: $n"
+          if [ "$n" -gt 0 ]; then echo "pula=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.hoje.outputs.pula != '1'
+        uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 1
@@ -26,10 +43,12 @@ jobs:
             data
             js
             scripts
-      - uses: actions/setup-node@v4
+      - if: steps.hoje.outputs.pula != '1'
+        uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Monta o ranking e avisa
+        if: steps.hoje.outputs.pula != '1'
         env:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: node scripts/nexo_meta_produtiva.mjs
