@@ -204,7 +204,24 @@ button{font:inherit}
 /* a busca empurra a si mesma e os tres pontinhos para a direita: entre o
    nome e eles fica o vazio, que e o que deixa a linha respirar */
 .mt-topo .busca{flex:none;margin-left:auto}
+/* Quem empurrava tudo para a direita nesta linha era a busca, pelo
+   margin-left:auto acima. Desde 15/12/2026 ela sobe para a linha de cima a
+   partir de 1100px, e sem ela os três pontinhos colavam no nome em vez de
+   ficar na ponta - e a lista que eles abrem, que se alinha por eles, ia
+   junto. Com a busca fora, o auto passa para os pontinhos. */
+.mt-topo.sem-busca > .kebab{margin-left:auto}
 .mt-topo .busca.aberta{flex:1 1 240px;min-width:160px}
+/* ── a busca na linha de cima (a partir de 1100px) ──────────────────────
+   Pedido dele em 15/12/2026: a linha de cima tinha 669px de vazio entre as
+   pílulas e os botões, e a busca vivia embaixo, fechada num círculo de
+   32px. Agora ela sobe, nasce ABERTA e estica para tomar esse espaço - o
+   vazio deixa de existir e o campo fica sempre à mão, sem um clique antes.
+   O "> *{flex:none}" do trilho vale para todo mundo, então o esticar
+   precisa vencê-lo: daí o seletor com o id. */
+#topoRolo > .busca{flex:1 1 260px;min-width:170px;max-width:620px;margin-left:0}
+#topoRolo > .busca.fixa .lupa{cursor:default}
+/* a seta das campanhas vem logo depois e não estica */
+#topoRolo > .cmp-seta{flex:none}
 
 /* ── os tres pontinhos ───────────────────────────────────────────────
    Decidido em 08/12/2026. A linha de cima vivia cheia de pilulas que
@@ -331,7 +348,12 @@ button{font:inherit}
 .seg button.on{color:#fff}
 .seg .on.o-tudo{background:linear-gradient(145deg,var(--marca-claro),var(--marca) 55%,var(--marca-escuro));color:var(--sobre-marca)}
 .seg .on.o-est {background:linear-gradient(145deg,#159C68,var(--pronta) 60%,#0A4F35)}
-.seg .on.o-rep {background:linear-gradient(145deg,var(--marca-claro),var(--repasse) 55%,var(--marca-escuro));color:var(--sobre-marca)}
+/* A aba CMS acesa veste a MARCA, não a cor do repasse. Eram a mesma coisa
+   enquanto o repasse era azul nos dois temas; desde que o repasse ganhou cor
+   própria (16/12/2026), ler --repasse aqui pintava o meio do botão de azul
+   entre duas pontas âmbar. Ele viu e pediu o âmbar de volta. No tema claro
+   não muda nada: lá a marca JÁ é o mesmo azul. */
+.seg .on.o-rep {background:linear-gradient(145deg,var(--marca-claro),var(--marca) 55%,var(--marca-escuro));color:var(--sobre-marca)}
 .seg .on.o-pro {background:linear-gradient(145deg,#A05FD8,var(--plano) 55%,#5B1F92)}
 /* Fora de linha em âmbar: fica fora das três cores de origem de propósito,
    porque não é uma origem — é a condição do produto. */
@@ -549,7 +571,71 @@ button{font:inherit}
 .chip{display:inline-flex;align-items:center;gap:3px;border-radius:999px;
   border:1px solid;padding:2px 6px;font-size:10px;font-weight:700;line-height:1.35}
 .chip svg{flex:none;opacity:.9}
-.chip .qual{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* O NOME DA SITUAÇÃO dentro do chip (17/12/2026). Antes o nome existia só no
+   title do mouse e para o leitor de tela — quem olhava o card via ícone e
+   número, e tinha de aprender os ícones.
+   A primeira versão encolhia o rótulo conforme o espaço (nome, sigla, só o
+   ícone) para a fileira nunca ganhar uma segunda linha. Ele preferiu o
+   contrário, e tem razão: "se eles pediram assim, vamos entregar da melhor
+   forma possível" — o nome aparece SEMPRE, abreviado só o bastante para caber
+   ("Pronta entrg.", "Meta prod."), e o chip que não couber desce para a linha
+   de baixo. Uma sigla que o vendedor precisa decorar não é um nome. */
+.chip .qual{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+/* ═══ A TIRINHA DE MESES DA PRODUÇÃO (17/12/2026) ═══════════════════════
+   Ele viu no Gestor do gerente e pediu igual: em vez de um número solto na
+   pílula — que o vendedor lê como "é isso que tem" —, a linha do tempo
+   inteira no card. No VENUS a pílula dizia 71 e o detalhe 30.184; quem via
+   o card achava que eram 71 pares e pronto.
+   Cada mês é uma coluna: o nome em cima, o acumulado embaixo. O rótulo diz
+   QUAL grandeza é — produção do artigo (azul-aço) ou meta desta cor (roxo) —,
+   e uma tirinha nunca mostra as duas juntas; ver serieDaProducao.
+   Os valores são ACUMULADOS, e é por isso que a palavra está escrita na
+   ponta do título: numa fileira de meses a leitura natural é somar. */
+/* flex:none não é detalhe: o .corpo é uma coluna flex e os cards de uma
+   mesma fileira têm a altura do mais alto. Sem isso a tirinha é o item que
+   cede, e os meses saem esmagados um sobre o outro. */
+.tira{display:block;flex:none;width:100%;margin-top:5px;padding:0;border:0;
+  background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;
+  /* A COR DIZ QUAL GRANDEZA E (17/12/2026): roxo = meta desta cor, azul-aco
+     = producao do artigo, iguais aos dois blocos do detalhe. Uma tirinha
+     mostra uma so - ver serieDaProducao. O padrao e o roxo; .t-artigo troca
+     as tres variaveis de uma vez. */
+  --tira-cor:var(--plano); --tira-fundo:var(--plano-fundo); --tira-num:var(--plano)}
+/* O numero do ARTIGO fica em meio-tom de proposito: nao e saldo de ninguem,
+   e bolo que serve a todas as cores. O card nao pode gritar um numero que o
+   vendedor nao consegue pedir - o chip da casa e que manda. */
+.t-artigo{--tira-cor:var(--artigo);
+  --tira-fundo:color-mix(in srgb,var(--artigo) 6%,transparent);
+  --tira-num:color-mix(in srgb,var(--artigo) 68%,var(--tenue))}
+.tira .tm-rot{display:flex;align-items:center;gap:4px;margin-bottom:3px;
+  font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--tira-cor)}
+.tira .tm-rot svg{flex:none}
+.tira .tm-rot em{font-style:normal;font-size:8.5px;font-weight:700;letter-spacing:.04em;
+  text-transform:none;color:var(--tenue);margin-left:auto;flex:none}
+/* .tm, e não .meses: já existe uma .meses no Showroom (o modal), em
+   coluna — e a minha herdava o flex-direction dela, saindo empilhada e
+   esmagada no card. Nome genérico em arquivo de treze mil linhas cobra. */
+.tira .tm{display:flex;flex-direction:row;flex:none;gap:2px;justify-content:flex-start}
+/* max-width é o que impede a coluna solitária de virar uma faixa: com cinco
+   meses elas encolhem e preenchem o card, com um só ela fica do tamanho de
+   um mês, encostada à esquerda. São 42 produtos com um mês só. */
+.tira .tm > span{flex:1 1 0;min-width:0;max-width:74px;text-align:center;padding:3px 1px 4px;
+  border-radius:7px;background:var(--tira-fundo);overflow:hidden}
+.tira i{display:block;font-style:normal;font-size:8.5px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--tenue);line-height:1.1}
+.tira b{display:block;font-size:11px;font-weight:800;line-height:1.25;
+  color:var(--tira-num)}
+.tira:hover .tm > span{background:color-mix(in srgb,var(--tira-cor) 20%,transparent)}
+.tira:focus-visible{outline:2px solid var(--marca);outline-offset:2px;border-radius:9px}
+@media(max-width:699px){
+  .tira b{font-size:10px}
+  .tira .tm > span{max-width:60px}
+  .tira .tm-rot{font-size:8.5px;letter-spacing:.07em}
+  .tira .tm-rot em{display:none}   /* no card estreito o título sozinho já é duas linhas */
+}
+
 /* fora da tela, mas presente pra leitor de tela */
 .vso{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -558,7 +644,7 @@ button{font:inherit}
 .chip .qtd{font-size:10.5px;font-weight:600;padding-left:1px}
 .c-pronta {background:var(--pronta-fundo); color:var(--pronta);
            border-color:color-mix(in srgb,var(--pronta) 28%,transparent)}
-.c-repasse{background:var(--repasse-fundo);color:var(--marca-tinta);
+.c-repasse{background:var(--repasse-fundo);color:var(--repasse-tinta);
            border-color:color-mix(in srgb,var(--repasse) 28%,transparent)}
 .c-plano  {background:var(--plano-fundo);  color:var(--plano);
            border-color:color-mix(in srgb,var(--plano) 30%,transparent)}
@@ -567,6 +653,35 @@ button{font:inherit}
    repasse, roxo e meta produtiva. */
 .c-gtm    {background:var(--gtm-fundo);    color:var(--gtm);
            border-color:color-mix(in srgb,var(--gtm) 30%,transparent)}
+/* A producao do ARTIGO no card (17/12/2026). Azul-aco, a mesma cor que o
+   bloco dela ja usa no detalhe: nem o verde da pronta entrega nem o roxo da
+   meta da cor, porque este bolo nao e saldo de cor nenhuma. */
+.c-artigo {background:var(--artigo-fundo); color:var(--artigo);
+           border-color:color-mix(in srgb,var(--artigo) 30%,transparent)}
+/* o chip clicavel. Nenhum background aqui - quem pinta sao as classes
+   de cor acima, e um background nesta regra venceria por especificidade. */
+button.chip{ font-family:inherit; font-size:10px; font-weight:700; cursor:pointer;
+  -webkit-appearance:none; appearance:none; text-align:left }
+button.chip:hover{ filter:brightness(.97) }
+button.chip:focus-visible{ outline:2px solid var(--marca); outline-offset:2px }
+/* o chip da OUTRA tela. Mesma cor de familia para nao inventar um
+   codigo novo, sem preenchimento para nao disputar com os da casa. */
+.chip.fora{ background:transparent; border-style:dashed }
+/* a nota de origem no topo do detalhe. */
+.de-fora{ display:flex; align-items:flex-start; gap:7px; margin:0 0 10px;
+  padding:8px 10px; border-radius:10px; font-size:11.5px; line-height:1.45;
+  font-weight:600; }
+.de-fora svg{ flex:none; margin-top:1px }
+.de-fora b{ font-weight:800 }
+.df-ebm{ color:var(--pronta); background:var(--pronta-fundo);
+  border:1px solid color-mix(in srgb,var(--pronta) 26%,transparent) }
+.df-cms{ color:var(--repasse-tinta); background:var(--repasse-fundo);
+  border:1px solid color-mix(in srgb,var(--repasse) 26%,transparent) }
+/* o bloco que o chip abriu pisca uma vez, para o olho achar onde foi. */
+@keyframes pv-pisca{ 0%{ box-shadow:0 0 0 0 color-mix(in srgb,var(--marca) 55%,transparent) }
+  100%{ box-shadow:0 0 0 10px transparent } }
+.bloco.pisca{ animation:pv-pisca 1.4s ease-out 1; border-radius:12px }
+@media (prefers-reduced-motion: reduce){ .bloco.pisca{ animation:none } }
 
 .acao{margin-top:6px;width:100%;border:1px solid var(--linha-forte);background:var(--carta);
   color:var(--tinta);border-radius:9px;padding:6px;font-size:11px;font-weight:600;
@@ -2013,17 +2128,27 @@ body.trava{overflow:hidden}
   --marca:#FFBE0B;
   --marca-claro:#FFD35A;
   --marca-escuro:#D99A00;
-  --repasse:#FFBE0B;  --repasse-fundo:#FFF4D6;
   /* sobre o âmbar, tinta escura: branco sobre ele não se lê */
   --sobre-marca:#1A1407;
   /* o âmbar puro como TEXTO sobre o card branco some (contraste 1.8). Esta é
      a mesma cor levada ao ponto em que se lê: laranja queimado, vivo, e não
-     um amarelo lavado. */
+     um amarelo lavado. Vale para a MARCA (o preço, os botões), não para as
+     situações do produto — estas têm cor própria, logo abaixo. */
   --marca-tinta:#B45309;
-  --repasse-fundo:#FFEFC2;
   /* um degrau abaixo do card, não o preto do fundo */
   --suave:#EDE8DE;
-  --repasse-tinta:#B45309;
+
+  /* 16/12/2026, pedido dele depois de ver o vídeo das novidades: as
+     situações do produto têm a MESMA cor nos dois temas — repasse azul,
+     GTM laranja, como no filme. Antes o repasse seguia a marca (âmbar) e o
+     GTM teve de fugir para o ciano para não se confundir com ele; tirando o
+     repasse do âmbar, o motivo daquela fuga desapareceu junto.
+
+     A marca continua âmbar: ela veste a tela (barra, botões, preço). O que
+     muda aqui é só a legenda das quantidades, e ela passa a ser a mesma em
+     qualquer tema — quem aprendeu a ler o card num, lê no outro. */
+  --repasse:#2C39E2;  --repasse-fundo:#E6E8FC;  --repasse-tinta:#2C39E2;
+  --gtm:#A8540B;      --gtm-fundo:#FBECDC;
 
   --sombra:0 1px 2px rgba(0,0,0,.30), 0 10px 28px -16px rgba(0,0,0,.55);
   --sombra-alta:0 1px 2px rgba(0,0,0,.35), 0 18px 36px -16px rgba(0,0,0,.65);
@@ -2623,7 +2748,38 @@ body:has(#sacola:not([hidden])) .aviso-desfazer.on{ transform:translate(50%, 0);
 .cmp-bt.on svg{color:#fff}
 .cmp-bt.on .n{background:rgba(255,255,255,.22);color:#fff}
 
-.cmp-painel{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:2px 0 12px}
+/* A seta ao lado da busca, desde 15/12/2026. Do tamanho da lupa e com a
+   mesma borda: as duas leem como um par. Fechada aponta para a direita;
+   aberta gira para baixo e se pinta da marca - o giro é o aviso de que o
+   mesmo botão fecha. O número de campanhas vem no badge, como nos outros
+   botões da casa (Filtros, Sacola). */
+.cmp-seta{flex:none;width:32px;height:32px;display:inline-flex;align-items:center;
+  justify-content:center;border:1px solid var(--linha-forte);border-radius:999px;
+  background:var(--carta);color:var(--fraco);cursor:pointer;padding:0;position:relative;
+  font-family:inherit;transition:background .18s ease,color .18s ease,border-color .18s ease}
+.cmp-seta[hidden]{display:none}
+.cmp-seta:hover{color:var(--tinta);border-color:var(--tinta)}
+.cmp-seta:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
+.cmp-seta svg{transition:transform .22s ease}
+.cmp-seta.on{background:var(--marca);border-color:transparent;color:var(--sobre-marca)}
+.cmp-seta.on svg{transform:rotate(90deg)}
+.cmp-seta .badge{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;
+  border-radius:999px;background:var(--marca);color:#fff;font-size:9.5px;font-weight:800;
+  display:grid;place-items:center;padding:0 3px;border:1.5px solid var(--carta);
+  font-variant-numeric:tabular-nums}
+.cmp-seta.on .badge{background:#fff;color:var(--marca);border-color:transparent}
+@media(prefers-reduced-motion:reduce){ .cmp-seta svg,.cmp-painel{transition:none} }
+
+/* O painel desce POR CIMA da vitrine desde 15/12/2026. Antes ele entrava no
+   fluxo e empurrava a vitrine para baixo; agora é uma cortina que cai da
+   seta e sobe de volta. O lugar é calculado em posicionarPainelCampanhas. */
+.cmp-painel{display:grid;grid-template-columns:repeat(var(--cmp-cols,2),minmax(0,1fr));gap:10px;
+  position:fixed;z-index:95;padding:12px;border-radius:16px;
+  background:var(--carta);border:1px solid var(--linha-forte);
+  box-shadow:0 18px 44px -14px rgba(16,18,20,.45);
+  transform:translateY(-10px);opacity:0;pointer-events:none;
+  transition:transform .22s ease,opacity .18s ease}
+.cmp-painel.aberto{transform:translateY(0);opacity:1;pointer-events:auto}
 .cmp-painel[hidden]{display:none}
 @media(max-width:700px){ .cmp-painel{grid-template-columns:1fr} }
 .cmp-c{background:linear-gradient(135deg,var(--marca-claro),var(--marca-escuro));color:var(--sobre-marca);
@@ -2679,14 +2835,40 @@ body:has(#sacola:not([hidden])) .aviso-desfazer.on{ transform:translate(50%, 0);
 .upd-novos[hidden]{ display:none; }
 .upd-novos:hover{ background:rgba(22,163,74,.2); }
 .upd-novos.on{ background:#16A34A; color:#fff; }
+ /* Lado a lado, nao empilhados: desde 16/12/2026 um card pode ter o "Novo"
+    E o selo do repasse, e um embaixo do outro cobria a foto. Quebram a linha
+    so quando nao couber - o "ja comprou" e largo e as vezes nao cabe. */
 .selos{ position:absolute; top:8px; left:8px; z-index:2; pointer-events:none;
-  display:flex; flex-direction:column; align-items:flex-start; gap:4px; max-width:78%; }
+  display:flex; flex-flow:row wrap; align-items:center; gap:4px; max-width:78%; }
 .selo-novo{ font-size:10px; font-weight:800; letter-spacing:.04em; text-transform:uppercase;
   color:#fff; background:#16A34A; border-radius:999px; padding:3px 9px;
   box-shadow:0 4px 10px rgba(22,163,74,.35); }
 /* Coleção: ocupa o lugar do "Novo" em vez de somar mais um selo ao card. Um
    produto do bolsão é novo por definição, então os dois juntos diriam a mesma
    coisa duas vezes — e qual coleção é a informação que falta. */
+/* o repasse ganha selo no canto, como o 1S27 ja tinha. So o simbolo
+   das setinhas, no azul que o repasse usa na tela inteira. */
+.selo-repasse{ display:inline-flex; align-items:center; justify-content:center;
+  border-radius:999px; padding:4px 7px; }
+/* O amarelo da casa, o mesmo do botao CMS, com a setinha preta: escolhido
+   em 16/12/2026 entre tres (azul do repasse, branco e este). Puxa o olho sem
+   disputar com o selo da colecao, que e ciano. */
+.selo-repasse{ color:#111827; background:#F6C100;
+  box-shadow:0 4px 10px rgba(246,193,0,.42); }
+/* os chips de familia, ao lado do nome e da hora */
+.fam-chips{ display:inline-flex; align-items:center; gap:6px; margin-left:10px;
+  vertical-align:middle }
+.fam-chips[hidden]{ display:none }
+.fam-chip{ display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+  font-size:10.5px; font-weight:800; letter-spacing:.03em; line-height:1;
+  border-radius:999px; padding:5px 10px; border:1px solid transparent;
+  background:var(--carta); color:var(--fraco); border-color:var(--linha-forte);
+  transition:background .15s ease, color .15s ease, border-color .15s ease }
+.fam-chip:hover{ border-color:var(--repasse) }
+.fam-chip.on.f-gtm{ background:#0891B2; color:#fff; border-color:#0891B2 }
+.fam-chip.on.f-rep{ background:var(--repasse); color:#fff; border-color:var(--repasse) }
+body.so-icone .fam-chip .fc-t{ display:none }
+body.so-icone .fam-chip{ padding:5px 8px }
 .selo-colecao{ font-size:10px; font-weight:800; letter-spacing:.04em;
   color:#fff; background:#0891B2; border-radius:999px; padding:3px 9px;
   box-shadow:0 4px 10px rgba(8,145,178,.35); }
@@ -2866,6 +3048,16 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
              stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
         <span class="pal">atualizado&nbsp;</span><span id="updTxt"></span></span></span>
+    <!-- os dois chips da tela CMS viram filtro, ao lado do nome -->
+    <span class="fam-chips" id="famChips" hidden>
+      <button type="button" class="fam-chip f-gtm" id="famGtm" aria-pressed="false"
+              title="Ver só o bolsão da coleção 1S27"><span class="fc-t">1S27</span></button>
+      <button type="button" class="fam-chip f-rep" id="famRep" aria-pressed="false"
+              title="Ver só o repasse de todo dia"><svg width="12" height="12" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/>
+        <path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg><span class="fc-t">Repasse</span></button>
+    </span>
     <span class="busca" id="busca">
       <button class="lupa" id="btnBusca" aria-label="Buscar" aria-expanded="false">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -2875,6 +3067,13 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
       <input id="campoBusca" aria-label="Buscar produto">
       <button class="x" id="limpaBusca" hidden aria-label="Limpar busca">✕</button>
     </span>
+    <!-- A seta das campanhas, colada à direita da busca. Pedido dele em
+         15/12/2026: na linha das pílulas o botão escrito "Campanhas"
+         poluía, e o que ele abre é um painel - então o botão virou o sinal
+         de que há algo para abrir. Ela acompanha a busca de linha: ver
+         poeChips. -->
+    <button type="button" class="cmp-seta" id="chipCamp" hidden
+            aria-expanded="false" title="Ver as campanhas de incentivo"></button>
     <!-- O trilho: nome, filtros e botões entram aqui pelo JS quando a tela
          é estreita, para rolarem juntos. Só o selo e a marca ficam fora. -->
     <div class="topo-rolo" id="topoRolo"></div>
@@ -2889,12 +3088,10 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
         <path d="M9 5l7 7-7 7"/></svg></button>
     <div class="linha2" id="linha2">
       <span class="seg" id="segOrigem"></span>
-      <!-- Campanhas e Oportunidades subiram para cá em 14/12/2026, a pedido
-           dele: ficavam no fim da linha de cima, que era a das metas, e no
-           celular saíam da tela. Aqui andam junto com as telas CMS e EBM e
-           ficam ACIMA das categorias. -->
-      <button type="button" class="cmp-bt na-linha2" id="chipCamp" hidden
-              aria-expanded="false" title="Ver as campanhas de incentivo"></button>
+      <!-- Oportunidades subiu para cá em 14/12/2026, a pedido dele: ficava
+           no fim da linha de cima, que era a das metas, e no celular saía
+           da tela. Campanhas veio junto e saiu em 15/12: virou a seta ao
+           lado da busca (ver .cmp-seta). -->
       <span class="opo" id="opoFiltro"></span>
       <span class="risco" id="riscoCat" hidden></span>
       <span class="cat" id="catFiltros"></span>
@@ -2953,7 +3150,7 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
         <svg class="seta" width="12" height="12" viewBox="0 0 24 24" fill="none"
              stroke="currentColor" stroke-width="2.8" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <!-- O botão de campanhas mudou para a linha2 (ao lado de CMS e EBM).
+      <!-- O botão de campanhas virou a seta ao lado da busca em 15/12/2026.
            O de clientes para reativar foi desligado em 14/12/2026 — ver
            MOSTRAR_REATIVAR. Os dois nós continuam aqui, escondidos, porque
            há código que escreve neles e porque voltar é uma linha. -->
@@ -3059,12 +3256,16 @@ body.com-selecao .topo-fab{ bottom:calc(14px + var(--h-selbarra, 56px) + 12px + 
 <!-- Flutuante, no canto esquerdo. Fora do cabeçalho de propósito: ele tem
      backdrop-filter, e isso prende qualquer position:fixed lá dentro — no
      computador o botão ficava colado no topo em vez de descer. -->
-<button class="limpa-tudo" id="btnLimparTudo" hidden aria-label="Limpar todos os filtros">
+<!-- O rótulo é só "Filtros" (17/12/2026): quem diz o que o botão faz é o
+     símbolo — o funil com o X — e a frase inteira atravessava o canto da
+     tela. O que ele faz continua escrito no title e no aria-label. -->
+<button class="limpa-tudo" id="btnLimparTudo" hidden
+        title="Limpar todos os filtros" aria-label="Limpar todos os filtros">
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
        stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M3 5h18l-7 8v6l-4-2v-4z"/><path d="m16.5 4.5 5 5m0-5-5 5"/>
   </svg>
-  <span>Limpar filtros</span><span class="n" id="btnLimparN"></span>
+  <span>Filtros</span><span class="n" id="btnLimparN"></span>
 </button>
 
 <button class="fab-sacola" id="fabSacola" hidden onclick="abrirSacola()">
@@ -3707,6 +3908,9 @@ if(!MARCAS[MARCA]) MARCA = 'oly';
    pílula, o filtro, o rótulo, o chip do card, o link e a planilha — e um dia
    vai virar 2S27: trocar aqui troca em todos. */
 const COLECAO_BOLSAO = '1S27';
+/* dentro da tela CMS, ver so uma das duas familias. '' = as duas.
+   Reaproveita os recortes que ja existiam como aba ('repasse' e '1S27'). */
+let FAM = '';
 /* o que aparece no botao: a coleção dele se chama GTM lá dentro, e é
    assim que ele pede (19/11/2026). O id da aba continua 1S27. */
 const ROTULO_BOLSAO = 'GTM - 1S27';
@@ -3724,6 +3928,7 @@ const STATE = { produtos:[], filtrados:[], origem:'cms', categoria:'', busca:'',
                 sel:{ selo:new Set(), chega:new Set(), genero:new Set(), sub:new Set(),
                       faixa:new Set(), grade:new Set(), fabrica:new Set(), camp:new Set() },
                 sacola:new Map(), aba:'estoque', marcados:new Set(), soNovos:false, soFora:false,
+                soMeta:false, soPronta:false,
                 premioId:'', premios:[],
                 fichas:{},
                 ordem:(() => { try{ return localStorage.getItem('cmspass.ordem') || 'padrao'; }
@@ -3995,10 +4200,26 @@ function itemProducao(o, q){
    grade do mesmo mês. */
 /* As janelas da meta de um produto. Produto importado antes de 14/12/2026
    não tem a lista — aí vale a janela de início, com o total. */
+/* AS JANELAS DA META DA COR, sem a repetição (17/12/2026).
+   O relatório da DISPO acumula: quando toda a meta de uma cor entra num mês
+   só, os meses seguintes repetem o mesmo número. A BRUMA LAVAND vinha
+   "Mar 162 · Abr 162 · Mai 162 · Jun 162 · Jul 162" — cinco pílulas dizendo
+   a mesma coisa, e ao lado a produção do artigo crescendo de verdade mês a
+   mês. Quem lia entendia que a cor tinha 162 em julho; tem 162 desde março.
+   Medido: em 79 das 85 cores com os dois números a série é assim, plana.
+   Agora fica só o mês em que o número MUDA. Onde a meta cresce de verdade,
+   todas as pílulas continuam lá. */
 function janelasDaMeta(o){
-  if(o.metaJanelas && o.metaJanelas.length) return o.metaJanelas;
-  if(o.metaInicio) return [{ ...o.metaInicio, v:Number(o.metaProdutiva || 0) }];
-  return [];
+  const cruas = (o.metaJanelas && o.metaJanelas.length) ? o.metaJanelas
+    : o.metaInicio ? [{ ...o.metaInicio, v:Number(o.metaProdutiva || 0) }]
+    : [];
+  const uteis = [];
+  let ant = 0;
+  for(const j of cruas){
+    const v = Number(j.v) || 0;
+    if(v !== ant){ uteis.push(j); ant = v; }
+  }
+  return uteis;
 }
 function itemMetaProdutiva(o, janela){
   const q = janela || janelasDaMeta(o)[0] || { mes:'', rot:'', v:o.metaProdutiva };
@@ -4067,6 +4288,23 @@ const totalUnidades = it => it.origem === 'repasse'
 
 /* ── utilidades ─────────────────────────────────────────────────── */
 const nf   = n => Number(n||0).toLocaleString('pt-BR');
+/* O NUMERO DENTRO DO CHIP (17/12/2026, pedido dele): "39.015 deixa 39k e
+   4902 deixa 4,9k". O nome passou a ocupar a pílula, e seis dígitos ali
+   empurravam o chip para a linha de baixo sem necessidade — ninguém decide
+   nada pela unidade de 39.015. O número cheio continua no title, no
+   aria-label, no detalhe e na sacola, que é onde ele é usado de verdade.
+   A casa decimal vale só enquanto a parte inteira tem um dígito (4,9k);
+   de dois dígitos para cima ela não acrescenta nada (39k). */
+const nfk = n => {
+  const v = Number(n || 0);
+  if(v < 1000) return nf(v);
+  // 999.999 em milhares daria "1000k": a partir de 999.500 já é 1M.
+  const [sufixo, div] = v >= 999500 ? ['M', 1e6] : ['k', 1000];
+  const x = v / div;
+  // 9.950 daria "10,0k" com uma casa: sobe para a faixa sem casa decimal.
+  const txt = x < 9.95 ? x.toFixed(1) : String(Math.round(x));
+  return txt.replace(',', '.').replace('.0', '').replace('.', ',') + sufixo;
+};
 const dataBR = iso => {                      // 2026-11-20 -> 20/11/2026
   const [a, m, d] = String(iso || '').split('-');
   return (a && m && d) ? `${d}/${m}/${a}` : String(iso || '');
@@ -4611,13 +4849,33 @@ function montar(dispo, disponib, produtos, pedidos, oculto){
 const ICONE = {
   'c-pronta':'<path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
   'c-repasse':'<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  /* O GTM nunca teve icone: ICONE['c-gtm'] nao existia e svgIcone colava a
+     palavra "undefined" dentro do <svg> - invisivel na tela, porque texto solto
+     em SVG nao desenha, mas presente no DOM e no leitor de tela, e o chip saia
+     seco, so "Abr 96". A marca de reserva (bookmark) diz o que o GTM e: cota
+     guardada para o escritorio. */
+  'c-gtm':'<path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   'c-plano':'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  /* A PRODUÇÃO DO ARTIGO: a linha que sobe. É o único dos cinco que cresce
+     mês a mês — os outros são saldo parado. O ícone não existia, e por isso
+     o rótulo "Produção do artigo" no detalhe saía sem símbolo nenhum desde
+     14/12/2026 (svgIcone devolvia um <svg> vazio). */
+  'c-artigo':'<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 4-6"/>',
   // prancheta com linhas: a ficha técnica do produto
   'c-ficha':'<path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/>'
 };
+/* O nome curto de cada situação, para o chip que não tem espaço para a frase
+   inteira. Quem decide qual dos dois aparece é o CSS (.chip .qual). */
+/* O nome escrito no chip. O nome INTEIRO continua no title e no aria-label —
+   aqui só o que cabe na pílula sem empurrar o número para fora. Repasse e GTM
+   já cabem inteiros e não entram neste mapa. */
+const CURTO = {
+  'Pronta entrega': 'Pronta entrg.',
+  'Meta produtiva': 'Meta prod.'
+};
 const svgIcone = (cls, tam = 11) => `<svg width="${tam}" height="${tam}" viewBox="0 0 24 24"
   fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"
-  stroke-linejoin="round" aria-hidden="true">${ICONE[cls]}</svg>`;
+  stroke-linejoin="round" aria-hidden="true">${ICONE[cls] || ''}</svg>`;
 
 const SVG_ZOOM = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"
   stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -4793,7 +5051,12 @@ function lotesDaAba(o){
   const aba = STATE.origem;
   // A tela CMS mostra as duas situacoes do estoque da casa; quem separa uma da
   // outra sao os chips, nao a tela.
-  if(aba === 'cms')          return todos;
+  if(aba === 'cms'){
+    // com o chip ligado, o card mostra so os lotes daquela familia
+    if(FAM === 'repasse')      return todos.filter(l => !l.colecao);
+    if(FAM === COLECAO_BOLSAO) return todos.filter(l => l.colecao === COLECAO_BOLSAO);
+    return todos;
+  }
   if(aba === 'ebm')          return [];
   if(aba === COLECAO_BOLSAO) return todos.filter(l => l.colecao === COLECAO_BOLSAO);
   if(aba === 'repasse')      return todos.filter(l => !l.colecao);
@@ -4876,16 +5139,25 @@ function resumoMetaProd(o){
   const prim = js.find(j => Number(j.v) === max) || js[0];
   return { total:max, desde:prim.mes || prim.rot };
 }
-// Os pares de uma lista de lotes, respeitando o mes escolhido no filtro.
+/* Os pares de uma lista de lotes, respeitando o mes escolhido no filtro.
+
+   16/12/2026, pedido dele: o chip de Repasse e de GTM volta a mostrar o
+   TOTAL, somando os meses, e sai o mes do lado do numero. O mes saiu porque
+   o numero deixou de ser dele: entre 19/11 e hoje o chip dizia "Abr 432" e
+   escondia 1.056 pares de maio e junho, e escrever "Abr 1.488" seria dizer
+   que abril tem 1.488 - a confusao que fez o numero virar mensal em 19/11.
+   Sem mes nenhum, nada no card contradiz o numero, e quem diz o que e cada
+   chip e a cor. Quando chega cada lote continua no detalhe, do mais proximo
+   para o mais longe.
+
+   O filtro de mes continua valendo: com Dezembro marcado, o total e so o de
+   dezembro - senao o card anunciaria pares que o filtro tirou da frente. */
 function paresDeLotes(ls){
   const mesesSel = STATE.sel.chega;
   const lotes = mesesSel.size ? ls.filter(l => mesesSel.has(mesDaData(l.data))) : ls;
   if(!lotes.length) return null;
-  const mes = mesDaData(lotes[0].data);
-  // o numero e so o do mes que o chip anuncia; o resto fica no modal
-  const qtd = lotes.filter(l => mesDaData(l.data) === mes)
-                   .reduce((x, l) => x + Number(l.saldo || 0), 0);
-  return qtd > 0 ? { mes, qtd } : null;
+  const qtd = lotes.reduce((x, l) => x + Number(l.saldo || 0), 0);
+  return qtd > 0 ? { qtd } : null;
 }
 
 function faixas(o){
@@ -4896,20 +5168,39 @@ function faixas(o){
 
   /* AS DUAS TELAS. Na CMS, duas situacoes do estoque da casa, cada uma com a
      sua cor; na EBM, pronta entrega e meta produtiva. */
+  /* 16/12/2026 (pedido do gerente): os chips das DUAS telas no mesmo
+     card. O vendedor e orientado a tirar primeiro do que esta na casa, mas
+     precisa saber que aquele mesmo produto tem par na fabrica - as vezes e de
+     la que ele vai ter de pegar. Os chips da outra tela vem DEPOIS e marcados
+     com "fora", para a leitura continuar comecando pela casa. */
   if(aba === 'cms'){
-    const r = paresDeLotes(lotesRepasse(o));
-    if(r) f.push({ cls:'c-repasse', qual:'Repasse', quando:r.mes, qtd:r.qtd });
-    const g = paresDeLotes(lotesGtm(o));
-    if(g) f.push({ cls:'c-gtm', qual:'GTM', quando:g.mes, qtd:g.qtd });
+    const r = FAM === COLECAO_BOLSAO ? null : paresDeLotes(lotesRepasse(o));
+    if(r) f.push({ cls:'c-repasse', qual:'Repasse', qtd:r.qtd, alvo:'repasse' });
+    const g = FAM === 'repasse' ? null : paresDeLotes(lotesGtm(o));
+    if(g) f.push({ cls:'c-gtm', qual:'GTM', qtd:g.qtd, alvo:'gtm' });
+    const p = resumoPronta(o);
+    if(p) f.push({ cls:'c-pronta', qual:'Pronta entrega', quando:p.agora ? '' : p.desde,
+                   qtd:p.total, fora:'ebm', alvo:'pronta' });
+    /* a produção não é mais chip: virou a tirinha de meses, logo abaixo da
+       fileira — ver tirinhaHtml. */
     return f;
   }
   if(aba === 'ebm'){
     const p = resumoPronta(o);
     if(p) f.push({ cls:'c-pronta', qual:'Pronta entrega',
-                   quando:p.agora ? '' : p.desde, qtd:p.total });
-    const m = resumoMetaProd(o);
-    if(m && temMetaProd(o))
-      f.push({ cls:'c-plano', qual:'Meta produtiva', quando:m.desde, qtd:m.total });
+                   quando:p.agora ? '' : p.desde, qtd:p.total, alvo:'pronta' });
+    /* A PRODUÇÃO SAIU DA FILEIRA (17/12/2026, ele, depois de ver o Gestor
+       do gerente). Durante o dia ela foi dois chips, depois um só; os dois
+       formatos tinham o mesmo defeito, que ele achou no VENUS 3: um número
+       sozinho numa pílula é lido como "é isso que tem", quando na verdade é
+       o começo (ou o fim) de uma série que cresce mês a mês. Agora a série
+       inteira aparece no card, em tirinha — ver tirinhaHtml. */
+    const r = paresDeLotes(lotesRepasse(o));
+    if(r) f.push({ cls:'c-repasse', qual:'Repasse', qtd:r.qtd,
+                   fora:'cms', alvo:'repasse' });
+    const g = paresDeLotes(lotesGtm(o));
+    if(g) f.push({ cls:'c-gtm', qual:'GTM', qtd:g.qtd,
+                   fora:'cms', alvo:'gtm' });
     return f;
   }
 
@@ -4957,10 +5248,66 @@ function faixas(o){
   return f;
 }
 
-// Sem a palavra na tela, o nome da origem ainda precisa chegar em quem passa
-// o mouse e em quem usa leitor de tela.
+// O chip mostra o nome abreviado ("Meta prod."); a frase inteira, com mês e
+// quantidade, vai no title do mouse e no aria-label do leitor de tela.
 function rotuloFaixa(f){
   return f.qual + (f.quando ? ' · ' + f.quando : '') + (f.qtd ? ' · ' + nf(f.qtd) + ' un' : '');
+}
+
+/* ── A LINHA DO TEMPO DA PRODUÇÃO ────────────────────────────────────────
+   A união dos dois calendários: os meses da meta DESTA COR e os da produção
+   do ARTIGO. Onde os dois falam do mesmo mês, a cor ganha — é o número
+   pedível, e o do artigo já está nos meses vizinhos.
+   Devolve [] quando não há produção nenhuma; o card então não desenha nada. */
+/* A SERIE DE MESES DA PRODUCAO.
+   17/12/2026, segunda rodada (ele, revendo o roteiro do video): a tirinha
+   misturava DUAS grandezas na mesma regua. Ela partia das janelas do ARTIGO e
+   trocava o numero pelo da COR no mes em que a fabrica ja tinha aberto aquela
+   cor; o unico aviso era o fundo mais forte. No UA TRIBASE saia "MAR 77 ·
+   ABR 5,8k" - ninguem le isso como dois assuntos, le como crescimento.
+   Agora o card mostra UMA grandeza so, e diz qual e no proprio rotulo:
+   a do artigo, que e a que existe em 285 dos 310 produtos com producao, e a
+   da cor nos 25 que so tem ela (sem isso o card ficaria mudo). As duas
+   juntas, quando existem, ficam no detalhe - e e la que elas cabem, porque
+   la cada uma tem o seu bloco e o seu aviso. */
+function serieDaProducao(o){
+  const pos = r => MT_MESES.indexOf(String(r || '').toUpperCase());
+  const limpa = js => {
+    const m = new Map();
+    for(const j of (js || [])) m.set(j.rot, { rot:j.rot, v:Number(j.v || 0) });
+    return [...m.values()].filter(x => x.v > 0).sort((a, b) => pos(a.rot) - pos(b.rot));
+  };
+  const art = limpa((o.metaArtigo && o.metaArtigo.janelas) || []);
+  if(art.length) return { origem:'artigo', meses:art };
+  const cor = limpa(janelasDaMeta(o));
+  return cor.length ? { origem:'cor', meses:cor } : { origem:'', meses:[] };
+}
+
+/* O bloco inteiro e um botao so: a tirinha informa, o detalhe explica. Abre
+   no bloco da propria grandeza que esta mostrando. */
+function tirinhaHtml(o, i){
+  const s = serieDaProducao(o);
+  const ms = s.meses;
+  if(!ms.length) return '';
+  const daCor = s.origem === 'cor';
+  const alvo  = daCor ? 'metaprod' : 'artigo';
+  /* 17/12/2026, terceira rodada (ele): o nome e "meta produtiva" - e o termo
+     que o time ja usa; "producao do artigo" era palavra nova para eles. O
+     caso comum (285 produtos) fica so com o nome; o sufixo marca o que foge
+     dele, a serie da propria cor (25 produtos). Qual grandeza e cada mes
+     continua escrito no title de cada coluna. */
+  const rot   = daCor ? 'Meta produtiva · esta cor' : 'Meta produtiva';
+  const oque  = daCor ? 'meta desta cor' : 'do artigo inteiro, sem cor definida';
+  const dito  = ms.map(x => `${x.rot}: ${nf(x.v)}`).join(', ');
+  return `<button type="button" class="tira${daCor ? '' : ' t-artigo'}" onclick="abrirModal(${i}, 0, '${alvo}')"
+      title="${esc(rot + ' — acumulado por mês · clique para ver o detalhe')}"
+      aria-label="${esc(rot + ', acumulado por mês: ' + dito + '. Clique para ver o detalhe.')}">`
+    + `<span class="tm-rot">${svgIcone(daCor ? 'c-plano' : 'c-artigo', 11)}${rot}`
+    + `${ms.length > 1 ? '<em>acumulado</em>' : ''}</span>`
+    + `<span class="tm">` + ms.map(x =>
+        `<span title="${esc(x.rot + ' · ' + nf(x.v) + ' un — ' + oque)}">`
+        + `<i>${esc(x.rot)}</i><b>${nfk(x.v)}</b></span>`).join('')
+    + `</span></button>`;
 }
 
 /* ── filtros ────────────────────────────────────────────────────── */
@@ -5047,12 +5394,20 @@ function passa(o, ignorar){
      origem - o produto encerrado continua sendo pronta entrega ou repasse, o
      que muda e a TABELA: ele esta numa tabela de preco promocional. Por isso
      atravessa as duas telas em vez de ser uma. */
-  if(STATE.soFora && !o.foraDeLinha) return false;
+  if(ignorar !== 'opo' && STATE.soFora && !o.foraDeLinha) return false;
+  /* Os dois recortes de ATALHOS que não são "de que tipo é o produto". Cada
+     um corresponde a um chip do card — ver temProducao.
+     Cada um aceita ser ignorado, como os grupos de filtro, para que o número
+     do próprio botão seja contado sem ele — ver secaoOportunidades. */
+  if(ignorar !== 'meta'   && STATE.soMeta   && !temProducao(o)) return false;
+  if(ignorar !== 'pronta' && STATE.soPronta && !o.pronta) return false;
   if(STATE.premioId){
     const c = premioDoProduto(o);
     if(!c || c.id !== STATE.premioId) return false;
   }
   if(ignorar !== 'origem'    && !temOrigem(o, STATE.origem)) return false;
+  // o chip de familia so morde na tela CMS
+  if(FAM && STATE.origem === 'cms' && !temOrigem(o, FAM)) return false;
   if(ignorar !== 'categoria' && STATE.categoria && o.categoria !== STATE.categoria) return false;
   if(!combina(o, STATE.termos)) return false;
   for(const g of GRUPOS) if(g.id !== ignorar && !casaGrupo(o, g.id)) return false;
@@ -5131,6 +5486,34 @@ function aplicar(){
   pintarLimparTudo();
   pintarGrade();
   pintarSelecao();
+  pintarFamChips();
+}
+
+/* os dois chips de familia. So existem na tela CMS - na EBM nao ha
+   repasse nem bolsao, entao somem em vez de ficarem apagados. */
+function pintarFamChips(){
+  const cx = document.getElementById('famChips');
+  if(!cx) return;
+  const naCms = STATE.origem === 'cms';
+  cx.hidden = !naCms;
+  if(!naCms) return;
+  const liga = (id, qual) => {
+    const b = document.getElementById(id);
+    if(!b) return;
+    const on = FAM === qual;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  };
+  liga('famGtm', COLECAO_BOLSAO);
+  liga('famRep', 'repasse');
+}
+
+/* Clicar liga; clicar no mesmo desliga; clicar no outro troca. Nunca os dois
+   juntos - os dois juntos ja e a tela sem filtro. */
+function alternarFam(qual){
+  FAM = FAM === qual ? '' : qual;
+  aplicar();
+  window.scrollTo({ top:0, behavior:'smooth' });
 }
 
 function pintarFiltros(){
@@ -5223,15 +5606,40 @@ const catNoPainel = () => true;   // sempre no painel — ver o CSS de #catFiltr
    empurrava as categorias para fora da vista. Aqui ela é o primeiro filtro
    de quem abre os Filtros - e some sozinha quando a marca escolhida não tem
    nenhum produto em tabela promocional. */
+/* Os dois recortes que não são "de que tipo é o produto", e sim "o que vale
+   a pena olhar agora": a tabela promocional e a produção prevista. Ele pediu
+   o segundo ao lado do primeiro em 15/12/2026. Cada um some quando não há o
+   que mostrar — menos quando está ligado, que é como se desliga. */
 function secaoOportunidades(){
-  const n = STATE.produtos.filter(o => daMarca(o) && o.foraDeLinha).length;
-  if(!n && !STATE.soFora) return '';
-  const on = STATE.soFora;
-  return `<section class="gr"><h3>Oportunidades</h3><div class="ops">` +
-    `<button class="opo-op${on ? ' on' : ''}" data-opo="1" aria-pressed="${on}"
-       title="${on ? 'Voltar a ver a vitrine inteira'
-                   : 'Ver só os produtos em tabela promocional'}">` +
-    `Só oportunidades<span class="q">${nf(n)}</span></button></div></section>`;
+  /* Um botão por recorte, na ordem em que o vendedor pensa: o que está em
+     promoção, o que já está pronto para sair, e depois os dois números de
+     produção — a meta da cor e a do artigo. Cada um some quando não há o que
+     mostrar, menos quando está ligado, que é como se desliga.
+
+     O NÚMERO conta como o das categorias: passa por tudo o que está marcado,
+     menos pelo próprio atalho — a tela escolhida inclusive. Até 17/12/2026
+     ele contava a marca inteira, e na CMS o botão dizia "Pronta entrega 723"
+     para entregar 1 produto, porque os 723 eram da outra tela. */
+  const bts = [];
+  const atalho = (lig, chave, regra, data, rot, dica) => {
+    const n = STATE.produtos.filter(o => passa(o, chave) && regra(o)).length;
+    if(!n && !lig) return;
+    bts.push(`<button class="opo-op${lig ? ' on' : ''}" ${data}="1" aria-pressed="${lig}"
+       title="${lig ? 'Voltar a ver a vitrine inteira' : esc(dica)}">`
+      + `${rot}<span class="q">${nf(n)}</span></button>`);
+  };
+  atalho(STATE.soFora, 'opo', o => o.foraDeLinha, 'data-opo',
+    'Oportunidades', 'Ver só os produtos em tabela promocional');
+  atalho(STATE.soPronta, 'pronta', o => !!o.pronta, 'data-pronta',
+    'Pronta entrega', 'Ver só o que a fábrica tem pronto para sair agora');
+  atalho(STATE.soMeta, 'meta', temProducao, 'data-meta',
+    'Meta produtiva', 'Ver só o que tem produção prevista — da cor ou do artigo');
+  if(!bts.length) return '';
+  /* O titulo deixou de ser "Oportunidades" em 15/12/2026, quando a secao
+     ganhou o segundo botao: os dois sao recortes rapidos da vitrine, e so um
+     deles e oportunidade. */
+  return `<section class="gr"><h3>Atalhos</h3><div class="ops">`
+    + bts.join('') + `</div></section>`;
 }
 
 function secaoCategoria(){
@@ -5255,7 +5663,9 @@ function pintarPainel(){
   // onde a categoria mora no painel, ela conta como filtro dele - e desde
   // 14/12/2026 Oportunidades também mora aqui, então também conta
   const n = nSelecionados() + (catNoPainel() && STATE.categoria ? 1 : 0)
-          + (STATE.soFora ? 1 : 0);
+          + (STATE.soFora ? 1 : 0)
+          + (STATE.soMeta ? 1 : 0)
+          + (STATE.soPronta ? 1 : 0);
   $('badgeFiltros').hidden = !n;
   $('badgeFiltros').textContent = n;
   $('btnFiltros').setAttribute('aria-expanded', String(!$('painel').hidden));
@@ -5388,8 +5798,12 @@ function ligarCliques(el){
     // "Todas" é o estado sem nada marcado: limpa e a lista volta inteira
     const t = e.target.closest('button[data-todas]');
     if(t){ STATE.sel[t.dataset.todas].clear(); aplicar(); return; }
+    const met = e.target.closest('button[data-meta]');
+    if(met){ alternarMetaProdutiva(); return; }
     const opo = e.target.closest('button[data-opo]');
     if(opo) return alternarOportunidades();
+    const pre = e.target.closest('button[data-pronta]');
+    if(pre) return alternarProntaEntrega();
     const b = e.target.closest('button[data-g]');
     if(b) alternarFiltro(b.dataset.g, b.dataset.v);
   });
@@ -5408,6 +5822,8 @@ function limparFiltros(){
   for(const g of GRUPOS) STATE.sel[g.id].clear();
   STATE.soNovos = false;
   STATE.soFora = false;
+  STATE.soMeta = false;
+  STATE.soPronta = false;
   STATE.premioId = '';
   aplicar();
 }
@@ -5420,6 +5836,8 @@ function contarFiltros(){
   return (STATE.categoria ? 1 : 0)
        + (STATE.soNovos ? 1 : 0)
        + (STATE.soFora ? 1 : 0)
+       + (STATE.soMeta ? 1 : 0)
+       + (STATE.soPronta ? 1 : 0)
        + (STATE.premioId ? 1 : 0)
        + (STATE.busca.trim() ? 1 : 0)
        + nSelecionados();
@@ -5428,6 +5846,8 @@ function limparTudo(){
   STATE.categoria = '';
   STATE.soNovos = false;
   STATE.soFora = false;
+  STATE.soMeta = false;
+  STATE.soPronta = false;
   STATE.premioId = '';
   for(const g of GRUPOS) STATE.sel[g.id].clear();
   STATE.busca = '';
@@ -5452,7 +5872,11 @@ $('btnFiltros').onclick = () => $('painel').hidden ? abrirPainel() : fecharPaine
 $('pnLimpar').onclick = limparFiltros;
 $('painel').onclick = e => { if(e.target.id === 'painel') fecharPainel(); };
 
-function setOrigem(id){ STATE.origem = id; aplicar(); pintarFaixaPausa(); }
+function setOrigem(id){
+  STATE.origem = id;
+  if(id !== 'cms') FAM = '';   // sair da CMS desfaz o recorte
+  aplicar(); pintarFaixaPausa();
+}
 function setCategoria(id){ STATE.categoria = (STATE.categoria === id) ? '' : id; aplicar(); }
 /* ── METAS DO MÊS ─────────────────────────────────────────────────────
    A meta vem da Carta Campanha (Metas Preposto) e a oferta é o que está
@@ -6231,13 +6655,64 @@ let _campAberto = false;
 function porCampanhas(aberto){
   _campAberto = !!aberto;
   const pn = $('cmpPainel'), bt = $('chipCamp');
-  if(pn) pn.hidden = !_campAberto;
   if(bt){
     bt.classList.toggle('on', _campAberto);
     bt.setAttribute('aria-expanded', String(_campAberto));
   }
-  if(_campAberto) pintarPainelCampanhas();
+  if(!pn) return;
+  if(_campAberto){
+    pintarPainelCampanhas();
+    pn.hidden = false;
+    /* a conta do lugar vai no quadro seguinte, nao agora: mostrar o painel
+       ainda mexe na altura da barra de cima, e a seta desce junto - medir
+       antes punha a cortina 74px fora do lugar. */
+    requestAnimationFrame(() => {
+      posicionarPainelCampanhas();
+      pn.classList.add('aberto');
+    });
+  }else{
+    pn.classList.remove('aberto');
+    // so some depois de subir: senao o fechamento nao chega a ser visto
+    setTimeout(() => { if(!_campAberto) pn.hidden = true; }, 220);
+  }
 }
+
+/* O painel mora no body, nao na barra de cima. Dentro dela ele nascia 74px
+   fora do lugar: a barra tem desfoque de fundo, e um ancestral com desfoque
+   faz o "position:fixed" se ancorar NELE em vez de na janela - entao o
+   "top" calculado abaixo partia de outro ponto. Fora dela a conta volta a
+   ser da janela, que e o que ela espera. De quebra, a regra que fazia a
+   barra parar de grudar quando o painel abria (.mt.fechada:has(#cmpPainel))
+   deixa de ter efeito, e nem precisa mais: por cima da vitrine, o painel
+   nao empurra nada. */
+(function tiraPainelDaBarra(){
+  const pn = $('cmpPainel');
+  if(pn && pn.parentElement !== document.body) document.body.appendChild(pn);
+})();
+
+/* O lugar da cortina: logo abaixo da seta, alinhada pela direita dela. No
+   celular ocupa a largura da tela, com 10px de folga de cada lado. */
+function posicionarPainelCampanhas(){
+  const pn = $('cmpPainel'), bt = $('chipCamp');
+  if(!pn || !bt || pn.hidden) return;
+  const r = bt.getBoundingClientRect();
+  pn.style.top = (r.bottom + 8) + 'px';
+  /* A largura acompanha quantas campanhas ha. Com duas colunas fixas, uma
+     campanha so deixava metade do painel em branco - ele viu e pediu para
+     tirar o vao em 15/12/2026. */
+  const nCards = pn.querySelectorAll('[data-camp]').length || 1;
+  const cols = Math.min(nCards, 2);
+  pn.style.setProperty('--cmp-cols', cols);
+  if(innerWidth <= 700){
+    pn.style.left = '10px'; pn.style.right = '10px'; pn.style.width = 'auto';
+  }else{
+    const larg = Math.min(cols === 1 ? 300 : 560, innerWidth - 24);
+    pn.style.left = Math.max(12, Math.min(r.right - larg, innerWidth - larg - 12)) + 'px';
+    pn.style.right = 'auto'; pn.style.width = larg + 'px';
+  }
+}
+addEventListener('resize', posicionarPainelCampanhas);
+addEventListener('scroll', posicionarPainelCampanhas, { passive:true });
 
 function apuradoDaCampanha(c){
   // a mesma lista de pedidos que desconta o saldo do repasse — é dela que o
@@ -6291,9 +6766,12 @@ function pintarChipCampanhas(){
   const n = premiosQueValem().length;
   bt.hidden = !n;
   if(!n){ porCampanhas(false); return; }
-  bt.innerHTML = `${SVG_PREMIO}Campanhas <span class="n">${nf(n)}</span>`;
-  const barra = $('mtBarra');
-  if(barra) barra.hidden = false;
+  bt.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="2.6" stroke-linecap="round"
+      stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`
+    + `<span class="badge">${nf(n)}</span>`;
+  /* o texto esta so no leitor de tela e na dica: o botao e um sinal */
+  bt.setAttribute('aria-label', `Ver as ${n} campanha(s) de incentivo`);
 }
 
 $('chipCamp').onclick = () => porCampanhas(!_campAberto);
@@ -6318,6 +6796,32 @@ addEventListener('keydown', e => { if(e.key === 'Escape' && _campAberto) porCamp
 
 function alternarNovidades(){ STATE.soNovos = !STATE.soNovos; aplicar(); window.scrollTo({ top:0, behavior:'smooth' }); }
 function alternarOportunidades(){ STATE.soFora = !STATE.soFora; aplicar(); window.scrollTo({ top:0, behavior:'smooth' }); }
+
+/* UM ATALHO SÓ DE PRODUÇÃO (17/12/2026, ele).
+   A história em três dias: em 15/12 havia um atalho amplo, "Meta produtiva",
+   que juntava a meta da COR e a do ARTIGO. Em 17/12 de manhã viraram dois
+   botões, um para cada número, porque os chips do card também eram dois. À
+   tarde os chips viraram um ("Meta prod." nos dois casos) e o atalho
+   acompanhou: continua havendo um filtro só, e ele pega tudo que tem
+   produção prevista, da cor ou do artigo. A regra do atalho é sempre a
+   mesma do chip — quem clica em "Meta produtiva" espera a vitrine dos
+   cards que dizem "Meta prod.", nem um a mais nem um a menos. */
+const temMetaCor       = o => Number(o.metaProdutiva || 0) > 0;
+const temProducaoArtigo = o => !!(o.metaArtigo && Number(o.metaArtigo.total || 0) > 0);
+const temProducao      = o => temMetaCor(o) || temProducaoArtigo(o);
+
+function alternarMetaProdutiva(){
+  STATE.soMeta = !STATE.soMeta;
+  aplicar();
+  window.scrollTo({ top:0, behavior:'smooth' });
+}
+/* O atalho novo. Mesmo corpo dos de cima: liga, desliga e sobe a lista,
+   porque quem acabou de recortar a vitrine quer ver o começo dela. */
+function alternarProntaEntrega(){
+  STATE.soPronta = !STATE.soPronta;
+  aplicar();
+  window.scrollTo({ top:0, behavior:'smooth' });
+}
 function alternarSelo(nome){
   const sel = STATE.sel.selo;
   sel.has(nome) ? sel.delete(nome) : sel.add(nome);
@@ -6543,9 +7047,14 @@ function cardHtml(o, i){
         ? `<span class="selo-dele" data-dica="${esc(reatDica(o, h))}" tabindex="0"
              role="button" aria-label="Quando este cliente comprou">já comprou</span>`
         : ''; })()}${
-        (o.colecoes || []).length
+        (o.colecoes || []).length && FAM !== 'repasse'
           ? `<span class="selo-colecao" title="GTM ${esc(o.colecoes[0])} — a cota da coleção, sem rateio: quem pedir primeiro leva">${esc(o.colecoes[0])}</span>`
           : (ehNovo(o) ? '<span class="selo-novo">Novo</span>' : '')}${
+        /* o repasse de todo dia tambem se anuncia no canto. Num card
+           misto os dois selos aparecem, que e a verdade do card. */
+        lotesRepasse(o).length && FAM !== COLECAO_BOLSAO
+          ? `<span class="selo-repasse" title="Repasse — estoque da casa, lote a lote"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg></span>`
+          : ''}${
         o.rateado ? `<span class="selo-rateio${ehCmsSessao() ? ' cms' : ''}"
           title="${ehCmsSessao() ? 'Lote rateado entre os vendedores — a CMS pede em nome de quem tem cota'
             : 'Reservado para você nesta ação'}">${esc(o.selo)}</span>` : ''}</span>
@@ -6579,11 +7088,21 @@ function cardHtml(o, i){
             h.cores.length ? ' · ' + esc(h.cores.slice(0, 2).join(', ')) : ''}</span>`
         : ''; })()}
       <span class="quando">${faixas(o).map(f =>
-        `<span class="chip ${f.cls}" title="${esc(rotuloFaixa(f))}">${svgIcone(f.cls, 10)}` +
-        `<span class="vso">${f.qual}</span>` +
+        /* o chip abre o detalhe DELE, sem trocar de tela. O de outra
+           tela avisa no title de onde vem o par. */
+        `<button type="button" class="chip ${f.cls}${f.fora ? ' fora' : ''}"${
+          f.alvo ? ` onclick="abrirModal(${i}, 0, '${f.alvo}')"` : ''
+        } title="${esc(rotuloFaixa(f))}${f.fora === 'ebm' ? ' — da fábrica (EBM)'
+          : f.fora === 'cms' ? ' — do estoque da casa (CMS)' : ''}${
+          f.alvo ? ' · clique para ver' : ''}"` +
+        /* o nome acessível vem do aria-label e não do conteúdo: no chip ele
+           sai abreviado, mas o leitor de tela ouve sempre a frase inteira. */
+        ` aria-label="${esc(rotuloFaixa(f))}">${svgIcone(f.cls, 10)}` +
+        `<span class="qual">${CURTO[f.qual] || f.qual}</span>` +
         `${f.quando?`<span class="quando">${f.quando}</span>`:''}` +
-        `${f.qtd?`<span class="qtd">${nf(f.qtd)}</span>`:''}</span>`
+        `${f.qtd?`<span class="qtd">${nfk(f.qtd)}</span>`:''}</button>`
       ).join('')}</span>
+      ${tirinhaHtml(o, i)}
       <button class="acao forte" onclick="abrirModal(${i})">Ver detalhes</button>
     </div>
   </article>`;
@@ -10048,7 +10567,7 @@ const celulas = (g, cls = '') => `<div class="celulas ${cls}">${Object.entries(g
   `<span class="cel"><span class="t">${esc(t)}</span><span class="q">${nf(q)}</span></span>`).join('')}</div>`;
 
 let _abertoEm = -1;
-function abrirModal(i, comFicha){
+function abrirModal(i, comFicha, foco){
   // Aceita o índice na lista ou o próprio produto: a cor escolhida no zoom
   // pode estar fora dos filtros. Com 'comFicha', a ficha já abre — é o
   // caminho de quem clicou no ⓘ do card.
@@ -10080,26 +10599,47 @@ function abrirModal(i, comFicha){
      cada metade na sua tela - e por isso o vendedor nunca ve, na mesma lista,
      um lote de repasse ao lado de uma quinzena de fabrica. */
   const naCms = STATE.origem === 'cms', naEbm = STATE.origem === 'ebm';
+  /* 16/12/2026: o chip de outra tela abre o detalhe DAQUELA situacao
+     sem tirar o vendedor da tela em que ele esta. Quando o foco e de fora, o
+     modal mostra SO aquele bloco e diz de onde ele vem - assim ninguem sai do
+     detalhe sem saber o que estava olhando, que foi a razao de um dia essas
+     informacoes terem sido separadas por tela. */
+  const focoDeFora = !!foco && ((naCms && (foco === 'pronta' || foco === 'metaprod'
+                                        || foco === 'artigo'))
+                             || (naEbm && (foco === 'repasse' || foco === 'gtm')));
   const soUma = !naCms && !naEbm && STATE.origem !== 'tudo' && (
     (STATE.origem === 'pronta'  && temEst) ||
     (STATE.origem === 'repasse' && temRep) ||
     (STATE.origem === 'meta'    && temPro) ||
     (STATE.origem === 'metaprod' && temMetaP));
-  const verEst = temEst && !naCms && (!soUma || STATE.origem === 'pronta');
-  const verRep = temRep && !naEbm && (!soUma || STATE.origem === 'repasse');
-  const verPro = temPro && !naCms && (!soUma || STATE.origem === 'meta');
-  const verMetaProd = temMetaP && !naCms && (!soUma || STATE.origem === 'metaprod');
+  const verEst = focoDeFora ? (temEst && foco === 'pronta')
+    : temEst && !naCms && (!soUma || STATE.origem === 'pronta');
+  const verRep = focoDeFora ? (temRep && (foco === 'repasse' || foco === 'gtm'))
+    : temRep && !naEbm && (!soUma || STATE.origem === 'repasse');
+  const verPro = focoDeFora ? (temPro && foco === 'pronta')
+    : temPro && !naCms && (!soUma || STATE.origem === 'meta');
+  const verMetaProd = focoDeFora ? (temMetaP && foco === 'metaprod')
+    : temMetaP && !naCms && (!soUma || STATE.origem === 'metaprod');
 
   let h = '';
+  /* a nota de origem. So aparece quando o vendedor abriu, de dentro de
+     uma tela, o detalhe da outra. */
+  /* O texto vai dentro de UM <span>: a tarja e flex, e sem ele cada pedaco
+     de texto e cada <b> viravam uma coluna estreita, com as palavras
+     empilhadas uma embaixo da outra. Visto por ele em 16/12/2026. */
+  if(focoDeFora) h += `<p class="de-fora ${naCms ? 'df-ebm' : 'df-cms'}">${
+    svgIcone(naCms ? 'c-pronta' : 'c-repasse', 13)}<span>${naCms
+      ? 'A prioridade continua sendo o que está na casa — este par é o reforço quando a CMS não cobre o pedido.'
+      : 'Isto já está no <b>estoque da casa (CMS)</b> — tire daqui primeiro, antes de pedir à fábrica.'}</span></p>`;
   /* Um bloco de lotes, com o nome e a cor da situacao. Na tela CMS sao dois:
      o repasse de todo dia e a cota do GTM - lotes diferentes, pedidos
      diferentes. Somar os dois numa grade so quebraria o pedido, que sai POR
      LOTE. */
-  const blocoDeLotes = (lotes, titulo, cls, gcls) => {
+  const blocoDeLotes = (lotes, titulo, cls, gcls, id) => {
     if(!lotes.length) return '';
     const tot = lotes.reduce((a, l) => a + Number(l.saldo || 0), 0);
-    return `<div class="bloco"><p class="rot ${cls === 'c-gtm' ? 'r-gtm' : 'r-repasse'}">${
-        svgIcone(cls === 'c-gtm' ? 'c-plano' : 'c-repasse')}${titulo} · ${lotes.length} ${
+    return `<div class="bloco"${id ? ` id="${id}"` : ''}><p class="rot ${cls === 'c-gtm' ? 'r-gtm' : 'r-repasse'}">${
+        svgIcone(cls === 'c-gtm' ? 'c-gtm' : 'c-repasse')}${titulo} · ${lotes.length} ${
         lotes.length === 1 ? 'lote' : 'lotes'} · ${nf(tot)} un</p>
       <div class="lotes">${lotes.map(l =>
         `<div class="lote">
@@ -10118,21 +10658,26 @@ function abrirModal(i, comFicha){
         </div>`).join('')}</div></div>`;
   };
   if(verRep){
-    if(naCms){
-      h += blocoDeLotes(lotesRepasse(o), 'Repasse', 'c-repasse', 'g-rep');
-      h += blocoDeLotes(lotesGtm(o), 'GTM', 'c-gtm', 'g-gtm');
+    if(focoDeFora){
+      // Da tela do EBM: so a situacao do chip que ele clicou.
+      h += foco === 'gtm'
+        ? blocoDeLotes(lotesGtm(o), 'GTM', 'c-gtm', 'g-gtm', 'bl-gtm')
+        : blocoDeLotes(lotesRepasse(o), 'Repasse', 'c-repasse', 'g-rep', 'bl-rep');
+    }else if(naCms){
+      h += blocoDeLotes(lotesRepasse(o), 'Repasse', 'c-repasse', 'g-rep', 'bl-rep');
+      h += blocoDeLotes(lotesGtm(o), 'GTM', 'c-gtm', 'g-gtm', 'bl-gtm');
     }else{
       /* Fora das duas telas (um link antigo, "Tudo"): os lotes do recorte, como
          sempre foi. Na aba Repasse o modal listava tambem os do 1S27 - lote que
          o vendedor ve, tenta pegar e nao e dali. */
-      h += blocoDeLotes(lotesDaAba(o), 'Repasse', 'c-repasse', 'g-rep');
+      h += blocoDeLotes(lotesDaAba(o), 'Repasse', 'c-repasse', 'g-rep', 'bl-rep');
     }
   }
   if(verEst && !verPro){
     /* So estoque, sem nenhuma quinzena: vira a unica janela da pronta entrega.
        A palavra "Estoque" saiu da tela em 14/12/2026 - e a mesma pronta
        entrega, mudando so a data. */
-    h += `<div class="bloco"><p class="rot r-pronta">${svgIcone('c-pronta')}Pronta entrega · ${
+    h += `<div class="bloco" id="bl-pronta"><p class="rot r-pronta">${svgIcone('c-pronta')}Pronta entrega · ${
       nf(o.pronta.total)} un</p>
       <div class="qchips"><span class="qlabel">Disponível em</span>
         <button type="button" class="qchip on" data-q="0">Agora</button></div>
@@ -10170,7 +10715,7 @@ function abrirModal(i, comFicha){
     const grades = qs.map((q, ix) =>
       `<div class="qgrade" data-q="${ix}"${ix ? ' hidden' : ''}>${
         Object.keys(q.grade || {}).length ? celulas(q.grade, 'g-est') : ''}</div>`).join('');
-    h += `<div class="bloco"><p class="rot r-pronta">${svgIcone('c-pronta')}Pronta entrega · <span id="qVal">${
+    h += `<div class="bloco" id="bl-pronta"><p class="rot r-pronta">${svgIcone('c-pronta')}Pronta entrega · <span id="qVal">${
         nf(qs[0].v)}</span> un</p>
       <div class="qchips"><span class="qlabel">Disponível em</span>${chips}</div>
       ${grades}</div>`;
@@ -10183,25 +10728,36 @@ function abrirModal(i, comFicha){
        repetem 4.871 — mas onde a meta cresce de um mês para o outro é aqui
        que o vendedor vê. */
     const ms = janelasDaMeta(o);
-    h += `<div class="bloco"><p class="rot r-plano">${svgIcone('c-plano')}Meta produtiva</p>
+    h += `<div class="bloco" id="bl-meta"><p class="rot r-plano">${svgIcone('c-plano')}Meta produtiva · esta cor</p>
       <div class="qchips" id="mJanelas"><span class="qlabel">Disponível em</span>${
         ms.map((q, ix) => `<button type="button" class="qchip pl${ix ? '' : ' on'}" data-m="${ix}">${
           esc(q.rot)}</button>`).join('')}</div>
       <div class="meta-n"><b id="mVal">${nf(ms.length ? ms[0].v : o.metaProdutiva)} un</b></div>
       </div>`;
   }
-  /* ── PRODUÇÃO DO ARTIGO (coluna T. ART) ────────────────────────────────
+  /* ── A META PRODUTIVA DO ARTIGO (coluna T. ART) ───────────────────────
+     17/12/2026 (ele): o rótulo deixou de ser "Produção do artigo" e passou a
+     ser "Meta produtiva", que é o termo que o time já usa — aqui e no card.
+     Quem separa as duas é o sufixo "· esta cor" no bloco da cor, a cor do
+     rótulo (azul-aço x roxo) e a nota do fim deste bloco.
      Vem depois da meta da cor e nunca se mistura com ela: este bolo é do
      ARTIGO inteiro, sem cor definida, e o mesmo número serve a todas as
      cores. Por isso não entra em chip nem em soma — o vendedor lê aqui que
      pode pedir, e lê também que não é saldo desta cor. Decidido com ele em
      14/12/2026 na preview-artigo.html (opção A). */
-  if(!naCms && o.metaArtigo){
+  /* 16/12/2026: com o detalhe aberto pelo chip da FABRICA de dentro da
+     tela CMS, a producao do artigo vem junto - e ali que o vendedor esta
+     decidindo pegar da fabrica, e e o numero que ele precisa ver nessa hora.
+     Decidido com ele: nao vira chip no card, so entra aqui. Pelo caminho
+     inverso (o chip da casa aberto de dentro da EBM) ela NAO vem: ali o
+     assunto e o lote que ja esta em casa. */
+  if(o.metaArtigo && (focoDeFora ? (foco === 'pronta' || foco === 'metaprod'
+                                 || foco === 'artigo') : !naCms)){
     const ma = o.metaArtigo;
     const ultimo = ma.janelas[ma.janelas.length - 1] || null;
     const pilulas = ma.janelas.map(j =>
       `<span class="art-jan">${esc(j.mes)} · ${nf(j.v)}</span>`).join('');
-    h += `<div class="bloco"><p class="rot r-artigo">${svgIcone('c-artigo')}Produção do artigo</p>
+    h += `<div class="bloco" id="bl-artigo"><p class="rot r-artigo">${svgIcone('c-artigo')}Meta produtiva</p>
       <div class="art-n"><b>${nf(ma.total)} un</b>${
         ultimo ? `<span class="art-ate">até ${esc(ultimo.rot)}</span>` : ''}</div>
       <div class="art-janelas">${pilulas}</div>
@@ -10213,6 +10769,18 @@ function abrirModal(i, comFicha){
   // composição é consulta.
   h += blocoFicha(o, !!comFicha);
   $('mCorpo').innerHTML = h;
+  /* veio de um chip - leva o olho ate o bloco dele. Quando o bloco e
+     da propria tela o modal continua mostrando tudo, so rola ate la. */
+  if(foco){
+    const id = { repasse:'bl-rep', gtm:'bl-gtm', pronta:'bl-pronta',
+                 metaprod:'bl-meta', artigo:'bl-artigo' }[foco];
+    const el = id ? $('mCorpo').querySelector('#' + id) : null;
+    if(el) requestAnimationFrame(() => {
+      el.scrollIntoView({ block:'nearest', behavior:'smooth' });
+      el.classList.add('pisca');
+      setTimeout(() => el.classList.remove('pisca'), 1400);
+    });
+  }
 
   // Trocar a janela troca o número do rótulo e a grade de baixo. As janelas
   // do relatório do EBM são acumuladas: fevereiro já contém janeiro, então
@@ -12215,12 +12783,47 @@ function arrumarTopo(){
   /* O nome do preposto e a busca moram na linha dos chips (ver poeChips).
      Eles custavam ~190px do trilho, e com eles lá dentro as pílulas de
      origem - o filtro principal - é que passavam a rolar para fora. */
+  const seta = $('chipCamp'), chips = document.querySelector('.mt-topo');
   if(_mqEstreito.matches){
     if(_mqTablet.matches) rolo.append(filtros);
     l1.append(rolo, acoes);
     if(!_mqTablet.matches) l1.append(filtros);
+    /* Abaixo de 1100px a busca volta para a linha dos chips e volta a abrir
+       e fechar: na linha de cima, aberta, ela empurraria as pílulas de
+       origem - o filtro principal - para fora da tela. */
+    if(chips && busca && busca.parentElement !== chips){
+      chips.append(busca);
+      if(seta) busca.after(seta);
+    }
+    /* Fecha aqui na mao, sem chamar fecharBusca(): arrumarTopo() roda ANTES
+       da linha que declara o const _busca, e um const nao pode ser lido
+       antes de existir - a chamada derrubava o script inteiro, e com ele as
+       pilulas CMS/EBM, que nem chegavam a ser pintadas. Achado em 15/12/2026
+       ao comparar tablet e celular com o arquivo de antes. A regra e a mesma
+       de la: so fecha vazia, senao esconderia o filtro que esta ligado. */
+    if(chips) chips.classList.remove('sem-busca');
+    if(busca){
+      busca.classList.remove('fixa');
+      const campo = $('campoBusca');
+      if(!campo || !campo.value){
+        busca.classList.remove('aberta');
+        const b = $('btnBusca');
+        if(b) b.setAttribute('aria-expanded', 'false');
+      }
+    }
   }else{
     rolo.append(filtros);
+    /* A busca sobe para o trilho e fica SEMPRE aberta, tomando o vazio que
+       havia entre as pílulas e os botões. A seta das campanhas vem colada
+       nela, como em qualquer largura. */
+    if(busca){
+      rolo.append(busca);
+      if(seta) busca.after(seta);
+      busca.classList.add('aberta', 'fixa');
+      const b = $('btnBusca');
+      if(b) b.setAttribute('aria-expanded', 'true');
+    }
+    if(chips) chips.classList.add('sem-busca');
     l1.append(rolo, acoes);
   }
   poeLimparNoLugar();
@@ -12232,18 +12835,53 @@ function arrumarTopo(){
    vendedor, a busca sumiria da tela.
    Ordem pedida por ele: o nome primeiro, à esquerda de tudo; o que é novo
    depois entra atrás do que já existia. */
+/* Os chips de familia (1S27 e Repasse) andam colados ao nome e a hora.
+
+   No celular eles descem para a linha das telas (CMS/EBM). A linha de cima
+   tem de caber inteira sem rolar - e a regra da barra desde 08/12/2026 -, e
+   num aparelho de 390px o nome e a hora ja ocupam 222px: com os chips ao
+   lado ela media 494 e passava a rolar. A linha de baixo rola de lado por
+   desenho, e ali eles ficam encostados no proprio seletor de tela, que e o
+   assunto deles.
+
+   Fica numa funcao so dela porque e a UNICA coisa desta barra que muda de
+   lugar quando ele redimensiona a janela. Chamar a poeChips inteira no
+   resize levava a busca para dentro do menu dos tres pontinhos (ver ali). */
+function poeFamChips(){
+  const tit = $('titTopo'), fam = $('famChips'), seg = $('segOrigem');
+  if(!fam) return;
+  if(window.matchMedia('(max-width: 640px)').matches && seg){
+    if(fam.previousElementSibling !== seg) seg.after(fam);
+  }else if(tit && fam.previousElementSibling !== tit) tit.after(fam);
+}
+
 function poeChips(){
   const linha = document.querySelector('.mt-topo');
   const barra = $('mtBarra'), tit = $('titTopo'), busca = $('busca');
   if(!linha || !barra) return;
   if(tit && tit.parentElement !== linha) linha.prepend(tit);
+  poeFamChips();
   const reat = $('chipReat');
   if(busca && busca.parentElement !== linha){
-    if(reat) reat.after(busca); else linha.append(busca);
+    /* So ancora no Reativar se ele ainda estiver NESTA linha. Ele se muda
+       para dentro do menu dos tres pontinhos (montarMenuTopo), e ancorar
+       nele depois da mudanca levava a busca junto para dentro do menu, que
+       e escondido: o campo sumia da tela. Achado em 16/12/2026. */
+    if(reat && reat.parentElement === linha) reat.after(busca);
+    else linha.append(busca);
   }
+  /* A seta das campanhas fica colada à direita da busca, e é AQUI que a
+     busca muda de linha conforme a largura da tela - então a seta viaja
+     junto, senão ela ficava para trás, sozinha no cabeçalho. */
+  const seta = $('chipCamp');
+  if(seta && busca && seta.previousElementSibling !== busca) busca.after(seta);
   barra.hidden = false;
 }
 poeChips();
+/* Girar o aparelho ou abrir o navegador em outra largura muda o lugar dos
+   chips de familia: sem isto eles ficavam onde a primeira medida os pos.
+   So eles - quem cuida da busca e do trilho no resize e a arrumarTopo. */
+addEventListener('resize', poeFamChips);
 
 /* Tira da tela o que os interruptores desligaram. Vale mesmo que nada mais
    repinte a barra: sem isto o botão "Metas" continuava na linha, abrindo um
@@ -12421,6 +13059,9 @@ function abrirBusca(){
 }
 // So fecha vazia: colapsar com texto dentro esconderia o filtro que está ativo.
 function fecharBusca(){
+  // na linha de cima ela e fixa: fechar deixaria um circulo de 32px e o
+  // vazio de volta
+  if(_busca.classList.contains('fixa')) return;
   if(_campo.value) return;
   _busca.classList.remove('aberta');
   $('btnBusca').setAttribute('aria-expanded', 'false');
@@ -12451,7 +13092,16 @@ function ajustarDica(){
 _estreito.addEventListener('change', ajustarDica);
 ajustarDica();
 
+/* o clique nos chips de familia */
+(() => {
+  const g = document.getElementById('famGtm'), r = document.getElementById('famRep');
+  if(g) g.addEventListener('click', () => alternarFam(COLECAO_BOLSAO));
+  if(r) r.addEventListener('click', () => alternarFam('repasse'));
+})();
+
 $('btnBusca').addEventListener('click', () => {
+  // fixa, a lupa nao recolhe nada: ela so poe o cursor no campo
+  if(_busca.classList.contains('fixa')) return _campo.focus();
   if(_busca.classList.contains('aberta') && !_campo.value) fecharBusca();
   else abrirBusca();
 });
