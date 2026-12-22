@@ -7538,6 +7538,11 @@ document.addEventListener('click', e => {
 });
 
 let _rateioNum = null, _rateioPack = 12, _rateioMaxPares = 0;
+/* Quanto cada vendedor já tirou deste lote, por CÓDIGO, enquanto o modal
+   está aberto. A cota gravada é teto cheio (a vitrine desconta o que o
+   vendedor já levou), mas quem está na tela digita CAIXAS NOVAS - este
+   mapa é a ponte entre as duas contas, na hora de salvar. */
+let _rateioLevou = new Map();
 // O rateio de uma linha da DISPO (null se não tiver cota nenhuma).
 function rateioDaLinha(row){
   const r = STATE.rateio && STATE.rateio[String(row && row.num || '')];
@@ -7603,20 +7608,36 @@ function consumoPorVendedor(num){
   return porNome;
 }
 
+/* 22/12/2026 - o modal media contra row.saldo, o total que a encomenda
+   tinha, e não contra o que sobrou dela. Num lote de 792 pares com 312 já
+   pedidos, ele dizia "restante 312" depois de distribuir 480 - e como a
+   vitrine desconta de cada cota o que aquele vendedor já levou, o que o
+   time conseguia pegar era menos do que o lote ainda tinha: no exemplo,
+   408 dos 480 pares, com 72 travados sem dono. Agora a tela trabalha sobre
+   o saldo real (saldo - pendente - aprovado) e o campo é CAIXAS NOVAS; o
+   que vai para o rateio.json continua sendo teto cheio, somado aqui no
+   salvar, porque é isso que a vitrine lê. */
 function abrirRateio(num){
-  const row = STATE.dispoRows.find(r => String(r.num) === String(num));
+  // computeAllRows e quem traz pendente/aprovado - e com eles o saldoReal.
+  const row = computeAllRows().find(r => String(r.num) === String(num));
   if(!row){ showToast('Linha não encontrada.', 'error'); return; }
   _rateioNum = String(num);
   _rateioPack = _paresPorCaixa(row);
-  _rateioMaxPares = Math.max(0, Number(row.saldo||0));
+  _rateioMaxPares = Math.max(0, Number(row.saldoReal||0));
+  const jaSaiu = Math.max(0, Number(row.saldo||0) - _rateioMaxPares);
   const maxCx = Math.floor(_rateioMaxPares / _rateioPack);
   $('rateioTitulo').textContent = `${row.produto} — ${row.cor}`;
-  $('rateioSub').textContent = `Nº ${row.num} · GCI ${row.gci||'—'} · total: ${_rateioMaxPares} pares (${maxCx} cx de ${_rateioPack})`;
+  $('rateioSub').textContent = `Nº ${row.num} · GCI ${row.gci||'—'} · sobram ${formatInt(_rateioMaxPares)} pares (${maxCx} cx de ${_rateioPack})`
+    + (jaSaiu ? ` · ${formatInt(jaSaiu)} de ${formatInt(Number(row.saldo||0))} já saíram` : '');
   const atual = (STATE.rateio && STATE.rateio[_rateioNum]) || {};
   $('rateioSelo').value = typeof atual._selo === 'string' ? atual._selo : '';
   const levou = consumoPorVendedor(num);
+  _rateioLevou = new Map(PREPOSTOS_RATEIO.map(p => [p.codigo, Number((levou.get(p.nome)||{}).pares || 0)]));
   $('rateioLista').innerHTML = PREPOSTOS_RATEIO.map(p=>{
-    const pares = Number(atual[p.codigo]||0);
+    // A cota salva é teto cheio; o que o campo mostra é o que ela ainda
+    // cobre de caixa nova, que é o número em que quem rateia pensa.
+    const jaLevou = _rateioLevou.get(p.codigo) || 0;
+    const pares = Math.max(0, Number(atual[p.codigo]||0) - jaLevou);
     const cx = pares ? pares/_rateioPack : 0;
     const cxVal = cx ? (Number.isInteger(cx)?cx:cx.toFixed(2)) : '';
     const j = levou.get(p.nome);
@@ -7656,14 +7677,22 @@ async function salvarRateio(){
   if(!_rateioNum) return;
   const cota = {}; let usado = 0;
   document.querySelectorAll('#rateioLista .rateio-inp').forEach(inp=>{
-    const pares = Math.round(Number(inp.value||0) * _rateioPack);
-    if(pares > 0){ cota[inp.dataset.code] = pares; usado += pares; }
+    const novas = Math.round(Number(inp.value||0) * _rateioPack);
+    if(novas > 0) usado += novas;
+    // Teto cheio = o que ele já levou mais as caixas novas. Quem fica em
+    // zero e já levou entra com o próprio consumo, e é isso que o deixa
+    // sem ver o produto na vitrine: lá o teto é a cota menos o que levou.
+    const total = (_rateioLevou.get(inp.dataset.code) || 0) + novas;
+    if(total > 0) cota[inp.dataset.code] = total;
   });
-  if(usado > _rateioMaxPares){ showToast('A soma passou do total disponível.', 'error'); return; }
+  if(usado > _rateioMaxPares){ showToast('A soma passou do saldo do lote.', 'error'); return; }
   const novo = { ...(STATE.rateio||{}) };
   // O nome do selo mora junto das cotas, numa chave que não é código de
   // vendedor: quem lê a cota pelo código nunca esbarra nela.
   const selo = String($('rateioSelo').value || '').replace(/\s+/g, ' ').trim().slice(0, 28);
+  // Zerar tudo continua sendo o jeito de soltar o lote: sem caixa nova
+  // nenhuma não há rateio a gravar, mesmo que alguém já tenha levado.
+  if(!usado){ for(const k of Object.keys(cota)) delete cota[k]; }
   const temCota = Object.keys(cota).length > 0;
   if(temCota && selo) cota._selo = selo;
   if(temCota) novo[_rateioNum] = cota; else delete novo[_rateioNum];
@@ -11304,8 +11333,11 @@ async function dtSalvar(){
          ja estava dito pela dica do campo ("Forecast"), e o das caixas
          virou este rotulo. -->
     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:10px 0 6px">
-      <span style="font-size:11px;font-weight:800;color:var(--text)">Caixas por vendedor</span>
-      <span style="font-size:10.5px;color:var(--muted)">quem ficar com 0 não vê o produto</span>
+      <!-- "novas": o numero digitado soma ao que o vendedor ja levou do
+           lote, e quem le a linha ve os dois (o "ja levou" fica embaixo do
+           nome). Antes dizia so "Caixas", e dava para somar duas vezes. -->
+      <span style="font-size:11px;font-weight:800;color:var(--text)">Caixas novas por vendedor</span>
+      <span style="font-size:10.5px;color:var(--muted)">quem ficar com 0 não pega mais nada</span>
     </div>
     <!-- rateioLista-rolando: a lista rola por dentro quando nao cabe, para
          o modal inteiro caber na tela e os botoes ficarem sempre a mao -->
