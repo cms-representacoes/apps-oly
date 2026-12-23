@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#080D1A">
   <!-- PORTAL NOVO SÓ PARA O DEV (23/12/2026): quem não é MARCOS (DEV), ou não entrou, volta ao index.html antes
        de qualquer pintura. A régua é a mesma do index.html, senão as duas páginas ficariam em vaivém.
        Para liberar a todos, este bloco sai (junto do "Ver portal atual"). -->
@@ -32,7 +32,7 @@
   (function(){
     var t = 'escuro'; try{ if(localStorage.getItem('cms.portal.tema') === 'claro') t = 'claro'; }catch(_){}
     document.documentElement.dataset.tema = t;
-    document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#E4E9F6' : '#0f172a';
+    document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#E4E9F6' : '#080D1A';
   })();
   </script>
   <link rel="manifest" href="./manifest.webmanifest">
@@ -53,20 +53,22 @@
   <style>
 /* ═══ Cores ═══ */
 :root{ --azul:#1F49F5; --azul-fim:#173BD2; --ambar:#FFBE0B; --lima:#C4FA28; --raio:22px; color-scheme:dark;
-  /* escuro: o azul-noite do portal, cartões um tom acima */
-  --fundo:#0F172A; --cartao:#1C2742; --cartao-2:#27345466; --campo:#293657; --linha:#33426A;
-  --tinta:#F1F5FD; --apoio:#AEBAD6; --foco:#fff; --veu:rgba(4,8,20,.72); --folha:#17213A;
-  --trilho:#33426A; --marco:#fff; --ok:#5FE08F; --sombra:0 18px 34px -16px rgba(0,0,0,.75);
+  /* escuro: fundo quase preto e cartões bem acima dele, com um fio de luz na borda (--fio) */
+  --fundo:#080D1A; --cartao:#293960; --cartao-2:#36487566; --campo:#374974; --linha:#4C609A;
+  --tinta:#F1F5FD; --apoio:#BAC5DF; --foco:#fff; --veu:rgba(4,8,20,.72); --folha:#1C2746;
+  --trilho:#4C609A; --marco:#fff; --ok:#5FE08F; --sombra:0 18px 34px -16px rgba(0,0,0,.75);
   --roxo:#8B5CF6; --agua:#0E9C8E; --verm:#FF7C93; --violeta:#B79BFF; --mel:#FFC94A; --ciano:#58CDEB; --laranja:#FFA05C; --rosa:#FF8FA3; --ceu:#6CC8F5; --anil:#8FA8FF; --folhav:#8FD873;
   --logo:brightness(0) invert(1);
-  --m-cms:#5D6CFF; --m-vend:#3EE6A0; --m-ouro:#F2B632; --m-trilho:#111930 }
+  --m-cms:#5D6CFF; --m-vend:#3EE6A0; --m-ouro:#F2B632; --m-trilho:#131B34;
+  --fio:inset 0 0 0 1px rgba(255,255,255,.09); --conversa:#161F3A }
 [data-tema=claro]{ color-scheme:light;
   --fundo:#E4E9F6; --cartao:#fff; --cartao-2:#F4F6FC; --campo:#EDF0F9; --linha:#CBD3E8;
   --tinta:#131A33; --apoio:#525C7A; --foco:#131A33; --veu:rgba(19,26,51,.6); --folha:#fff;
   --trilho:#E0E6F5; --marco:#131A33; --ok:#0C7A3D; --sombra:0 18px 30px -18px rgba(25,40,100,.4);
   --roxo:#7C3AED; --agua:#0B857A; --verm:#D81B47; --violeta:#6D28D9; --mel:#8F5A00; --ciano:#0B7391; --laranja:#B54F06; --rosa:#BE123C; --ceu:#0369A1; --anil:#1D4CD8; --folhav:#2F7D14;
   --logo:brightness(0);
-  --m-cms:#2E3EFC; --m-vend:#1C7D59; --m-ouro:#8F5A00; --m-trilho:#E0E6F5 }
+  --m-cms:#2E3EFC; --m-vend:#1C7D59; --m-ouro:#8F5A00; --m-trilho:#E0E6F5;
+  --fio:inset 0 0 0 1px transparent; --conversa:#EDF0F9 }
 
 /* ═══ Base ═══ */
 *{box-sizing:border-box;margin:0;padding:0}
@@ -95,6 +97,7 @@ svg{display:block;flex:none}
 /* o link cobre o cartão; o que é botão fica por cima, fora dele */
 .cobre{position:absolute;inset:0;z-index:1;border-radius:inherit}
 .cartao{display:flex;flex-direction:column;background:var(--cartao);padding:14px}
+.cartao,.atalhos,.extra{box-shadow:var(--fio)}
 .cab{display:flex;align-items:center;gap:10px;min-height:44px;font-size:21px;font-weight:700;letter-spacing:-.015em;line-height:1.1}
 .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:var(--c);color:#fff;flex:none}
 .cartao p{font-size:15px;color:var(--apoio);text-wrap:pretty}
@@ -103,7 +106,7 @@ svg{display:block;flex:none}
 .quando .i{width:13px;height:13px;stroke-width:2.6}
 /* a régua dos cartões: ícone e título no alto, conteúdo na mesma altura, horário no pé */
 .cab small{display:block;font-size:14px;font-weight:400;letter-spacing:0;color:var(--apoio);margin-top:2px;line-height:1.2}
-.carta,.perguntas,.marcas,.det p{margin-top:10px}
+.carta,.marcas,.det p{margin-top:10px}
 .pe{display:flex;align-items:center;min-height:17px}
 .cartao .pe{margin-top:auto;padding-top:10px;min-height:27px}
 .metas:not(.lendo) .pe:not(:has(>:not([hidden]))){display:none}
@@ -168,9 +171,12 @@ svg{display:block;flex:none}
 @keyframes nxdSombra{ 0%{ transform:scale(.3); opacity:0 } 45%,55%{ transform:scale(1.15); opacity:.35 } 68%{ transform:scale(.8) } 100%{ transform:scale(1); opacity:.35 } }
 @keyframes nxdPisca{ 0%,92%,100%{ transform:scaleY(1) } 95%{ transform:scaleY(.1) } }
 @keyframes nxdPulinho{ 0%,88%,100%{ transform:none } 91%{ transform:scale(1.08,.9) } 94%{ transform:translateY(-14px) scale(.95,1.06) rotate(-4deg) } 97%{ transform:scale(1.04,.96) } }
-.perguntas{position:relative;z-index:2;display:flex;flex-direction:column;gap:8px}
-.perguntas a{display:flex;align-items:center;height:46px;padding:0 13px;font-size:15.5px;white-space:nowrap;font-weight:500;
-  background:var(--campo);border-radius:15px 15px 15px 4px;transition:background .18s,color .18s}
+/* parece o campo de uma conversa, mas é só desenho: o link é o cartão inteiro */
+.nexo .chama{display:none}
+.conversa{display:flex;align-items:center;justify-content:space-between;gap:10px;height:50px;margin-top:10px;padding:0 7px 0 15px;
+  border-radius:16px;background:var(--conversa);color:var(--apoio);font-size:16px;white-space:nowrap;transition:box-shadow .18s}
+.conversa b{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--lima);color:#132000}
+.conversa .i{width:19px;height:19px;stroke-width:2.5}
 
 /* Catálogo e Detalhada */
 .cat{--c:var(--roxo)} .det{--c:var(--agua)}
@@ -209,9 +215,9 @@ svg{display:block;flex:none}
   .cartao{padding:20px} .cab{font-size:23px;min-height:46px} .ic{width:46px;height:46px;border-radius:15px}
   .quem.eu b{font-size:40px}
   .cab small.largo{display:block}.so-largo{display:inline}
-  .carta,.perguntas,.marcas,.det p{margin-top:14px}
+  .carta,.marcas,.det p,.nexo .chama{margin-top:14px}
   .carta .convite{font-size:34px}
-  .perguntas{flex:1}.perguntas a{flex:1;height:auto;min-height:46px}
+  .nexo .chama{display:block}.conversa{margin-top:auto}
   .atalhos,.atalhos:has(#fabStore:not([hidden])){display:flex;padding:6px}
   .atalhos a{flex-direction:row;gap:9px;font-size:16px;min-height:56px}
   .atalhos .n{position:static;box-shadow:none}
@@ -234,7 +240,6 @@ svg{display:block;flex:none}
   .quem.eu b{font-size:clamp(34px,2.9vw,42px)}
   .cartao .pe{padding-top:9px;min-height:26px}
   .carta .convite{font-size:clamp(32px,2.7vw,38px)}
-  .perguntas a{font-size:16px}
   .marcas a{min-height:54px}.marcas img{height:21px}.marcas a+a img{height:29px}
   .obra{grid-template-columns:repeat(4,1fr)}
   /* sem o Nexo, a Metas larga fala um pouco mais alto */
@@ -252,15 +257,15 @@ svg{display:block;flex:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .marcas a:hover img{scale:1.08}
   .cel.nexo:hover .nexo-deco{transform:rotate(5deg) translateY(-1.5px) scale(1.04)}
-  .cel.cartao:hover{transform:translateY(-4px);box-shadow:var(--sombra)}
+  .cel.cartao:hover{transform:translateY(-4px);box-shadow:var(--fio),var(--sombra)}
 }
 @media(hover:hover){
   .atalhos a:hover,.extra:hover,.topo button:hover{background:var(--campo)}
-  .perguntas a:hover{background:var(--lima);color:#132000}
+  .nexo:hover .conversa{box-shadow:inset 0 0 0 2px var(--lima)}
   .marcas a:hover{background:var(--linha);box-shadow:inset 0 0 0 2px var(--roxo)}
 }
 @media(hover:none) and (prefers-reduced-motion:no-preference){
-  .cel:has(>.cobre:active),.atalhos a:active,.extra:active,.perguntas a:active,.marcas a:active{transform:scale(.98)}
+  .cel:has(>.cobre:active),.atalhos a:active,.extra:active,.marcas a:active{transform:scale(.98)}
 }
 .marcas a:active{background:var(--linha);box-shadow:inset 0 0 0 2px var(--roxo)}
 @media(prefers-reduced-motion:no-preference){
@@ -448,12 +453,10 @@ html:has(.modal-overlay.open),html:has(#lgBg:not([hidden])){overflow:hidden}
          NO DIA DE LIBERAR: apague  admin-only  e  hidden  da linha de baixo (a grade se ajeita sozinha)
          e troque  SO_DEV = true  por  false  em assistente/index.html. Sem as duas, o vendedor entra e é barrado. -->
     <section class="cel cartao nexo admin-only" hidden>
-      <a class="cobre" href="https://cms-representacoes.github.io/apps-oly-v2/nexo/" aria-label="Nexo"></a>
+      <a class="cobre" href="https://cms-representacoes.github.io/apps-oly-v2/nexo/" aria-label="Perguntar ao Nexo"></a>
       <div class="cab"><span class="ic robo"><svg class="nexo-deco" viewBox="-2 -14 244 244" aria-hidden="true"><defs><filter id="nxdSombra" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter><filter id="nxdMassa" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/><feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1.05" lighting-color="#ffffff" result="luz"><feDistantLight azimuth="235" elevation="55"/></feDiffuseLighting><feComposite in="SourceGraphic" in2="luz" operator="arithmetic" k1="1" k2="0" k3="0" k4="0"/></filter><radialGradient id="nxdCorpo" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#3a5518"/><stop offset="1" stop-color="#16260a"/></radialGradient><radialGradient id="nxdOlho" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#4a5a3a"/><stop offset=".5" stop-color="#111a05"/><stop offset="1" stop-color="#000"/></radialGradient><radialGradient id="nxdBochecha" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff9a7a" stop-opacity=".55"/><stop offset="1" stop-color="#ff9a7a" stop-opacity="0"/></radialGradient></defs><ellipse class="nxd-sombra" cx="120" cy="214" rx="70" ry="12" fill="#2E4A00" opacity=".35" filter="url(#nxdSombra)"/><g class="nxd-corpo"><g class="nxd-pulo"><g filter="url(#nxdMassa)"><rect x="113" y="30" width="14" height="28" rx="7" fill="url(#nxdCorpo)"/><circle cx="120" cy="29" r="15" fill="#EEFFA8"/><rect x="42" y="56" width="156" height="128" rx="50" fill="url(#nxdCorpo)"/><path d="M60 222c10-20 34-30 60-30s50 10 60 30z" fill="url(#nxdCorpo)"/><rect x="64" y="84" width="112" height="62" rx="31" fill="#C4FA28"/></g><g class="nxd-olhos"><circle cx="98" cy="114" r="12" fill="url(#nxdOlho)"/><circle cx="142" cy="114" r="12" fill="url(#nxdOlho)"/><circle cx="94" cy="109" r="3.5" fill="#fff"/><circle cx="138" cy="109" r="3.5" fill="#fff"/></g><ellipse cx="80" cy="132" rx="10" ry="6" fill="url(#nxdBochecha)"/><ellipse cx="160" cy="132" rx="10" ry="6" fill="url(#nxdBochecha)"/><path d="M112 130q8 6 16 0" fill="none" stroke="#2E4A00" stroke-width="3" stroke-linecap="round"/></g></g></svg></span><span>Nexo<small>Seu assistente da CMS.</small></span></div>
-      <div class="perguntas">
-        <a href="https://cms-representacoes.github.io/apps-oly-v2/nexo/?pergunta=O%20que%20entrou%20no%20Showroom%3F">O que entrou no Showroom?</a>
-        <a href="https://cms-representacoes.github.io/apps-oly-v2/nexo/?pergunta=Como%20est%C3%A1%20minha%20carteira%3F">Como está minha carteira?</a>
-      </div>
+      <p class="chama">Pedidos, estoque, boletos e carteira numa conversa só.</p>
+      <div class="conversa" aria-hidden="true"><span>Pergunte ao Nexo…</span><b><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></b></div>
     </section>
 
     <section class="cel cartao cat">
@@ -500,7 +503,7 @@ html:has(.modal-overlay.open),html:has(#lgBg:not([hidden])){overflow:hidden}
   bt.addEventListener('click', function(){
     var t = raiz.dataset.tema === 'claro' ? 'escuro' : 'claro';
     raiz.dataset.tema = t;
-    document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#E4E9F6' : '#0f172a';
+    document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#E4E9F6' : '#080D1A';
     try{ localStorage.setItem('cms.portal.tema', t); }catch(_){}
     rotulo();
   });
