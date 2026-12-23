@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080D1A">
+<!-- METAS NOVA SÓ PARA O DEV (23/12/2026): quem não é MARCOS (DEV), ou não entrou, vai para a index.html desta pasta
+     antes de qualquer pintura. A régua é a mesma do portal-novo.html e usa a sessão REAL: o ?vendedor= do teste local
+     não abre nem fecha esta porta. A index.html daqui não devolve ninguém. Para liberar a todos, este bloco sai. -->
+<script>
+window.sairDaMetasNova = function(){
+  var s = null;
+  try{ s = JSON.parse(localStorage.getItem('cms_portal_session_v1') || 'null'); }catch(_){}
+  var dev = !!s && !!s.expiraEm && !(new Date(s.expiraEm).getTime() < Date.now())
+    && String(s.nome || '').trim().toUpperCase() === 'MARCOS (DEV)';
+  if(dev) return false;
+  document.documentElement.style.visibility = 'hidden';
+  // o resto desta página vira texto morto: não pinta e não roda
+  if(document.readyState === 'loading') document.write('<plaintext hidden>');
+  location.replace('index.html' + location.search + location.hash);
+  return true;
+};
+if(!sairDaMetasNova()){
+  // voltou pelo botão do navegador, do segundo plano, ou trocaram de usuário em outra aba
+  addEventListener('pageshow', function(e){ if(e.persisted) sairDaMetasNova(); });
+  addEventListener('storage', function(e){ if(!e.key || e.key === 'cms_portal_session_v1') sairDaMetasNova(); });
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') sairDaMetasNova(); });
+}
+</script>
+<script>
+/* TEMA: a mesma escolha do portal, decidida antes de qualquer pintura. Sem escolha guardada, abre no escuro. */
+window.pintarTema = function(t){
+  document.documentElement.dataset.tema = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'claro' ? '#E4E9F6' : '#080D1A';
+};
+(function(){
+  var t = 'escuro'; try{ if(localStorage.getItem('cms.portal.tema') === 'claro') t = 'claro'; }catch(_){}
+  pintarTema(t);
+})();
+</script>
+<title>Metas · CMS PASS</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..800&display=swap"
+      rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* ══════════════════════════════════════════════════════════════════════
+   METAS no visual do portal novo.
+
+   As contas são as da index.html desta pasta, sem mudança: os números saem
+   de dados/metas.json, o arquivo que o robô da Carta publica.
+
+   A RÉGUA DA VULCABRAS
+     · o TOTAL de tênis bate com 90% da meta
+     · cada FAIXA de tênis bate com 100%
+     · cada FAMÍLIA em R$ bate com 95%
+   A TRAVA DOS 15% é regra interna da CMS: as outras famílias Olympikus
+   mais a Under Armour inteira, sobre a META de tênis Olympikus em R$.
+
+   Barra da CMS azul, do vendedor verde, e o dourado reservado para quem
+   bateu. O âmbar é a cor da Metas e fica só nos destaques.
+   ══════════════════════════════════════════════════════════════════════ */
+:root{ --ambar:#FFBE0B; --sobre-ambar:#1A1407; --raio:22px; color-scheme:dark;
+  --fundo:#080D1A; --cartao:#293960; --campo:#374974; --linha:#4C609A;
+  --tinta:#F1F5FD; --apoio:#BAC5DF; --foco:#fff; --ok:#5FE08F; --mel:#FFC94A;
+  --m-cms:#5D6CFF; --m-vend:#3EE6A0; --m-trilho:#131B34; --regua:#F1F5FD;
+  --ouro:linear-gradient(180deg,#FFD35A,#F2B632); --estrela:#FFCB45; --estrela-b:#A8761A; --prata:#C9CCD6; --prata-b:#7C7D82;
+  --t-v:#3EE6A0; --t-c:#AAB3FF; --t-o:#FFCB45;
+  --fio:inset 0 0 0 1px rgba(255,255,255,.09) }
+[data-tema=claro]{ color-scheme:light;
+  --fundo:#E4E9F6; --cartao:#fff; --campo:#EDF0F9; --linha:#CBD3E8;
+  --tinta:#131A33; --apoio:#525C7A; --foco:#131A33; --ok:#0C7A3D; --mel:#8F5A00;
+  --m-cms:#2E3EFC; --m-vend:#1C7D59; --m-trilho:#E0E6F5; --regua:#131A33;
+  --estrela:#F2B632; --prata:#ADAEB3; --t-v:#1C7D59; --t-c:#2E3EFC; --t-o:#8F5A00;
+  --fio:inset 0 0 0 1px transparent }
+
+*{ box-sizing:border-box; margin:0; padding:0 }
+[hidden]{ display:none !important }
+html{ -webkit-text-size-adjust:100% }
+body{ min-height:100vh; background:var(--fundo); color:var(--tinta); line-height:1.25;
+  font-family:'Gabarito',system-ui,sans-serif; -webkit-tap-highlight-color:transparent;
+  padding:0 env(safe-area-inset-right) calc(28px + env(safe-area-inset-bottom)) env(safe-area-inset-left) }
+a{ color:inherit; text-decoration:none } button{ font:inherit; color:inherit; background:none; border:0; cursor:pointer }
+svg{ display:block; flex:none }
+.i{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.1; stroke-linecap:round; stroke-linejoin:round }
+:focus{ outline:none } :focus-visible{ outline:3px solid var(--foco); outline-offset:2px }
+
+/* ── o que fica preso no alto ──
+   No computador, título e filtros. No celular o título sobe junto com a página e
+   só os filtros ficam: trocar de mês é o que mais se faz aqui. */
+.fixo{ position:sticky; top:0; z-index:30; background:var(--fundo); padding:env(safe-area-inset-top) 0 10px }
+.dentro{ width:100%; max-width:1400px; margin:0 auto; padding:0 32px }
+.topo{ display:flex; align-items:center; gap:12px; height:64px }
+.topo .ic{ display:grid; place-items:center; width:42px; height:42px; border-radius:14px; background:var(--ambar); color:var(--sobre-ambar); flex:none }
+.topo h1{ font-size:26px; font-weight:700; letter-spacing:-.02em; line-height:1.05 }
+.topo .tit{ margin-right:auto; min-width:0 }
+.quando{ display:flex; align-items:center; gap:5px; margin-top:2px; font-size:13px; line-height:1.2; color:var(--apoio); white-space:nowrap }
+.quando svg{ width:13px; height:13px; stroke-width:2.6 }
+/* o robô publica todo dia às 5h: passou de ontem, alguma coisa travou */
+.quando.velha{ color:var(--mel); font-weight:600 }
+#btnTema{ flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:14px }
+[data-tema=escuro] .lua,[data-tema=claro] .sol{ display:none }
+
+/* A mesma peça em todas as telas: pílula branca de 36px, seta e a palavra Portal.
+   A área de toque passa 4px para fora em cima e embaixo, e dá 44. */
+.portal-btn{ position:relative; display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:none; height:36px; padding:0 12px;
+  border-radius:999px; border:1px solid #E2E8F0; background:#fff; color:#475569; font-size:14px; font-weight:700; line-height:1; white-space:nowrap;
+  transition:background .15s ease, border-color .15s ease }
+.portal-btn::after{ content:''; position:absolute; inset:-5px }
+.portal-btn:hover{ background:#F8FAFC; border-color:#CBD5E1; color:#334155 }
+.portal-btn svg{ width:14px; height:14px }
+
+/* ── os filtros ── */
+.linha{ display:flex; align-items:center; gap:10px; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; padding:3px 0 }
+.linha + .linha{ margin-top:4px }
+.linha::-webkit-scrollbar{ display:none }
+/* a ponta esmaece do lado em que ainda há o que ver */
+.linha.dir{ -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent) }
+.linha.esq{ -webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 34px),transparent); mask-image:linear-gradient(270deg,#000 calc(100% - 34px),transparent) }
+.linha.esq.dir{ -webkit-mask-image:linear-gradient(90deg,transparent,#000 34px calc(100% - 34px),transparent); mask-image:linear-gradient(90deg,transparent,#000 34px calc(100% - 34px),transparent) }
+.segm{ display:flex; flex:none; gap:2px; padding:0 3px; border-radius:15px; background:var(--cartao); box-shadow:var(--fio) }
+.segm button{ position:relative; z-index:0; min-width:44px; height:44px; padding:0 12px; font-size:15px; font-weight:600; white-space:nowrap; color:var(--apoio) }
+.segm button::before{ content:''; position:absolute; z-index:-1; inset:3px 0; border-radius:12px; transition:background .15s }
+.segm button.on{ color:var(--sobre-ambar); font-weight:700 }
+.segm button.on::before{ background:var(--ambar) }
+.segm button:focus-visible{ outline-offset:-4px; border-radius:14px }
+.segm .sep{ width:1px; margin:11px 5px; background:var(--linha); flex:none }
+.segm .mais{ font-size:21px }
+#fMedida,#fVisao{ margin-left:auto }
+
+/* ── os cartões ── */
+.mt{ display:flex; flex-direction:column; gap:20px; padding-top:6px }
+.cartao{ background:var(--cartao); border-radius:var(--raio); box-shadow:var(--fio) }
+.alto{ display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:14px }
+.alto.so{ grid-template-columns:minmax(0,1fr) }
+.alto h2,.sec h2{ font-size:19px; font-weight:700; letter-spacing:-.015em; line-height:22px; white-space:nowrap }
+.alto h2 small{ font-size:14px; font-weight:400; letter-spacing:0; color:var(--apoio); margin-left:4px } .alto h2 .cto{ display:none }
+.pt{ width:10px; height:10px; border-radius:3px; flex:none; background:var(--m-vend) }
+.pt.c,.pt.f{ background:var(--m-cms) } .pt.p{ background:var(--ambar) }
+.bom{ color:var(--ok) }
+.t-v{ color:var(--t-v) } .t-c,.t-f{ color:var(--t-c) } .t-o,.t-p{ color:var(--t-o) } .t-x{ color:var(--apoio) }
+/* só texto e seta, com os 44px de toque */
+.buscar{ display:inline-flex; align-items:center; gap:5px; min-height:44px; font-size:14px; font-weight:600; white-space:nowrap }
+.buscar svg{ width:15px; height:15px; stroke-width:2.6; color:var(--t-o); transition:transform .15s }
+@media(hover:hover){ .buscar:hover{ text-decoration:underline; text-underline-offset:3px } .buscar:hover svg{ transform:translateX(3px) } .segm button:not(.on):hover,#btnTema:hover{ color:var(--tinta) } .segm button:not(.on):hover::before,#btnTema:hover{ background:var(--campo) } }
+
+/* o total: os dois percentuais lado a lado e o gráfico à direita */
+.total{ display:flex; flex-direction:column; padding:14px 18px; box-shadow:inset 0 0 0 2px var(--ambar); min-width:0 }
+.total .cab{ display:flex; align-items:center; justify-content:space-between; gap:10px; height:22px }
+.total .dados{ display:flex; align-items:flex-end; gap:22px; flex:1; min-height:0; margin-top:4px }
+.pes{ flex:none; align-self:center }
+.pes .nq{ display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; line-height:20px }
+.pes .g b{ display:block; font-size:22px; font-weight:700; letter-spacing:-.025em; line-height:38px; font-variant-numeric:tabular-nums }
+.pes .g .ft{ display:block; font-size:15px; font-weight:600; line-height:19px; white-space:nowrap }
+.pes .mm{ font-size:13px; line-height:17px; color:var(--apoio); white-space:nowrap }
+.pes.eu .g b{ font-size:34px; letter-spacing:-.035em }
+.total .graf{ flex:1; min-width:0 }
+/* no Realizado entram mais três números: o "passou" desce para a linha dele */
+.total:has(.dv) .dados{ gap:16px } .total:has(.dv) .mm .mais{ display:block } .total:has(.dv) .mm .vg{ display:none }
+.total .bars{ --H:108px; --pn:0px } .total .tp .n{ display:none }
+
+/* o gráfico: escala fixa até 150%, a meta a dois terços */
+.bars{ --H:96px; --pn:17px; position:relative; height:var(--H); display:flex; align-items:flex-end; justify-content:center; gap:4px; padding:0 34px; border-bottom:2px solid var(--linha);
+  margin-top:max(6px, calc(var(--H)*(var(--hn) - 1) + var(--pn) + 2px), calc(var(--H)*(var(--hs) - 1) + var(--pn) + 18px)) }
+.pb{ position:relative; flex:0 1 38px; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center }
+.b{ width:24px; max-width:100%; border-radius:5px 5px 0 0; transform-origin:bottom; background:var(--m-vend) }
+.b.c,.b.f{ background:var(--m-cms) } .b.p{ background:var(--ambar) } .b.ouro{ background:var(--ouro) }
+.b.vazia{ background:none; border-radius:0; border-top:3px dotted var(--apoio) }
+.tp{ position:absolute; left:50%; bottom:calc(var(--h) + 1px); transform:translateX(-50%); z-index:3; display:flex; flex-direction:column; align-items:center; pointer-events:none }
+/* o fundo do cartão atrás do número: se ele cair em cima da linha da meta, a linha para antes */
+/* barra zerada: o número fica acima do pontilhado */
+.pb:has(.vazia) .tp{ bottom:4px }
+.tp .n{ font-size:13px; font-weight:700; line-height:14px; padding:1px 2px; border-radius:4px; background:var(--cartao); white-space:nowrap; font-variant-numeric:tabular-nums }
+.s svg{ width:15px; height:15px; fill:var(--estrela); stroke:var(--estrela-b); stroke-width:1.2 }
+.s.pr svg{ fill:var(--prata); stroke:var(--prata-b) }
+.l100,.lref{ position:absolute; left:0; right:0; height:0; pointer-events:none; font-style:normal; z-index:2 }
+.l100{ border-top:2px dashed var(--regua); margin-bottom:-1px }
+.l100 b{ position:absolute; right:0; top:-1px; transform:translateY(-50%); padding-left:4px; background:var(--cartao); font-size:12px; font-weight:600; line-height:14px; color:var(--tinta) }
+.lref{ right:34px; border-top:1px solid var(--apoio); opacity:.75 }
+.lref b{ position:absolute; left:0; bottom:2px; font-size:12px; font-weight:400; line-height:13px; color:var(--apoio) }
+.lref{ opacity:1 }
+
+/* a trava dos 15% */
+.trava{ padding:14px 18px; display:flex; flex-direction:column; justify-content:space-between; gap:5px; min-width:0 }
+.un .ln{ display:flex; align-items:baseline; gap:10px }
+.un .qd{ font-size:15px; font-weight:600; white-space:nowrap } .un b{ font-size:28px; font-weight:700; letter-spacing:-.03em; line-height:30px; font-variant-numeric:tabular-nums }
+.un .fa{ font-size:15px; font-weight:600; margin-left:auto; white-space:nowrap }
+.trk{ position:relative; margin-top:4px }
+.trk .cx{ display:flex; gap:2px; height:16px; border-radius:6px; overflow:hidden; background:var(--m-trilho) }
+.trk .cx i{ height:100%; flex:none }
+.trk .mk{ position:absolute; top:-3px; height:22px; width:3px; margin-left:-1.5px; border-radius:2px; background:var(--regua); box-shadow:0 0 0 1.5px var(--cartao) }
+.trk em{ display:block; width:max-content; transform:translateX(-50%); font-style:normal; font-size:12px; line-height:13px; margin-top:3px; color:var(--apoio) }
+.un.mes{ display:flex; align-items:center; gap:8px }
+.un.mes .qd,.un.mes .fa{ font-size:13px; font-weight:400; color:var(--apoio); margin:0 } .un.mes b{ font-size:15px; line-height:18px; letter-spacing:-.01em }
+.un.mes .trk{ flex:1; min-width:0; margin:0 } .un.mes .trk .cx{ height:6px; border-radius:3px; gap:1px } .un.mes .trk .mk{ top:-3px; height:12px; width:2px; margin-left:-1px }
+.lg{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 10px; font-size:13px; line-height:16px; color:var(--apoio) } .lg::after{ content:''; flex:0 1 0 }
+.lg span{ display:inline-flex; align-items:center; gap:5px; white-space:nowrap } .lg b{ color:var(--tinta); font-weight:600 }
+.lg i{ width:9px; height:9px; border-radius:3px; flex:none }
+.nota{ font-size:12.5px; line-height:15px; color:var(--apoio) } .mt15{ white-space:nowrap }
+.f-MEOLY{ background:#FFD400 } .f-CHOLY{ background:#FF8A00 } .f-ACOLY{ background:#B06CFF } .f-CFOLY{ background:#2EC4E6 } .f-UA{ background:#E3001B }
+
+/* calçados e famílias */
+.sec .cb{ display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px; margin-bottom:10px }
+.sec .cb span{ font-size:14px; color:var(--apoio) } .sec .cb .od{ margin-left:auto }
+.fila{ display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr)); gap:12px }
+.cd{ container-type:inline-size; display:flex; flex-direction:column; min-width:0; padding:12px 12px 4px; border-radius:20px }
+.cd h3{ font-size:16px; font-weight:700; letter-spacing:-.015em; line-height:19px }
+.cd .mm{ font-size:13px; line-height:16px; color:var(--apoio) }
+.cd .num{ display:grid; gap:3px; margin-top:9px }
+.qm{ display:flex; align-items:baseline; justify-content:space-between; gap:5px; font-size:13px; line-height:18px; color:var(--apoio); white-space:nowrap }
+.qm.eu{ font-size:14px; font-weight:700; color:var(--tinta) }
+.qm .nq{ display:flex; align-items:center; gap:5px } .qm .pt{ width:8px; height:8px } .qm .ft{ font-variant-numeric:tabular-nums }
+.qm .ft.bom{ color:var(--ok) }
+.cd .buscar{ margin-top:auto } .cd:not(:has(.buscar)){ padding-bottom:12px }
+/* cartão estreito do celular: a linha inteira precisa caber sem cortar */
+@container (max-width:177px){ .qm .pt{ display:none } }
+@container (max-width:157px){ .cd .pl{ font-size:12px; letter-spacing:-.04em } .qm.eu{ font-size:12.5px; letter-spacing:-.015em } .qm{ font-size:12px } }
+/* a divisão do Realizado */
+.dv{ display:grid; gap:2px; margin-top:8px; padding-top:7px; border-top:1px solid var(--linha); font-size:13px; line-height:17px }
+.dv div{ display:flex; align-items:center; gap:5px; white-space:nowrap } .dv b{ margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums }
+.dv .pt{ width:8px; height:8px } .dv .po{ color:var(--apoio) }
+.total .dv{ flex:none; align-self:center; width:132px; margin:0; padding:0 0 0 16px; border-top:0; border-left:1px solid var(--linha); font-size:14px; line-height:20px; width:154px }
+
+/* trimestre: um par de barras por mês; comparar: uma barra por vendedor */
+.tri .bars,.cmp .bars{ padding:0 36px 0 0 } .tri .total .bars,.cmp .total .bars{ padding:0 36px; --H:78px; --pn:17px }
+.tri .total .tp .n,.cmp .total .tp .n{ display:block }
+.tri .bars{ gap:8px } .mb{ flex:1 1 0; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center; gap:3px }
+.tri .pb{ flex:0 1 38px } .cmp .pb{ flex:1 1 0 }
+.pes-m,.leg-prep{ display:flex; gap:8px; margin:4px 36px 0 0 } .leg-prep{ gap:4px } .total .pes-m,.total .leg-prep{ margin-left:36px }
+.pes-m span,.leg-prep span{ flex:1 1 0; min-width:0; text-align:center; font-size:12.5px; line-height:15px; color:var(--apoio); white-space:nowrap }
+.pl{ display:none; font-size:13px; font-weight:700; line-height:15px; font-variant-numeric:tabular-nums }
+.baixo .pl{ display:block } .baixo .tp .n{ display:none !important } .baixo .bars{ --pn:0px !important }
+.tri .total.baixo .bars{ --H:66px }
+/* com lugar, as barras ficam no centro; sem lugar, só a ponta da etiqueta fica livre */
+@container (min-width:178px){ .tri .cd .bars{ padding:0 36px } .tri .cd .pes-m{ margin-left:36px } }
+@container (min-width:360px){ .cmp .cd .bars{ padding:0 36px } .cmp .cd .leg-prep{ margin-left:36px } }
+
+/* legenda e avisos */
+.leg{ display:flex; flex-wrap:wrap; gap:7px 20px; font-size:14px; color:var(--apoio) }
+.leg span{ display:inline-flex; align-items:center; gap:7px }
+.leg .pt.o{ background:var(--ouro) }
+.aviso{ background:var(--cartao); box-shadow:inset 0 0 0 2px var(--ambar); border-radius:18px; padding:16px 18px; margin-top:10px; font-size:16px; line-height:1.4 }
+.aviso a{ font-weight:700; text-decoration:underline }
+.carregando{ padding:70px 0; text-align:center; color:var(--apoio); font-size:16px }
+.carregando i{ display:inline-block; width:26px; height:26px; border-radius:50%; border:3px solid var(--linha); border-top-color:var(--ambar); animation:gira .8s linear infinite; margin-bottom:10px }
+@keyframes gira{ to{ transform:rotate(360deg) } }
+
+/* voltar ao topo: a peça do Showroom, na cor da Metas */
+.topo-fab{ position:fixed; right:max(16px,env(safe-area-inset-right)); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:40; display:grid; place-items:center;
+  width:46px; height:46px; border-radius:50%; color:var(--sobre-ambar); background:linear-gradient(160deg,#FFD35A,#FFBE0B 55%,#D99A00);
+  box-shadow:0 0 0 3px var(--fundo),0 10px 22px -8px rgba(0,0,0,.6); opacity:0; transition:opacity .2s }
+.topo-fab.aparece{ opacity:1 }
+
+/* ═══ Computador apertado e tablet ═══ */
+@media(max-width:1199px){ .alto{ grid-template-columns:minmax(0,1fr) } .trava{ gap:8px } .lg{ justify-content:flex-start; gap:3px 18px } }
+@media(max-width:1299px){ .n7{ grid-template-columns:repeat(4,minmax(0,1fr)) } }
+/* de 6 em 6 colunas: três por linha, e a sobra se estica para não deixar buraco */
+@media(max-width:1099px){ .fila{ grid-template-columns:repeat(6,minmax(0,1fr)) } .cd{ grid-column:span 2 } .n4 .cd,.n5 .cd:nth-child(n+4){ grid-column:span 3 } .n7 .cd:last-child{ grid-column:1/-1 } .dentro{ padding:0 24px } }
+.cmp .fila{ grid-template-columns:repeat(6,minmax(0,1fr)) } .cmp .cd{ grid-column:span 2 } .cmp .n4 .cd,.cmp .n5 .cd:nth-child(n+4){ grid-column:span 3 } .cmp .n7 .cd:last-child{ grid-column:1/-1 }
+@media(max-width:1099px){ .cmp .cd,.cmp .n5 .cd:nth-child(n+4){ grid-column:span 3 } .cmp .n5 .cd:last-child{ grid-column:1/-1 } }
+
+/* ═══ Celular ═══ */
+@media(max-width:699px){
+  .dentro{ padding:0 14px }
+  .fixo{ top:-58px } .topo{ height:58px; gap:10px } .topo h1{ font-size:23px } .topo .ic{ width:40px; height:40px }
+  .linha{ margin:0 -14px; padding:3px 14px; gap:8px } .linha + .linha{ margin-top:2px }
+  .segm button{ padding:0 11px }
+  .mt{ gap:18px; padding-top:4px } .alto{ gap:10px }
+  .total,.trava{ padding:13px 14px } .alto h2 .lgo{ display:none } .alto h2 .cto{ display:inline }
+  /* os dois percentuais lado a lado e o gráfico embaixo, na largura toda */
+  .total .dados{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:0 10px; margin-top:5px }
+  .pes{ align-self:start } .pes .mm .mais{ display:block } .pes .mm .vg{ display:none }
+  .pes.eu .g b{ font-size:30px } .pes .g b{ font-size:20px; line-height:33px } .pes .nq,.pes .g .ft{ font-size:14px; line-height:18px } .pes .mm{ font-size:12.5px; line-height:16px }
+  .total .graf{ grid-column:1/-1; width:100%; margin-top:4px } .total .bars{ --H:78px }
+  .total .dv{ grid-column:1/-1; width:auto; margin-top:8px; padding:7px 0 0; border-left:0; border-top:1px solid var(--linha); font-size:13px; line-height:17px }
+  .un b{ font-size:26px } .un .qd,.un .fa{ font-size:14px } .un.mes{ gap:6px } .lg{ gap:3px 12px; font-size:12.5px }
+  .sec .cb h2{ flex-basis:100% } .sec .cb .od{ margin-left:0 }
+  .fila{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px } .cd,.n4 .cd,.n5 .cd:nth-child(n+4){ grid-column:auto } .n5 .cd:last-child,.n7 .cd:last-child{ grid-column:1/-1 }
+  .cd{ padding:11px 10px 2px } .cd .bars{ --H:84px } .tri .cd .bars{ gap:4px; padding-right:32px } .tri .cd .pes-m{ gap:4px; margin-right:32px } .tri .cd .mb{ gap:2px }
+  .cmp .fila{ grid-template-columns:minmax(0,1fr) } .cmp .cd,.cmp .n4 .cd,.cmp .n5 .cd:nth-child(n+4),.cmp .n5 .cd:last-child{ grid-column:auto }
+  .cmp .total .bars{ padding:0 34px 0 0 } .cmp .total .leg-prep{ margin:4px 34px 0 0 } .cmp .total .lref b{ display:none }
+}
+@media(max-width:389px){ .total h2{ font-size:17px } .total h2 small{ font-size:13px } .total .buscar{ font-size:13.5px } .quando .at{ display:none } .cd .dv .pt{ width:7px; height:7px } .cd .dv div{ gap:4px } .cd .dv{ font-size:12.5px }
+  .cmp .leg-prep,.cmp .bars{ gap:1px } .cmp .leg-prep span{ font-size:12px; letter-spacing:-.03em } }
+@media(prefers-reduced-motion:no-preference){
+  .b{ animation:sobe .8s cubic-bezier(.2,.8,.2,1) both } @keyframes sobe{ from{ transform:scaleY(0) } }
+  .trk .cx{ animation:enche .8s cubic-bezier(.2,.8,.2,1) both } @keyframes enche{ from{ clip-path:inset(0 100% 0 0 round 9px) } to{ clip-path:inset(0 round 9px) } }
+}
+@media(prefers-reduced-motion:reduce){ *,*::before,*::after{ transition:none !important } .carregando i{ animation-duration:2.4s } }
+</style>
+</head>
+<body>
+
+<header class="fixo"><div class="dentro">
+  <div class="topo">
+    <span class="ic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7"/><path d="M2 20h20"/></svg></span>
+    <div class="tit"><h1>Metas</h1><div class="quando" id="quando" hidden></div></div>
+    <button id="btnTema" type="button"><svg class="i sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg><svg class="i lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg></button>
+    <a class="portal-btn" href="../index.html" title="Voltar ao Portal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span>Portal</span></a>
+  </div>
+  <nav class="filtros" aria-label="Filtros">
+    <div class="linha" id="linha1">
+      <div class="segm" id="fMarca" role="group" aria-label="Marca"></div>
+      <div class="segm" id="fMes" role="group" aria-label="Mês"></div>
+      <div class="segm" id="fMedida" role="group" aria-label="Medida"></div>
+    </div>
+    <div class="linha" id="linha2" hidden>
+      <div class="segm" id="fPrep" role="group" aria-label="Preposto"></div>
+      <div class="segm" id="fVisao"></div>
+    </div>
+  </nav>
+</div></header>
+
+<main class="dentro" id="painel"><div class="carregando"><i></i><div>lendo as metas…</div></div></main>
+<button type="button" class="topo-fab" id="topoFab" hidden aria-label="Voltar ao topo" title="Voltar ao topo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
+
+<script>
+/* ── a régua da Vulcabras ─────────────────────────────────────────────
+   O total de tênis bate com 90% da meta, a faixa com 100% e a família em
+   R$ com 95%. A trava dos 15% é regra interna da CMS. */
+const GATILHO_TOTAL = 0.90, GATILHO_FAIXA = 1.00, GATILHO_FAMILIA = 0.95;
+const TRAVA_15 = 0.15;
+const TETO = 1.5;            // o eixo vai até 150% da meta; os 100% ficam a 2/3 da altura
+
+/* Cada marca tem o seu tênis e as suas famílias. O tênis da Olympikus vem
+   na marca "OLY" e o da Under Armour em "UA_TN"; as famílias são linhas
+   próprias, uma por tipo. */
+const MARCAS = {
+  OLY: { rotulo:'Olympikus', tenis:'OLY', familias:['ACOLY','CHOLY','MEOLY','CFOLY'],
+         ordemFaixa:{ 'CLASSICOS':1, 'CONF_FEM':2, 'CONF_MASC':3, 'CORRIDA/TREINO':4, 'INFANTIL':5, 'CORRE':6 } },
+  UA:  { rotulo:'Under Armour', tenis:'UA_TN', familias:['UA_AC','UA_ME','UA_CH','UA_CF'],
+         ordemFaixa:{ 'RUN INSPIRED':1, 'RUNNING':2, 'TRAINING':3, 'BASKETBALL':4 } },
+};
+const NOMES = {
+  'CLASSICOS':'Clássicos', 'CONF_FEM':'Conf. feminino', 'CONF_MASC':'Conf. masculino',
+  'CORRIDA/TREINO':'Corrida e treino', 'INFANTIL':'Infantil', 'CORRE':'Corre',
+  'RUN INSPIRED':'Run inspired', 'RUNNING':'Running', 'TRAINING':'Training', 'BASKETBALL':'Basketball',
+  'ACOLY':'Acessórios', 'CHOLY':'Chinelos', 'MEOLY':'Meias', 'CFOLY':'Confecção',
+  'UA_AC':'Acessórios', 'UA_CH':'Chinelos', 'UA_ME':'Meias', 'UA_CF':'Confecção',
+};
+/* As famílias que entram no numerador dos 15%, do lado Olympikus; a Under
+   Armour entra inteira, numa fatia só. */
+const FAMS15 = [['MEOLY','Meias'], ['CHOLY','Chinelos'], ['ACOLY','Acessórios'],
+                ['CFOLY','Confecção'], ['UA','Under Armour']];
+const MARCAS_UA = ['UA_TN','UA_AC','UA_CH','UA_ME','UA_CF'];
+/* ── o atalho para a vitrine ──────────────────────────────────────────
+   Quem vê que está perto de bater uma faixa quer ir vender aquilo agora. O
+   ícone no canto do cartão abre a vitrine no repasse, já filtrada.
+
+   As seis faixas de tênis têm o mesmo nome nos dois lados e vão direto. As
+   famílias em R$ a vitrine chama de outro jeito, e a Under Armour lá é uma
+   faixa de tênis, não uma família — por isso o de-para. Cartão que não
+   estiver aqui simplesmente não ganha o ícone. */
+const PARA_VITRINE = {
+  CLASSICOS:        { faixa:'CLASSICOS' },
+  CONF_FEM:         { faixa:'CONF_FEM' },
+  CONF_MASC:        { faixa:'CONF_MASC' },
+  'CORRIDA/TREINO': { faixa:'CORRIDA/TREINO' },
+  INFANTIL:         { faixa:'INFANTIL' },
+  CORRE:            { faixa:'CORRE' },
+  ACOLY:            { faixa:'ACESSORIOS' },
+  CHOLY:            { faixa:'CHINELOS' },
+  MEOLY:            { faixa:'MEIA OLY' },
+  UA:               { faixa:'TENIS UA' },
+  tot:              { categoria:'TENIS' },     // o total abre o tênis inteiro
+};
+/* Uma seta reta, apontando para o botão que fica à direita. */
+const SETA_VITRINE = '<svg class="st" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+  'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg>';
+const PARA_VITRINE_UA = { tot:{ faixa:'TENIS UA' }, UA_ME:{ faixa:'MEIA UA' } };
+function linkVitrine(o){
+  const chave = o.grupo === 'tot' ? 'tot' : o.chave;
+  const de = (F.marca === 'UA') ? PARA_VITRINE_UA[chave] : PARA_VITRINE[chave];
+  if(!de) return '';
+  const q = new URLSearchParams({ marca:'oly', origem:'repasse' });
+  if(de.faixa) q.set('faixa', de.faixa);
+  if(de.categoria) q.set('categoria', de.categoria);
+  return `<a class="buscar" href="../vitrine/?${q}" title="Abrir ${esc(o.nome)} no repasse da vitrine"
+    aria-label="Vamos buscar? Abrir ${esc(o.nome)} no repasse da vitrine">Vamos buscar?${SETA_VITRINE}</a>`;
+}
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto',
+               'setembro','outubro','novembro','dezembro'];
+const MES3 = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.9 7.5.7-5.7 5 1.7 7.4L12 18l-6.5 4 1.7-7.4-5.7-5 7.5-.7z"/></svg>';
+/* ── quem está vendo ───────────────────────────────────────────────────
+   A tela entrou no portal, então ela obedece à mesma sessão das outras: o
+   vendedor vê só o que é dele, a CMS e quem desenvolve veem o time inteiro.
+   Sem sessão válida, a tela não abre — o número de meta de um não é assunto
+   do outro. */
+const SESSION_KEY = 'cms_portal_session_v1';
+const NOMES_CMS = ['CMS', 'MARCOS (DEV)'];
+/* Só na própria máquina: ?vendedor=JORGE abre como ele, para conferir o que
+   cada um enxerga. No endereço publicado isto nunca vale. */
+const VENDEDORES_TESTE = { '25846':'CMS', '25745':'LEANDRO', '4322318':'CHRISTIAN LUCAS',
+  '114611':'JORGE', '109839':'MARIANA', '1333497':'RAFAEL', '25471':'WILLAME',
+  '3616654':'MARCOS (DEV)' };
+function getSessao(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if(!s || !s.expiraEm || new Date(s.expiraEm).getTime() < Date.now()) return null;
+    const h = location.hostname;
+    if(h !== 'localhost' && h !== '127.0.0.1' && h !== '') return s;
+    const q = (new URLSearchParams(location.search).get('vendedor') || '').trim().toUpperCase();
+    if(!q) return s;
+    const cod = VENDEDORES_TESTE[q] ? q
+      : Object.keys(VENDEDORES_TESTE).find(k => VENDEDORES_TESTE[k] === q);
+    return cod ? { ...s, codigo:cod, nome:VENDEDORES_TESTE[cod] } : s;
+  }catch(_){ return null; }
+}
+let SESSAO = getSessao();
+
+/* A tela lê sempre o arquivo publicado pelo robô, aqui e no site. O Supabase, com
+   o login dele, só entra quando o endereço pede: ?fonte=banco. */
+const USAR_BANCO = new URLSearchParams(location.search).get('fonte') === 'banco';
+
+/* O acesso ao banco só é baixado quando a tela vai mesmo ler de lá. */
+const trazer = src => new Promise((ok, erro) => { const e = document.createElement('script');
+  e.src = src; e.onload = ok; e.onerror = () => erro(new Error('sem acesso ao banco')); document.head.appendChild(e); });
+
+/* Remonta o mesmo formato do metas.json a partir das tabelas */
+async function lerMetasDoBanco(){
+  await trazer('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js');
+  await trazer('../js/banco.js');
+  const p = await CMSBanco.exigirLogin();
+  SESSAO = { codigo: p.codigo, nome: p.nome };
+  const [meses, geral] = await Promise.all([
+    CMSBanco.db.schema('relatorios').from('metas').select('dados').order('mes'),
+    CMSBanco.db.schema('sistema').from('documentos').select('dados').eq('chave', 'metas/geral').maybeSingle(),
+  ]);
+  if(meses.error) throw meses.error;
+  if(geral.error) throw geral.error;
+  return { ...(geral.data ? geral.data.dados : {}), meses: meses.data.map(m => m.dados) };
+}
+const souCms = () => NOMES_CMS.includes(String((SESSAO && SESSAO.nome) || '').toUpperCase());
+const meuCodigo = () => String((SESSAO && SESSAO.codigo) || '').trim();
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g,
+  c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const nf = n => Math.round(n || 0).toLocaleString('pt-BR');
+const pctTxt = p => p == null ? '—' : (p*100).toFixed(1).replace('.',',') + '%';
+
+let METAS = null;
+const MEDIDAS = ['pot', 'real'];
+const F = { marca:'OLY', mes:null, prep:'TODOS', medida:'pot', comparar:false, abrirMeses:false };
+
+/* ── a leitura ────────────────────────────────────────────────────────
+   O mesmo arquivo do Metas Preposto e da vitrine: se divergisse, uma das
+   três telas estaria mentindo. */
+async function carregar(){
+  if(USAR_BANCO){
+    try{
+      const t0 = performance.now();
+      METAS = await lerMetasDoBanco();
+      console.info('[metas] lidas do banco em', Math.round(performance.now() - t0), 'ms');
+    }catch(e){
+      if(e && e.message === 'login sem perfil') return;
+      $('painel').innerHTML = `<div class="aviso">Não consegui ler as metas do banco (${esc(e.message)}).</div>`;
+      return;
+    }
+    return mostrar();
+  }
+  if(!SESSAO){
+    $('painel').innerHTML = `<div class="aviso">Entre pelo <b>Portal do Vendedor</b> para ver as metas.
+      <a href="../index.html">Ir para o portal</a></div>`;
+    document.querySelector('.filtros').hidden = true;
+    return;
+  }
+  try{
+    const r = await fetch('dados/metas.json?t=' + Date.now(), { cache:'no-store' });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    METAS = await r.json();
+  }catch(e){
+    $('painel').innerHTML = `<div class="aviso">Não consegui ler <b>dados/metas.json</b>
+      (${esc(e.message)}). O arquivo é publicado pelo robô da Carta.</div>`;
+    return;
+  }
+  mostrar();
+}
+
+function mostrar(){
+  pintarQuando(METAS.atualizado_em);
+  const meses = (METAS.meses || []).map(m => m.mes).sort();
+  if(!meses.length){ $('painel').innerHTML = '<div class="aviso">O arquivo não tem mês nenhum.</div>'; return; }
+  // abre no mês corrente quando ele existe; senão, no último que veio
+  const hoje = new Date();
+  const atual = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0');
+  F.mes = meses.includes(atual) ? atual : meses[meses.length-1];
+  // o vendedor abre no que é dele e fica nisso; a CMS abre no time inteiro
+  if(!souCms()) F.prep = meuCodigo();
+  montarFiltros();
+  mostrarEscolhido('fMes');     // já abre com o mês escolhido à vista
+  pintar();
+}
+
+/* ── os filtros ───────────────────────────────────────────────────── */
+/* A data que vale é a da LEITURA da Carta, não a do commit: um arquivo
+   republicado hoje pode estar repetindo os números de ontem. É o mesmo
+   `atualizado_em` que o chip do portal lê. */
+function pintarQuando(iso){
+  const el = $('quando');
+  if(!el) return;
+  const d = iso ? new Date(iso) : null;
+  if(!d || isNaN(d.getTime())){ el.hidden = true; return; }
+
+  // dias de calendário, não 24 horas: às 4h da manhã a leitura de ontem às 5h
+  // ainda é "ontem", e dizer "há 23 horas" não ajudaria ninguém.
+  const dia = x => { const y = new Date(x); y.setHours(0,0,0,0); return y.getTime(); };
+  const dias = Math.round((dia(new Date()) - dia(d)) / 86400000);
+  const hora = d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  const quando = dias <= 0 ? 'hoje às ' + hora
+               : dias === 1 ? 'ontem às ' + hora
+               : 'há ' + dias + ' dias';
+
+  el.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' +
+    '<span><span class="at">Atualizado </span>' + esc(quando) + '</span>';
+  el.title = 'Carta lida em ' + d.toLocaleDateString('pt-BR') + ' às ' + hora +
+    (dias > 1 ? ' — o robô publica todo dia às 5h' : '');
+  el.classList.toggle('velha', dias > 1);
+  el.hidden = false;
+}
+
+function mesesDoArquivo(){ return (METAS.meses || []).map(m => m.mes).sort(); }
+function trimestresDoArquivo(){
+  const t = new Set();
+  for(const m of mesesDoArquivo()) t.add(m.slice(0,4) + '-T' + (Math.floor((+m.slice(5,7)-1)/3) + 1));
+  return [...t].sort();
+}
+/* "2026-T4" vira os três meses dele que existem no arquivo. */
+function mesesDe(sel){
+  const q = /^(\d{4})-T(\d)$/.exec(sel);
+  if(!q) return [sel];
+  const base = (+q[2]-1)*3;
+  const alvo = [0,1,2].map(i => q[1] + '-' + String(base+i+1).padStart(2,'0'));
+  const tem = new Set(mesesDoArquivo());
+  return alvo.filter(m => tem.has(m));
+}
+/* No seletor o mês vem com o ano — "jul/26" —, porque a lista cobre mais de
+   um semestre e só "JUL" deixaria dúvida quando houver dois anos no arquivo. */
+const rotuloMesCurto = sel => {
+  const q = /^(\d{4})-T(\d)$/.exec(sel);
+  if(q) return q[2] + 'º tri';
+  return MES3[+sel.slice(5,7)-1].toLowerCase() + '/' + sel.slice(2,4);
+};
+const rotuloMes = sel => {
+  const q = /^(\d{4})-T(\d)$/.exec(sel);
+  if(q) return q[2] + 'º tri';
+  return MES3[+sel.slice(5,7)-1];
+};
+const rotuloMesLongo = sel => {
+  const q = /^(\d{4})-T(\d)$/.exec(sel);
+  if(q) return mesesDe(sel).map(m => MESES[+m.slice(5,7)-1]).join(' · ') || (q[2] + 'º trimestre');
+  return MESES[+sel.slice(5,7)-1] + ' de ' + sel.slice(0,4);
+};
+
+/* Só o primeiro nome: a tela é para quem convive com o time todo dia, e
+   "Leandro" basta.
+
+   Dois nomes precisam de cuidado. "CMS" é a SOMA da casa — o antigo "Todos",
+   e é o que a barra azul mostra em todo cartão. O preposto que vem na Carta
+   como "C M S" é a carteira do NÚCLEO, uma entre as outras; chamar os dois
+   de CMS fazia parecer que um era o total do outro. */
+const ehCms = p => /^c\s*m\s*s$/i.test(String((p && p.nome) || '').trim());
+const nomeBonito = n => {
+  const v = String(n || '').trim();
+  if(/^c\s*m\s*s$/i.test(v)) return 'Núcleo';
+  const p = v.toLowerCase().split(/\s+/)[0] || '';
+  return p.charAt(0).toUpperCase() + p.slice(1);
+};
+
+/* Fora da lista por ora (pedido dele, 13/10). Ele sai dos chips e da visão
+   de comparar; continua dentro da soma da CMS, que é o número oficial da
+   Carta — tirá-lo de lá mudaria o total da casa. */
+const FORA = ['4322318'];
+function prepostosDoMes(sel){
+  const vistos = new Map();
+  for(const mes of mesesDe(sel)){
+    const m = (METAS.meses || []).find(x => x.mes === mes);
+    for(const p of ((m && m.prepostos) || []))
+      if(!vistos.has(String(p.codigo))) vistos.set(String(p.codigo), p);
+  }
+  for(const c of FORA) vistos.delete(c);
+  return [...vistos.values()].sort((a,b) =>
+    ehCms(a) ? -1 : ehCms(b) ? 1 : String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+}
+
+/* O que cada um pode escolher. O vendedor só tem o nome dele, e por isso não
+   vê esta linha de filtro. */
+function prepostosVisiveis(){
+  const todos = prepostosDoMes(F.mes);
+  if(souCms()) return todos;
+  const eu = meuCodigo();
+  return todos.filter(p => String(p.codigo) === eu);
+}
+function montarFiltros(){
+  // marca
+  $('fMarca').innerHTML = Object.entries(MARCAS).map(([k,v]) =>
+    `<button type="button" class="${F.marca === k ? 'on' : ''}" aria-pressed="${F.marca === k}" data-marca="${k}">${esc(v.rotulo)}</button>`).join('');
+  /* O ano inteiro não cabe na linha junto com a marca. Os meses do primeiro
+     semestre — os dois primeiros trimestres — ficam atrás de um "+", e os do
+     segundo aparecem por extenso. Se o escolhido está lá atrás, abre sozinho:
+     um mês selecionado e invisível seria um estado sem saída. */
+  const meses = mesesDoArquivo();
+  const antigo = m => +m.slice(5, 7) <= 6;
+  const escondidos = meses.filter(antigo);
+  const abertos = F.abrirMeses || escondidos.includes(F.mes);
+  const bt = m => `<button type="button" class="${F.mes === m ? 'on' : ''}" aria-pressed="${F.mes === m}" data-mes="${m}">${rotuloMesCurto(m)}</button>`;
+  const presoAberto = escondidos.includes(F.mes);
+  $('fMes').innerHTML =
+    (escondidos.length ? (abertos
+      ? (presoAberto ? '' : `<button class="mais" id="btMenosMeses"
+            title="Esconder os meses do primeiro semestre"
+            aria-label="Esconder os meses do primeiro semestre">−</button>`) + escondidos.map(bt).join('')
+      : `<button class="mais" id="btMaisMeses" title="Mostrar ${escondidos.length} meses do primeiro semestre"
+          aria-label="Mostrar os meses do primeiro semestre">+</button>`) : '')
+    + meses.filter(m => !antigo(m)).map(bt).join('')
+    + '<span class="sep"></span>'
+    + trimestresDoArquivo().map(x =>
+      `<button type="button" class="${F.mes === x ? 'on' : ''}" aria-pressed="${F.mes === x}" data-mes="${x}">${rotuloMes(x)}</button>`).join('');
+  // preposto
+  const lista = prepostosVisiveis();
+  const cms = souCms();
+  if(cms){
+    if(!lista.some(p => String(p.codigo) === F.prep)) F.prep = 'TODOS';
+  }else{
+    F.prep = meuCodigo();
+  }
+  $('fPrep').innerHTML =
+    (cms ? `<button type="button" class="${F.prep === 'TODOS' ? 'on' : ''}" aria-pressed="${F.prep === 'TODOS'}" data-prep="TODOS">CMS</button>` : '')
+    + lista.map(p => `<button type="button" class="${F.prep === String(p.codigo) ? 'on' : ''}" aria-pressed="${F.prep === String(p.codigo)}"
+        data-prep="${esc(p.codigo)}">${esc(nomeBonito(p.nome))}</button>`).join('');
+  // comparar vendedores é visão de gestor
+  // o vendedor não vê a segunda linha: ela só teria o nome dele
+  $('linha2').hidden = !cms;
+  if(!cms) F.comparar = false;
+  // medida
+  if(!MEDIDAS.includes(F.medida)) F.medida = 'pot';
+  $('fMedida').innerHTML = [['pot','Potencial'], ['real','Realizado']]
+    .map(([k,r]) => `<button type="button" class="${F.medida === k ? 'on' : ''}" aria-pressed="${F.medida === k}" data-medida="${k}">${r}</button>`).join('');
+  // a visão do gestor: uma barra por vendedor em cada cartão
+  $('fVisao').innerHTML = `<button type="button" class="${F.comparar ? 'on' : ''}" id="btComparar">
+    ${F.comparar ? 'Ver um por vez' : 'Comparar vendedores'}</button>`;
+  $('fVisao').title = ehTrimestre(F.mes)
+    ? 'No trimestre a comparação soma os três meses de cada um'
+    : 'Uma barra por vendedor em cada cartão, com a CMS na frente';
+}
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if(!b) return;
+  if(b.dataset.marca){ F.marca = b.dataset.marca; }
+  else if(b.dataset.mes){ F.mes = b.dataset.mes; }
+  else if(b.dataset.prep){ F.prep = b.dataset.prep; }
+  else if(b.dataset.medida){ F.medida = b.dataset.medida; }
+  else if(b.id === 'btComparar'){ F.comparar = !F.comparar; }
+  else if(b.id === 'btMaisMeses'){ F.abrirMeses = true; montarFiltros(); $('btMenosMeses').focus({ preventScroll:true }); pontas(); return; }
+  else if(b.id === 'btMenosMeses'){ F.abrirMeses = false; montarFiltros(); $('btMaisMeses').focus({ preventScroll:true }); mostrarEscolhido('fMes'); return; }
+  else return;
+  const volta = b.dataset.mes ? 'fMes' : b.dataset.prep ? 'fPrep' : null;
+  montarFiltros(); pintar();
+  if(volta) mostrarEscolhido(volta); else pontas();
+});
+
+/* ── as contas ────────────────────────────────────────────────────────
+   O Potencial é o que abre: é o número que a equipe acompanha, porque
+   inclui o vendido que ainda não faturou. Quando o arquivo não traz o
+   potencial de uma linha, o realizado faz as vezes — foi assim que a
+   conta passou a bater com a do Gestor. */
+function valor(l, campo){
+  const p = l['pot_' + campo];
+  return p == null ? l['real_' + campo] : p;
+}
+/* O faturado vem junto em todo recorte, porque a medida "Realizado" precisa
+   dele e do potencial ao mesmo tempo: ela não mostra um número, mostra a
+   divisão entre o que já virou nota e o que ainda está em carteira. */
+const zero = () => ({ meta_q:0, meta_r:0, pos_q:0, pos_r:0, fat_q:0, fat_r:0, tem:false });
+function somar(a, l){
+  a.meta_q += l.meta_qtd || 0; a.meta_r += l.meta_rs || 0;
+  a.pos_q += valor(l,'qtd') || 0; a.pos_r += valor(l,'rs') || 0;
+  a.fat_q += l.fat_qtd || 0; a.fat_r += l.fat_rs || 0;
+  a.tem = true; return a;
+}
+/* As duas partes do potencial. O que falta nunca é negativo: devolução pode
+   deixar o faturado acima do potencial, e aí o que falta é zero, não um
+   número ao contrário. */
+const ehDividido = () => F.medida === 'real';
+const parteFat = (g, q) => (q ? g.fat_q : g.fat_r) || 0;
+const parteFalta = (g, q) => Math.max(0, (q ? g.pos_q : g.pos_r) - parteFat(g, q));
+/* Percorre as linhas do recorte: os meses escolhidos, os prepostos pedidos
+   ('TODOS' soma o time inteiro) e devolve cada linha ao visitante. */
+function percorrer(sel, codigo, visita){
+  for(const mes of mesesDe(sel)){
+    const m = (METAS.meses || []).find(x => x.mes === mes);
+    for(const p of ((m && m.prepostos) || [])){
+      if(codigo !== 'TODOS' && String(p.codigo) !== String(codigo)) continue;
+      for(const l of (p.linhas || [])) visita(l, p, mes);
+    }
+  }
+}
+
+/* O recorte de uma marca: o total de tênis, as faixas dele e as famílias
+   em R$. */
+function agregar(sel, codigo, marcaId){
+  const cfg = MARCAS[marcaId];
+  const tot = zero(), faixas = {}, familias = {};
+  /* Com a Olympikus na tela, a Under Armour INTEIRA entra como mais uma
+     família: é assim que ela conta na Carta Campanha e é assim que ela soma
+     na trava dos 15% — tênis dela incluso, numa coluna só. Sem ela o bloco
+     mostrava quatro das cinco parcelas que formam os 15%, e o vendedor não
+     via de onde vinha o pedaço que falta. */
+  const ua = marcaId === 'OLY' ? zero() : null;
+  percorrer(sel, codigo, l => {
+    if(l.marca === cfg.tenis){
+      somar(tot, l);
+      somar(faixas[l.faixa] = faixas[l.faixa] || zero(), l);
+    }else if(cfg.familias.includes(l.marca)){
+      somar(familias[l.marca] = familias[l.marca] || zero(), l);
+    }else if(ua && MARCAS_UA.includes(l.marca)){
+      somar(ua, l);
+    }
+  });
+  const ord = (o, k) => (cfg.ordemFaixa[k] != null ? cfg.ordemFaixa[k] : 90);
+  const lista = (obj, usarOrdem) => Object.entries(obj)
+    .map(([k,v]) => ({ chave:k, nome:NOMES[k] || k, ...v }))
+    .sort((a,b) => usarOrdem ? (ord(0,a.chave) - ord(0,b.chave))
+                             : (cfg.familias.indexOf(a.chave) - cfg.familias.indexOf(b.chave)));
+  // a fila das famílias é a da marca, não a do preposto: sem isso, quem não
+  // tem meta de confecção perdia a coluna, e o Gestor a mantém com "sem meta"
+  for(const k of cfg.familias) if(!familias[k]) familias[k] = zero();
+  const fams = lista(familias, false);
+  // a Under Armour fecha a fila, depois das famílias da própria marca
+  if(ua && ua.tem) fams.push({ chave:'UA', nome:'Under Armour', ...ua });
+  return { tot, faixas:lista(faixas, true), familias:fams };
+}
+
+/* A TRAVA DOS 15%: no numerador, as outras famílias Olympikus mais a Under
+   Armour inteira (tênis dela incluso, uma família só); no denominador, a
+   META de tênis Olympikus em R$ — não o tênis vendido. */
+function trava(sel, codigo){
+  let meta = 0; const partes = {};
+  percorrer(sel, codigo, l => {
+    if(l.marca === 'OLY'){ meta += l.meta_rs || 0; return; }
+    const k = MARCAS_UA.includes(l.marca) ? 'UA' : (['ACOLY','CHOLY','MEOLY','CFOLY'].includes(l.marca) ? l.marca : null);
+    if(!k) return;
+    partes[k] = (partes[k] || 0) + (valor(l,'rs') || 0);
+  });
+  if(!meta) return null;
+  const num = Object.values(partes).reduce((s,v) => s+v, 0);
+  const pct = num / meta;
+  // para a CMS é leitura, não trava: a cobrança dos 15% é de cada vendedor
+  const informativo = codigo === 'TODOS';
+  return { meta, num, partes, pct, informativo,
+    ok: !informativo && pct >= TRAVA_15, falta: meta*TRAVA_15 - num };
+}
+
+/* ── o desenho ──────────────────────────────────────────────────────── */
+const ehTrimestre = sel => /^\d{4}-T\d$/.test(String(sel || ''));
+const bateu = (pos, meta, g) => meta > 0 && pos >= meta * g;
+const alvo = (meta, g) => (meta || 0) * g;
+
+/* altura em % da área: 100% da meta fica a 2/3 do gráfico, porque o eixo
+   sobe até 150%. A barra para aí; o percentual escrito é sempre o real. */
+function altura(pos, meta, escala){
+  if(!pos || pos <= 0) return 0;
+  const ref = meta || escala; if(!ref) return 0;
+  return Math.round(Math.min(pos/ref, TETO) / TETO * 1000) / 10;
+}
+/* Percentual sem casa decimal, em cima da barra. Arredondar não pode dizer que
+   bateu: 99,6% aparece 99%, e 94,7% de um gatilho de 95% aparece 94%. */
+function pctCurto(pos, meta, g){
+  if(!meta) return '—';
+  const p = pos / meta; let v = Math.round(100 * p);
+  if(p < g) v = Math.min(v, Math.round(g * 100) - 1);
+  if(p < 1) v = Math.min(v, 99);
+  return String(v).replace('-', '−') + '%';
+}
+const tomDe = b => b.ok && b.tom !== 'prata' ? 'o' : b.quem;
+function coluna(b, g, atraso){
+  const h = altura(b.pos, b.meta, b.escala);
+  return `<div class="pb" style="--h:${h}%">
+    <div class="tp">${b.ok ? `<span class="s${b.tom === 'prata' ? ' pr' : ''}">${ESTRELA}</span>` : ''}${b.meta ? `<b class="n t-${tomDe(b)}">${pctCurto(b.pos, b.meta, g)}</b>` : ''}</div>
+    <div class="b ${b.quem}${tomDe(b) === 'o' ? ' ouro' : ''}${b.pos ? '' : ' vazia'}" style="height:${h}%;animation-delay:${atraso.toFixed(2)}s"></div>
+  </div>`;
+}
+/* As barras de um cartão, uma lista por grupo (o mês, no trimestre). */
+function barrasDe(o){
+  const ctx = o.ctx, q = o.unidade === 'q';
+  if(F.comparar) return barrasComparadas(o).map(b => [b]);
+  if(ctx.porMes) return barrasPorMes(o);
+  if(ctx.dividido){
+    /* "Realizado" abre o potencial em dois: o que já virou nota e o que ainda
+       está em carteira. É o de quem está em foco. */
+    const g = ctx.soCms ? o.c : o.v, meta = metaDe(g, q);
+    return [[{ quem:'f', pos:parteFat(g, q), meta, escala:o.escala }], [{ quem:'p', pos:parteFalta(g, q), meta, escala:o.escala }]];
+  }
+  const c = { quem:'c', pos:posDe(o.c, q), meta:metaDe(o.c, q), ok:o.okC, escala:o.escala };
+  return ctx.soCms ? [[c]] : [[{ quem:'v', pos:posDe(o.v, q), meta:metaDe(o.v, q), ok:!!o.okV, tom:o.okV, escala:o.escala }], [c]];
+}
+/* O respiro em cima do gráfico é o mesmo no bloco inteiro, e só o preciso para o
+   número e a estrela da barra mais alta: assim a linha da meta fica na mesma
+   altura em todos os cartões. */
+function respiro(lista){
+  const b = lista.flatMap(o => barrasDe(o).flat()), m = l => Math.max(0, ...l.map(x => altura(x.pos, x.meta, x.escala))) / 100;
+  return `--hn:${m(b.filter(x => !x.ok))};--hs:${m(b.filter(x => x.ok))}`;
+}
+
+function pintar(){
+  const cfg = MARCAS[F.marca];
+  const soCms = F.prep === 'TODOS';
+  const dCms = agregar(F.mes, 'TODOS', F.marca);
+  const dVen = soCms ? dCms : agregar(F.mes, F.prep, F.marca);
+  const prep = prepostosDoMes(F.mes).find(p => String(p.codigo) === F.prep);
+  const nome = soCms ? 'CMS' : nomeBonito(prep ? prep.nome : SESSAO && SESSAO.nome);
+
+  if(!dCms.tot.tem){
+    $('painel').innerHTML = `<div class="aviso">Não há linha de <b>${esc(cfg.rotulo)}</b>
+      em ${esc(rotuloMesLongo(F.mes))}. Escolha outro mês ou outra marca.</div>`;
+    return;
+  }
+  /* O trimestre não vira um número só: cada mês tem a sua barra e a sua
+     estrela, pelas mesmas regras. Com "comparar vendedores" ligado a visão é
+     outra: ali o trimestre soma, porque o que se compara é o acumulado. */
+  const porMes = (ehTrimestre(F.mes) && !F.comparar)
+    ? mesesDe(F.mes).map(m => ({ mes:m, cms:agregar(m, 'TODOS', F.marca),
+        ven:soCms ? null : agregar(m, F.prep, F.marca) }))
+    : null;
+
+  const cmsDestravou = bateu(dCms.tot.pos_q, dCms.tot.meta_q, GATILHO_TOTAL);
+  const t15Mes = trava(F.mes, F.prep);
+  const t15Tri = trava(trimestreDe(F.mes), F.prep);
+  const tem15 = !!(t15Tri && t15Tri.ok);
+  const porta = !soCms && cmsDestravou && bateu(dVen.tot.pos_q, dVen.tot.meta_q, GATILHO_TOTAL)
+                && tem15;
+
+  const ctx = { soCms, cmsDestravou, porta, nome, porMes, tem15,
+    dividido: ehDividido() && !porMes && !F.comparar };
+  const html = [`<div class="alto${t15Mes ? '' : ' so'}">${blocoTotal(dCms, dVen, ctx)}${t15Mes ? blocoTrava(t15Mes, t15Tri, nome) : ''}</div>`];
+  html.push(blocoTenis(dCms, dVen, ctx));
+  if(dCms.familias.length) html.push(blocoFamilias(dCms, dVen, ctx));
+  html.push(blocoLegenda(ctx));
+  const modo = F.comparar ? ' cmp' : (porMes ? ' tri' : '');
+  $('painel').innerHTML = `<div class="mt${modo}">${html.join('')}</div>`;
+  encaixar();
+}
+
+/* O trimestre a que o mês escolhido pertence; quando já é um trimestre, ele
+   mesmo. A trava é cobrada no trimestre; o mês é a leitura parcial dele. */
+function trimestreDe(sel){
+  if(/^\d{4}-T\d$/.test(sel)) return sel;
+  return sel.slice(0,4) + '-T' + (Math.floor((+sel.slice(5,7)-1)/3) + 1);
+}
+const maiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
+const triLongo = sel => /-T(\d)$/.exec(sel)[1] + 'º trimestre';
+const periodo = () => ehTrimestre(F.mes) ? triLongo(F.mes) : rotuloMesLongo(F.mes);
+
+/* Percentual com uma casa. Arredondar não pode anunciar o gatilho antes da
+   hora: 89,96% aparece 89,9%, a mesma regra do cartão do portal. */
+function pct1(p, g){
+  let v = Math.round(p * 1000) / 10;
+  if(p < g) v = Math.min(v, Math.round(g * 1000) / 10 - 0.1);
+  return v.toFixed(1).replace('.', ',') + '%';
+}
+/* "132,6 mil" e "1,23 mi": o mesmo arredondamento da tela atual, por extenso */
+const mil = v => { const a = Math.abs(v || 0);
+  if(a >= 1e6) return (a/1e6).toFixed(2).replace('.',',') + ' mi';
+  return a >= 1000 ? (a/1000).toFixed(1).replace('.',',') + ' mil' : String(Math.round(a)); };
+
+const posDe = (g, q) => q ? g.pos_q : g.pos_r, metaDe = (g, q) => q ? g.meta_q : g.meta_r;
+/* O que falta até o gatilho; negativo quando passou, nulo quando não há meta. */
+function faltaDe(g, o){
+  const q = o.unidade === 'q';
+  return metaDe(g, q) ? alvo(metaDe(g, q), o.gatilho) - posDe(g, q) : null;
+}
+/* DO QUE MAIS FALTA PARA O QUE MENOS FALTA. Vale a falta de quem está em foco;
+   na comparação, a da CMS. Quem bateu vai para o fim e quem não tem meta fecha. */
+function ordenar(lista, ctx){
+  const f = o => faltaDe(F.comparar || ctx.soCms ? o.c : o.v, o);
+  return lista.map(o => ({ o, f:f(o) }))
+    .sort((a, b) => a.f == null || b.f == null ? (a.f == null) - (b.f == null) : b.f - a.f)
+    .map(x => x.o);
+}
+
+/* ── a trava dos 15% ──
+   Só a caminhada até os 15%: uma parte por família, sobre a meta de tênis. O
+   trimestre e o mês usam o mesmo eixo, para um se ler contra o outro. */
+function blocoTrava(tMes, tTri, nome){
+  const base = tTri || tMes, info = !!base.informativo, mesmo = ehTrimestre(F.mes);
+  const soma = t => FAMS15.reduce((s, [k]) => s + Math.max(0, t.partes[k] || 0), 0) / t.meta;
+  const eixo = Math.max(info ? 0 : TRAVA_15 * 1.12, ...[base, mesmo ? null : tMes].filter(Boolean).map(soma)) || 1;
+  const uma = (rot, t, menor) => {
+    const seg = FAMS15.map(([k]) => { const v = t.partes[k] || 0;
+      return v > 0 ? `<i class="f-${k}" style="width:${(v / t.meta / eixo * 100).toFixed(2)}%"></i>` : ''; }).join('');
+    const x = (TRAVA_15 / eixo * 100).toFixed(2);
+    const b = `<b>${pct1(t.pct, info ? 0 : TRAVA_15)}</b>`, fa = info ? '' : `<span class="fa${t.ok ? ' bom' : ''}">${t.falta > 0 ? 'faltam R$ ' + mil(t.falta) : 'passou R$ ' + mil(-t.falta)}</span>`;
+    const trk = `<div class="trk"><div class="cx">${seg}</div>${info ? '' : `<span class="mk" style="left:${x}%"></span>${menor ? '' : `<em style="margin-left:${x}%">15%</em>`}`}</div>`;
+    return menor ? `<div class="un mes"><span class="qd">${esc(rot)}</span>${b}${trk}${fa}</div>`
+      : `<div class="un"><div class="ln"><span class="qd">${esc(rot)}</span>${b}${fa}</div>${trk}</div>`;
+  };
+  const detalhe = FAMS15.map(([k,r]) => { const v = base.partes[k] || 0;
+    return v > 0 ? `<span><i class="f-${k}"></i>${esc(r)} <b>${pctTxt(v/base.meta)}</b></span>` : ''; }).join('');
+  return `<section class="cartao trava">
+    <h2>${info ? 'Composição do faturamento' : 'Trava dos 15% <small>' + esc(nome) + '</small>'}</h2>
+    ${uma(triLongo(trimestreDe(F.mes)), base)}
+    ${mesmo ? '' : uma(maiuscula(MESES[+F.mes.slice(5,7)-1]), tMes, true)}
+    <div class="lg">${detalhe}</div>
+    <p class="nota">Sobre a meta de tênis Olympikus, <span class="mt15">R$ ${mil(base.meta)}</span>. ${info ? 'A CMS não tem trava.' : 'Cobrada no trimestre; o mês é parcial.'}</p>
+  </section>`;
+}
+
+/* ── o total ── */
+function blocoTotal(dCms, dVen, ctx){
+  const o = { nome:'Total de calçados', c:dCms.tot, v:dVen.tot, gatilho:GATILHO_TOTAL, unidade:'q', grupo:'tot', ctx,
+    escala: !dCms.tot.meta_q ? Math.max(1, dCms.tot.pos_q, dVen.tot.pos_q) : null,
+    okC:ctx.cmsDestravou, okV:ctx.porta ? 'ouro' : null };
+  const quem = (nome, g, c, eu) => {
+    const f = faltaDe(g, o), n = Math.max(1, Math.round(f)), ok = f != null && bateu(g.pos_q, g.meta_q, o.gatilho);
+    const passou = Math.round(-f);
+    return `<div class="pes${eu ? ' eu' : ''}" data-quem="${c}">
+      <div class="nq">${ctx.dividido ? '' : `<i class="pt ${c}"></i>`}${esc(nome)}</div>
+      <div class="g"><b>${f == null ? '—' : pct1(g.pos_q / g.meta_q, o.gatilho)}</b>
+        <span class="ft${ok ? ' bom' : ''}">${f == null ? 'sem meta' : ok ? 'bateu os 90%'
+          : n === 1 ? 'falta 1 par' : 'faltam ' + nf(n) + ' pares'}</span></div>
+      <div class="mm">${f == null ? nf(g.pos_q) + ' pares' : `90% de ${nf(g.meta_q)} pares${ok && passou > 0 ? '<span class="vg">, </span><span class="mais">passou ' + nf(passou) + '</span>' : ''}`}</div>
+    </div>`;
+  };
+  return `<section class="cartao total" data-cartao="tot" style="${respiro([o])}">
+    <div class="cab"><h2>${esc(o.nome)} <small class="lgo">${esc(periodo())}</small><small class="cto">${esc(rotuloMesCurto(F.mes))}</small></h2>${linkVitrine(o)}</div>
+    <div class="dados">${ctx.soCms ? '' : quem(ctx.nome, o.v, 'v', true)}${quem('CMS', o.c, 'c', ctx.soCms)}
+      ${ctx.dividido ? divisao(o) : ''}
+      <div class="graf">${grafico(o)}</div></div>
+  </section>`;
+}
+
+function cabeca(titulo, ctx){
+  const medida = ctx.dividido ? 'faturado e a faturar'
+    : ehDividido() ? 'potencial, porque faturado e a faturar só abrem num mês e num vendedor por vez' : 'potencial';
+  return `<div class="cb"><h2>${titulo}</h2><span>${medida}</span>
+    <span class="od">Do que mais falta para o que menos falta</span></div>`;
+}
+function blocoTenis(dCms, dVen, ctx){
+  const lista = dCms.faixas.map(f => {
+    const v = dVen.faixas.find(x => x.chave === f.chave) || zero();
+    const okC = ctx.cmsDestravou && bateu(f.pos_q, f.meta_q, GATILHO_FAIXA);
+    const okV = ctx.porta && okC ? (bateu(v.pos_q, v.meta_q, GATILHO_FAIXA) ? 'ouro' : 'prata') : null;
+    return { nome:f.nome, c:f, v, gatilho:GATILHO_FAIXA, unidade:'q', okC, okV, chave:f.chave, ctx };
+  });
+  return `<section class="sec">${cabeca('Calçados em pares', ctx)}
+    <div class="fila n${lista.length}" style="--n:${lista.length};${respiro(lista)}">${ordenar(lista, ctx).map(cartao).join('')}</div></section>`;
+}
+
+function blocoFamilias(dCms, dVen, ctx){
+  const lista = dCms.familias.map(f => {
+    const v = dVen.familias.find(x => x.chave === f.chave) || zero();
+    /* Regra do Gestor de 13/10: a família é INDEPENDENTE dos tênis. Ele bateu
+       os 95%, doura e ganha a estrela, sem porta e sem esperar a CMS. A prata
+       (os 50% da carta) é quando a CMS bateu a família, ele não, e ele tem os
+       15% do trimestre. As faixas de tênis seguem com a porta tripla. */
+    const okC = bateu(f.pos_r, f.meta_r, GATILHO_FAMILIA);
+    const okV = bateu(v.pos_r, v.meta_r, GATILHO_FAMILIA) ? 'ouro'
+              : ((ctx.tem15 && okC) ? 'prata' : null);
+    return { nome:f.nome, c:f, v, gatilho:GATILHO_FAMILIA, unidade:'r', okC, okV, chave:f.chave, ctx };
+  });
+  return `<section class="sec">${cabeca('Outras famílias em R$', ctx)}
+    <div class="fila n${lista.length}" style="--n:${lista.length};${respiro(lista)}">${ordenar(lista, ctx).map(cartao).join('')}</div></section>`;
+}
+
+/* Tira do recorte agregado o grupo deste cartão: o total, a faixa ou a
+   família, pela chave. */
+function grupoDo(d, o){
+  if(!d) return zero();
+  if(o.grupo === 'tot') return d.tot;
+  return d.faixas.find(x => x.chave === o.chave) || d.familias.find(x => x.chave === o.chave) || zero();
+}
+
+/* O gráfico: as barras, a linha do gatilho de lado a lado com a etiqueta na
+   ponta direita e, no total, a linha fina da meta. */
+function grafico(o){
+  const g = o.gatilho, em = v => (v / TETO * 100).toFixed(2) + '%';
+  const grupos = barrasDe(o).map((l, i) => { const h = l.map(b => coluna(b, g, i*0.05)).join(''); return o.ctx.porMes && !F.comparar ? `<div class="mb">${h}</div>` : h; }).join('');
+  const pe = F.comparar ? legendaComparados(o) : o.ctx.porMes ? legendaPorMes(o) : '';
+  return `<div class="bars" aria-hidden="true"><i class="l100" style="bottom:${em(g)}"><b>${Math.round(g*100)}%</b></i>${
+    o.grupo === 'tot' ? `<i class="lref" style="bottom:${em(1)}"><b>meta</b></i>` : ''}${grupos}</div>${pe}`;
+}
+
+/* Um cartão, sempre na mesma ordem: nome e meta, gráfico, a tabelinha do que
+   falta ou passou, e o atalho. O percentual fica só em cima da barra. */
+function cartao(o){
+  const ctx = o.ctx, q = o.unidade === 'q';
+  const linha = (nome, g, c, eu) => {
+    const f = faltaDe(g, o), ok = f != null && bateu(posDe(g, q), metaDe(g, q), o.gatilho), n = f == null ? '' : q ? nf(Math.abs(f)) : mil(f);
+    return `<div class="qm${eu ? ' eu' : ''}" data-quem="${c}"><span class="nq">${ctx.dividido ? '' : `<i class="pt ${c}"></i>`}${esc(nome)}</span>
+      <span class="ft${ok ? ' bom' : ''}">${f == null ? 'sem meta' : ok ? (n === '0' ? 'bateu a meta' : 'passou ' + n) : n === '0' || n === '1' ? 'falta 1' : 'faltam ' + n}</span></div>`;
+  };
+  const meta = metaDe(ctx.soCms || F.comparar ? o.c : o.v, q);
+  return `<article class="cd cartao" data-cartao="${esc(o.chave)}">
+    <h3>${esc(o.nome)}</h3>
+    <div class="mm">${meta ? 'meta ' + (q ? nf(meta) : 'R$ ' + mil(meta)) : 'sem meta'}</div>
+    ${grafico(o)}
+    <div class="num">${ctx.soCms ? '' : linha(ctx.nome, o.v, 'v', true)}${linha('CMS', o.c, 'c', ctx.soCms)}</div>
+    ${ctx.dividido ? divisao(o) : ''}
+    ${linkVitrine(o)}
+  </article>`;
+}
+function divisao(o){
+  const q = o.unidade === 'q', g = o.ctx.soCms ? o.c : o.v, num = v => q ? nf(v) : (v < 0 ? '−' : '') + 'R$ ' + mil(v);
+  const fat = parteFat(g, q), falta = parteFalta(g, q);
+  return `<div class="dv"><div><i class="pt f"></i>Faturado<b>${fat ? num(fat) : '—'}</b></div>
+    <div><i class="pt p"></i>A faturar<b>${falta ? num(falta) : '—'}</b></div>
+    <div class="po">Potencial<b>${num(fat + falta)}</b></div></div>`;
+}
+
+/* ── o trimestre, mês a mês ───────────────────────────────────────────
+   Um grupo de barras por mês: o vendedor e a CMS, ou só a CMS. As regras são
+   as de um mês isolado, aplicadas dentro de cada um. */
+function barrasPorMes(o){
+  const ctx = o.ctx, q = o.unidade === 'q', familia = !q;
+  return ctx.porMes.map(m => {
+    const gc = grupoDo(m.cms, o), gv = grupoDo(m.ven, o);
+    const pc = posDe(gc, q), mc = metaDe(gc, q), pv = posDe(gv, q), mv = metaDe(gv, q);
+    // o destrave da CMS é do mês, não do trimestre
+    const destravou = bateu(m.cms.tot.pos_q, m.cms.tot.meta_q, GATILHO_TOTAL);
+    const okC = o.grupo === 'tot' ? destravou
+      : (familia ? bateu(pc, mc, o.gatilho) : destravou && bateu(pc, mc, o.gatilho));
+    // família: ele bateu, acende; tênis: só com a CMS tendo destravado o mês
+    const okV = ctx.soCms ? null
+      : (familia ? (bateu(pv, mv, o.gatilho) ? 'ouro' : ((ctx.tem15 && okC) ? 'prata' : null))
+                 : ((okC && bateu(pv, mv, o.gatilho)) ? 'ouro' : null));
+    const c = { quem:'c', pos:pc, meta:mc, ok:okC, escala:o.escala };
+    return ctx.soCms ? [c] : [{ quem:'v', pos:pv, meta:mv, ok:!!okV, tom:okV, escala:o.escala }, c];
+  });
+}
+/* A legenda leva o percentual só quando ele não coube em cima das barras. */
+const naLegenda = (b, g) => `<b class="pl t-${b.meta ? tomDe(b) : 'x'}">${pctCurto(b.pos, b.meta, g)}</b>`;
+function legendaPorMes(o){
+  const l = barrasPorMes(o);
+  return `<div class="pes-m">${o.ctx.porMes.map((m, i) =>
+    `<span>${l[i].map(b => naLegenda(b, o.gatilho)).join('')}${MES3[+m.mes.slice(5,7)-1].toLowerCase()}</span>`).join('')}</div>`;
+}
+
+/* ── comparar vendedores ──────────────────────────────────────────────
+   Uma barra por vendedor no mesmo cartão, na ordem dos botões, com a CMS
+   primeiro: ela é a régua contra a qual os outros se leem. */
+function prepostosComparar(){
+  return [{ codigo:'TODOS', nome:'CMS', cms:true },
+          ...prepostosVisiveis().filter(p => !ehCms(p))];
+}
+/* Calcula uma vez por pintura e guarda: os onze cartões pedem o mesmo. */
+let CMP = null;
+function dadosComparar(){
+  if(CMP && CMP.chave === F.mes + '|' + F.marca + '|' + F.medida) return CMP.lista;
+  const cms = agregar(F.mes, 'TODOS', F.marca);
+  const destravou = bateu(cms.tot.pos_q, cms.tot.meta_q, GATILHO_TOTAL);
+  const lista = prepostosComparar().map(p => {
+    const d = p.cms ? cms : agregar(F.mes, String(p.codigo), F.marca);
+    const t15 = p.cms ? null : trava(trimestreDe(F.mes), String(p.codigo));
+    // a porta do vendedor, só para as faixas de tênis
+    const porta = !p.cms && destravou && bateu(d.tot.pos_q, d.tot.meta_q, GATILHO_TOTAL)
+                  && !!(t15 && t15.ok);
+    return { p, d, porta };
+  });
+  CMP = { chave: F.mes + '|' + F.marca + '|' + F.medida, lista };
+  return lista;
+}
+function barrasComparadas(o){
+  const q = o.unidade === 'q';
+  return dadosComparar().map(({ p, d, porta }) => {
+    const g = grupoDo(d, o), pos = posDe(g, q), meta = metaDe(g, q), ele = bateu(pos, meta, o.gatilho);
+    // a CMS acende ao bater; o vendedor também, mas nas faixas de tênis só com
+    // a porta aberta; a família é independente (regra de 13/10)
+    return { quem:p.cms ? 'c' : 'v', pos, meta, ok:p.cms || !q ? ele : (ele && porta), escala:o.escala };
+  });
+}
+function legendaComparados(o){
+  const l = barrasComparadas(o);
+  return `<div class="leg-prep">${dadosComparar().map(({ p }, i) =>
+    `<span title="${esc(p.nome)}">${naLegenda(l[i], o.gatilho)}${esc(p.cms ? 'CMS' : nomeBonito(p.nome))}</span>`).join('')}</div>`;
+}
+/* Onde há muitas barras, o percentual só fica em cima delas se nenhum encostar no
+   vizinho. A decisão é do bloco, para os cartões dele saírem iguais. */
+function encaixar(){
+  const muitas = document.querySelector('.mt.tri,.mt.cmp');
+  for(const bl of document.querySelectorAll('.total,.fila')){
+    bl.classList.remove('baixo');
+    if(!muitas) continue;
+    const aperta = [...bl.querySelectorAll('.bars')].some(g => { let antes = -1e9;
+      return [...g.querySelectorAll('.n'), g.querySelector('.l100 b')].some(n => { const r = n.getBoundingClientRect(), ruim = r.left < antes + 4; antes = r.right; return ruim; }); });
+    bl.classList.toggle('baixo', aperta);
+  }
+}
+
+function blocoLegenda(ctx){
+  const regra = `<span class="s">${ESTRELA}total ${Math.round(GATILHO_TOTAL*100)}%, faixa ${Math.round(GATILHO_FAIXA*100)}%, família ${Math.round(GATILHO_FAMILIA*100)}%</span>`;
+  if(F.comparar) return `<div class="leg"><span><i class="pt c"></i>CMS, a primeira barra</span>
+    <span><i class="pt"></i>cada vendedor, na ordem dos botões</span><span><i class="pt o"></i>bateu</span>${regra}</div>`;
+  if(ctx.dividido) return `<div class="leg"><span><i class="pt f"></i>Faturado: já virou nota</span>
+    <span><i class="pt p"></i>A faturar: está em carteira</span><span>As duas somam o potencial de ${esc(ctx.nome)}</span></div>`;
+  return `<div class="leg">${ctx.soCms ? '' : `<span><i class="pt"></i>${esc(ctx.nome)}</span>`}<span><i class="pt c"></i>CMS</span>
+    <span><i class="pt o"></i>bateu</span>${regra}</div>`;
+}
+
+/* ── tema, filtros que rolam e volta ao topo ── */
+(function(){
+  const bt = $('btnTema'), raiz = document.documentElement;
+  const rotulo = () => { const t = raiz.dataset.tema === 'claro' ? 'Mudar para o tema escuro' : 'Mudar para o tema claro';
+    bt.title = t; bt.setAttribute('aria-label', t); };
+  bt.addEventListener('click', () => {
+    const t = raiz.dataset.tema === 'claro' ? 'escuro' : 'claro';
+    pintarTema(t); try{ localStorage.setItem('cms.portal.tema', t); }catch(_){}
+    rotulo();
+  });
+  addEventListener('storage', e => { if(e.key === 'cms.portal.tema'){ pintarTema(e.newValue === 'claro' ? 'claro' : 'escuro'); rotulo(); } });
+  rotulo();
+})();
+// a ponta da fileira esmaece do lado em que ainda há botão escondido
+function pontas(){
+  for(const l of document.querySelectorAll('.linha')){
+    l.classList.toggle('esq', l.scrollLeft > 4);
+    l.classList.toggle('dir', l.scrollLeft + l.clientWidth < l.scrollWidth - 4);
+  }
+}
+// leva a fileira até o botão escolhido, sem mexer na página
+function mostrarEscolhido(id){
+  const g = $(id), b = g.querySelector('.on'), l = g.parentElement;
+  if(!b || l.hidden) return;
+  const r = b.getBoundingClientRect(), p = l.getBoundingClientRect();
+  if(r.left < p.left + 36 || r.right > p.right - 36) l.scrollLeft += r.left + r.width/2 - p.left - p.width/2;
+  pontas();
+}
+for(const l of document.querySelectorAll('.linha')) l.addEventListener('scroll', pontas, { passive:true });
+addEventListener('resize', () => { mostrarEscolhido('fMes'); mostrarEscolhido('fPrep'); pontas(); encaixar(); });
+if(document.fonts) document.fonts.addEventListener('loadingdone', () => { mostrarEscolhido('fMes'); pontas(); encaixar(); });
+(function(){
+  const b = $('topoFab'); let t = null;
+  b.addEventListener('click', () => scrollTo({ top:0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }));
+  const ver = () => {
+    const mostra = scrollY > innerHeight * 1.5;
+    if(mostra === b.classList.contains('aparece')) return;
+    clearTimeout(t);
+    if(mostra){ b.hidden = false; requestAnimationFrame(() => b.classList.add('aparece')); }
+    else{ b.classList.remove('aparece'); t = setTimeout(() => { b.hidden = true; }, 220); }
+  };
+  addEventListener('scroll', ver, { passive:true });
+})();
+
+carregar();
+</script>
+</body>
+</html>
