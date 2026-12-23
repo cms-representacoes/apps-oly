@@ -2,6 +2,23 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8"/>
+  <!-- PORTAL NOVO SÓ PARA O DEV (23/12/2026): até a apresentação à diretoria, MARCOS (DEV) vai para
+       portal-novo.html e o resto da equipe fica aqui. "?antigo=1" segura o DEV nesta tela, para comparar. -->
+  <script>
+  window.irPortalNovo = function(){
+    var s = null;
+    try{ s = JSON.parse(localStorage.getItem('cms_portal_session_v1') || 'null'); }catch(_){}
+    var dev = !!s && !!s.expiraEm && !(new Date(s.expiraEm).getTime() < Date.now())
+      && String(s.nome || '').trim().toUpperCase() === 'MARCOS (DEV)';
+    if(!dev || new URLSearchParams(location.search).get('antigo') === '1') return false;
+    document.documentElement.style.visibility = 'hidden';
+    // o resto desta página vira texto morto: não pinta, não roda e não gasta a abertura do dia
+    if(document.readyState === 'loading') document.write('<plaintext hidden>');
+    location.replace('portal-novo.html' + location.search + location.hash);
+    return true;
+  };
+  irPortalNovo();
+  </script>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
   <meta name="theme-color" content="#0f172a">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -937,6 +954,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 6-3 12"/></svg>
         Em desenvolvimento
       </span>
+      <a href="portal-novo.html" style="color:#94a3b8;font-size:12px;font-weight:600;white-space:nowrap;padding:14px 6px;margin:-14px 0">Ver portal novo</a>
       <span class="linha"></span>
     </div>
 
@@ -1396,6 +1414,13 @@
       return;
     }
     setSession(selecionado.codigo, selecionado.nome);
+    // O DEV segue para o portal novo assim que a chave chegar: a janela espera aberta, sem montar esta tela.
+    var q = new URLSearchParams(location.search);
+    if(selecionado.dev && q.get('antigo') !== '1' && !/^\/(?!\/)/.test(q.get('voltar') || '')){
+      lgBtn.disabled = lgPw.disabled = true; lgList.style.pointerEvents = 'none';
+      pegarChave(selecionado.codigo, senhaDigitada).then(function(){ if(!irPortalNovo()) location.reload(); });
+      return;
+    }
     fecharLogin();
     aplicarSessao();
     // Veio de outro app (o Nexo manda "?voltar=") : depois de entrar, volta para ele. Só endereço deste site (08/12/2026).
